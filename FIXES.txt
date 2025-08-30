@@ -1,0 +1,10 @@
+QUICK FIX (Windows):
+1) Use Node.js 20 LTS (recommended). If you have Node 22, install NVM for Windows and run:
+   nvm install 20.18.0
+   nvm use 20.18.0
+2) Move the project out of Google Drive/OneDrive (e.g., C:\LUNVYR\CRM\) to avoid EPERM locks.
+3) Re-run start.bat
+
+If you must stay on Node 22:
+- Install "Microsoft C++ Build Tools" with "Desktop development with C++" + Windows 10/11 SDK.
+- Then run start.bat again.

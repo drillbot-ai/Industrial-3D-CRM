@@ -1,0 +1,5 @@
+Para volver a este punto:
+
+git fetch --all --tags
+git reset --hard v0.1-estable
+git push -f

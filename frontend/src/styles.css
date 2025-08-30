@@ -1,0 +1,80 @@
+:root{
+  --brass:#B2956D; --brass2:#8C774E; --coal:#1C222B; --paper:#F2F0EB;
+  --ash:#666; --white:#fff; --radius:14px; --shadow:0 12px 32px rgba(0,0,0,.08)
+}
+*{box-sizing:border-box} html,body,#root{height:100%}
+body{margin:0;background:var(--paper);color:var(--coal);font-family:Inter,system-ui}
+h1,h2,h3{font-family:Cinzel,serif;margin:0}
+
+.app{display:flex;height:100%}
+
+/* Sidebar estilo LUNVYR */
+aside{
+  width:260px;background:linear-gradient(180deg,#141922,#1C222B);
+  color:var(--paper);padding:18px 16px;display:flex;flex-direction:column;gap:8px
+}
+.brand{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.brand .logo{font-family:Cinzel,serif;font-weight:700;letter-spacing:.5px;color:var(--white)}
+.brand .crm{font-size:12px;background:rgba(255,255,255,.09);padding:3px 8px;border-radius:999px}
+.nav a{
+  display:flex;align-items:center;gap:10px;color:#e8e8e8;text-decoration:none;
+  padding:10px 12px;border-radius:12px;margin:4px 0;position:relative;transition:.15s ease;
+  border:1px solid rgba(255,255,255,.04)
+}
+.nav a:hover{background:rgba(255,255,255,.04)}
+.nav a.active{
+  background:linear-gradient(180deg,var(--brass),var(--brass2));
+  color:#1a1204;border-color:transparent;box-shadow:0 10px 22px rgba(178,149,109,.28)
+}
+.nav a .dot{
+  width:6px;height:6px;border-radius:50%;background:transparent;position:absolute;left:6px
+}
+.nav a.active .dot{background:#3a2b13}
+
+.nav button{
+  display:block;width:100%;text-align:left;background:transparent;border:0;
+  color:var(--paper);padding:10px;border-radius:14px;margin:6px 0;cursor:pointer
+}
+.nav button.active,.nav button:hover{background:var(--brass2)}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:1000}
+.modal{background:#faf9f6;width:min(960px,94vw);max-height:90vh;overflow:auto;padding:18px;border-radius:16px;box-shadow:0 12px 32px rgba(0,0,0,.12)}
+
+
+/* Topbar + layout */
+.top{background:var(--white);box-shadow:var(--shadow);padding:12px 18px;display:flex;justify-content:space-between;align-items:center}
+.main{flex:1;display:flex;flex-direction:column}
+.content{padding:18px;overflow:auto}
+
+/* UI */
+.card{background:var(--white);border-radius:14px;box-shadow:var(--shadow);padding:16px;margin-bottom:14px}
+.metrics{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+.small{opacity:.85;font-size:12px}
+.btn{background:var(--brass);border:0;color:var(--paper);padding:8px 14px;border-radius:14px;cursor:pointer}
+.btn.ghost{background:transparent;border:1px solid #ccc;color:var(--coal)}
+.btn.danger{background:#b3261e}
+.tbl{width:100%;border-collapse:collapse}
+.tbl th,.tbl td{padding:10px;border-bottom:1px solid rgba(0,0,0,.08)}
+.thumb{width:42px;height:42px;border-radius:10px;background:#ddd;background-size:cover;background-position:center}
+.row{display:flex;gap:12px;align-items:center}
+.input{width:100%;padding:9px 12px;border-radius:12px;border:1px solid #ccc;background:var(--paper)}
+.grid2{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:50}
+.modal{background:var(--paper);width:min(960px,94vw);max-height:90vh;overflow:auto;padding:18px;border-radius:14px;box-shadow:var(--shadow)}
+.sticky{position:sticky;bottom:0;background:var(--paper);padding-top:10px}
+.tag{background:rgba(178,149,109,.18);color:#6b5638;padding:3px 8px;border-radius:999px;font-size:12px}
+.lang{border:1px solid #aaa;border-radius:999px;padding:4px 10px;cursor:pointer;margin-left:8px}
+
+aside{
+  width:260px;background:linear-gradient(180deg,#111827,#0b1320);color:var(--paper);
+  padding:18px;display:flex;flex-direction:column
+}
+.nav button,.nav a{
+  display:block;width:100%;text-align:left;background:rgba(255,255,255,.03);
+  border:1px solid rgba(255,255,255,.08);color:var(--paper);padding:10px 12px;
+  border-radius:16px;margin:8px 0;cursor:pointer;backdrop-filter:blur(4px)
+}
+.nav button.active,.nav button:hover,.nav a.active,.nav a:hover{
+  background:rgba(178,149,109,.22);border-color:rgba(178,149,109,.6)
+}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:1000}
+.modal{background:#faf9f6;width:min(980px,94vw);max-height:90vh;overflow:auto;padding:18px;border-radius:18px;box-shadow:0 18px 44px rgba(0,0,0,.18)}

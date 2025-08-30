@@ -1,0 +1,344 @@
+// frontend/src/pages/Clients.jsx
+import React, { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import api, { toFileUrl, uploadFile } from "../api";
+import "./estimates.css"; // reutilizamos estilos base/tabla/modal
+
+const money = (n) => `$${Number(n || 0).toFixed(2)}`;
+
+function ClientModal({ open, onClose, initial, onSaved }) {
+  const [saving, setSaving] = useState(false);
+  const [f, setF] = useState(
+    initial || {
+      name: "",
+      company: "",
+      email: "",
+      phone: "",
+      address: "",
+      city: "",
+      state: "",
+      zip: "",
+      website: "",
+      resale: { taxExempt: false, certificateUrl: "" },
+      notes: "",
+    }
+  );
+
+  useEffect(() => {
+    setF(
+      initial || {
+        name: "",
+        company: "",
+        email: "",
+        phone: "",
+        address: "",
+        city: "",
+        state: "",
+        zip: "",
+        website: "",
+        resale: { taxExempt: false, certificateUrl: "" },
+        notes: "",
+      }
+    );
+  }, [initial]);
+
+  function setField(k, v) {
+    setF((s) => ({ ...s, [k]: v }));
+  }
+
+  async function onPickCert(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const res = await uploadFile(file); // { url, path }
+      const url = res.url || res.path; // backend devuelve ambos
+      setF((s) => ({ ...s, resale: { ...s.resale, certificateUrl: url } }));
+    } catch (err) {
+      alert("Upload failed: " + err.message);
+    } finally {
+      e.target.value = "";
+    }
+  }
+
+  async function onSave() {
+    try {
+      setSaving(true);
+      if (initial?.id) {
+        await api.updClient(initial.id, f);
+      } else {
+        await api.addClient(f);
+      }
+      onSaved && onSaved();
+      onClose && onClose();
+    } catch (e) {
+      alert("Error saving client: " + e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!open) return null;
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <div style={{ fontWeight: 700 }}>Edit client</div>
+          <button className="btn" onClick={onClose}>
+            Close
+          </button>
+        </div>
+
+        <div className="modal-body">
+          <div className="grid-2">
+            <input
+              className="input"
+              placeholder="Name"
+              value={f.name}
+              onChange={(e) => setField("name", e.target.value)}
+            />
+            <input
+              className="input"
+              placeholder="Company"
+              value={f.company}
+              onChange={(e) => setField("company", e.target.value)}
+            />
+
+            <input
+              className="input"
+              placeholder="Email"
+              value={f.email}
+              onChange={(e) => setField("email", e.target.value)}
+            />
+            <input
+              className="input"
+              placeholder="Phone"
+              value={f.phone}
+              onChange={(e) => setField("phone", e.target.value)}
+            />
+
+            <input
+              className="input"
+              placeholder="Address"
+              value={f.address}
+              onChange={(e) => setField("address", e.target.value)}
+            />
+            <input
+              className="input"
+              placeholder="City"
+              value={f.city}
+              onChange={(e) => setField("city", e.target.value)}
+            />
+
+            <input
+              className="input"
+              placeholder="State"
+              value={f.state}
+              onChange={(e) => setField("state", e.target.value)}
+            />
+            <input
+              className="input"
+              placeholder="ZIP"
+              value={f.zip}
+              onChange={(e) => setField("zip", e.target.value)}
+            />
+
+            <input
+              className="input"
+              placeholder="Website"
+              value={f.website}
+              onChange={(e) => setField("website", e.target.value)}
+            />
+            <div className="row" style={{ gap: 12 }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <input
+                  type="checkbox"
+                  checked={!!f?.resale?.taxExempt}
+                  onChange={(e) =>
+                    setF((s) => ({
+                      ...s,
+                      resale: { ...s.resale, taxExempt: e.target.checked },
+                    }))
+                  }
+                />
+                Tax Exempt
+              </label>
+
+              <div className="row" style={{ gap: 8 }}>
+                <label className="btn small" style={{ cursor: "pointer" }}>
+                  Upload certificate (PDF/JPG)
+                  <input
+                    type="file"
+                    accept=".pdf,image/*"
+                    style={{ display: "none" }}
+                    onChange={onPickCert}
+                  />
+                </label>
+
+                {f?.resale?.certificateUrl ? (
+                  <a
+                    className="btn small"
+                    href={toFileUrl(f.resale.certificateUrl)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    View current file
+                  </a>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="modal-foot">
+          <button className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn primary" disabled={saving} onClick={onSave}>
+            {saving ? "Saving..." : "Save"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function Clients() {
+  const [rows, setRows] = useState([]);
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
+  const [edit, setEdit] = useState(null);
+  const navigate = useNavigate();
+
+  async function refresh() {
+    const cs = await api.clients();
+    setRows(cs);
+  }
+  useEffect(() => {
+    refresh().catch(console.error);
+  }, []);
+
+  const filtered = useMemo(() => {
+    const n = q.trim().toLowerCase();
+    if (!n) return rows;
+    return rows.filter((r) =>
+      [r.name, r.company, r.email, `${r.city}, ${r.state}`]
+        .filter(Boolean)
+        .some((x) => String(x).toLowerCase().includes(n))
+    );
+  }, [rows, q]);
+
+  async function remove(id) {
+    if (!window.confirm("Delete client?")) return;
+    await api.delClient(id);
+    refresh();
+  }
+
+  return (
+    <div className="page">
+      <div className="row between">
+        <h2>Clients</h2>
+        <div className="row">
+          <input
+            className="input"
+            placeholder="Search..."
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          <button
+            className="btn primary"
+            onClick={() => {
+              setEdit(null);
+              setOpen(true);
+            }}
+          >
+            Add
+          </button>
+        </div>
+      </div>
+
+      <table className="table">
+        <thead>
+          <tr>
+            <th>NAME</th>
+            <th>COMPANY</th>
+            <th>EMAIL</th>
+            <th>CITY, STATE</th>
+            <th>RESALE</th>
+            <th>ACTIONS</th>
+          </tr>
+        </thead>
+        <tbody>
+          {filtered.length ? (
+            filtered.map((r) => (
+              <tr
+                key={r.id}
+                style={{ cursor: "pointer" }}
+                onClick={(e) => {
+                  // Evitar navegación si se hace click en un botón dentro de la celda de acciones
+                  if (
+                    e.target.closest("button") ||
+                    e.target.closest("a")
+                  ) return;
+                  navigate(`/clientdashboard/${r.id}`);
+                }}
+              >
+                <td>{r.name}</td>
+                <td>{r.company}</td>
+                <td>{r.email}</td>
+                <td>
+                  {r.city}, {r.state}
+                </td>
+                <td>{r?.resale?.taxExempt ? "Yes" : "No"}</td>
+                <td className="row" style={{ gap: 8 }}>
+                  <button
+                    className="btn small"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setEdit(r);
+                      setOpen(true);
+                    }}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    className="btn small danger"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      remove(r.id);
+                    }}
+                  >
+                    Delete
+                  </button>
+                  {r?.resale?.certificateUrl && (
+                    <a
+                      className="btn small"
+                      href={toFileUrl(r.resale.certificateUrl)}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      View
+                    </a>
+                  )}
+                </td>
+              </tr>
+            ))
+          ) : (
+            <tr>
+              <td colSpan={6} style={{ color: "#6b7280" }}>
+                No clients
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+
+      <ClientModal
+        open={open}
+        onClose={() => setOpen(false)}
+        initial={edit}
+        onSaved={refresh}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,311 @@
+// frontend/src/pages/Products.jsx
+import React, { useEffect, useMemo, useState } from "react";
+import { api, toFileUrl, uploadFile } from "../api";
+
+const VOLTAGES = ["12", "24", "120", "240"];
+const WATTAGES = ["15", "25", "40", "60", "75", "100"];
+const SOCKETS  = ["E12", "E14", "E26", "E27", "GU10", "GU24", "G4", "G9"];
+const FINISHES = ["Satin Brass", "Unfinished Brass", "Black", "White", "Chrome", "Nickel", "Bronze", "Other"];
+
+function blankProduct() {
+  return {
+    name: "",
+    sku: "",
+    price: "",
+    image: "",
+    specs: {
+      voltage: "120",
+      wattage: "60",
+      socket: "E26",
+      finish: "Satin Brass",
+      dimensions: { width: "", height: "", depth: "" }, // <<< nuevo
+    },
+    bom: [], // [{ componentId, qty }]
+  };
+}
+
+export default function Products() {
+  const [rows, setRows] = useState([]);
+  const [components, setComponents] = useState([]);
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [edit, setEdit] = useState(null);
+  const [form, setForm] = useState(blankProduct());
+  const [selComp, setSelComp] = useState("");
+  const [selQty, setSelQty] = useState("1");
+
+  async function reload() {
+    const [ps, cs] = await Promise.all([api.products(), api.components()]);
+    setRows(ps);
+    setComponents(cs);
+  }
+  useEffect(() => { reload().catch(console.error); }, []);
+
+  const filtered = useMemo(() => {
+    const q = query.toLowerCase().trim();
+    if (!q) return rows;
+    return rows.filter(r => [r.name, r.sku].some(x => x?.toLowerCase().includes(q)));
+  }, [rows, query]);
+
+  function openNew() {
+    setEdit(null);
+    setForm(blankProduct());
+    setOpen(true);
+  }
+  function openEdit(r) {
+    setEdit(r);
+    setForm({
+      name: r.name || "",
+      sku: r.sku || "",
+      price: r.price ?? "",
+      image: r.image || r.imageUrl || "",
+      specs: {
+        voltage: r.specs?.voltage || "120",
+        wattage: r.specs?.wattage || "60",
+        socket:  r.specs?.socket  || "E26",
+        finish:  r.specs?.finish  || "",
+        dimensions: {
+          width:  r.specs?.dimensions?.width  || "",
+          height: r.specs?.dimensions?.height || "",
+          depth:  r.specs?.dimensions?.depth  || "",
+        },
+      },
+      bom: Array.isArray(r.bom) ? r.bom : [],
+    });
+    setOpen(true);
+  }
+
+  const bomCost = useMemo(() =>
+    form.bom.reduce((sum, it) => {
+      const comp = components.find(c => c.id === it.componentId);
+      const qty = Number(it.qty) || 0;
+      return sum + (Number(comp?.cost) || 0) * qty;
+    }, 0), [form.bom, components]);
+
+  function upd(path, value) {
+    setForm(prev => {
+      const next = structuredClone(prev);
+      const parts = path.split(".");
+      let cur = next;
+      for (let i = 0; i < parts.length - 1; i++) {
+        cur[parts[i]] ??= {};
+        cur = cur[parts[i]];
+      }
+      cur[parts.at(-1)] = value;
+      return next;
+    });
+  }
+
+  async function chooseImage(file) {
+    if (!file) return;
+    const { path } = await uploadFile(file);
+    setForm(f => ({ ...f, image: path }));
+  }
+
+  function addBom(compId, qty) {
+    if (!compId) return;
+    setForm(f => {
+      const q = Number(qty) || 1;
+      const exists = f.bom.find(b => b.componentId === compId);
+      if (exists) {
+        return { ...f, bom: f.bom.map(b => b.componentId === compId ? { ...b, qty: (Number(b.qty) || 0) + q } : b) };
+      }
+      return { ...f, bom: [...f.bom, { componentId: compId, qty: q }] };
+    });
+  }
+  function delBom(compId) {
+    setForm(f => ({ ...f, bom: f.bom.filter(b => b.componentId !== compId) }));
+  }
+
+  async function onSave() {
+    try {
+      setSaving(true);
+      const payload = { ...form, price: Number(form.price || 0) };
+      if (edit?.id) await api.updProduct(edit.id, payload);
+      else await api.addProduct(payload);
+      await reload();
+      setOpen(false);
+    } catch (e) {
+      alert(`Error saving product: ${e.message}`);
+    } finally { setSaving(false); }
+  }
+
+  async function onDelete(id) {
+    if (!confirm("Delete product?")) return;
+    await api.delProduct(id);
+    await reload();
+  }
+
+  return (
+    <div className="card">
+      <div className="row">
+        <h2 style={{ margin: 0, flex: 1 }}>Products</h2>
+        <input className="input" placeholder="Search..." value={query} onChange={e => setQuery(e.target.value)} style={{ maxWidth: 260 }} />
+        <button className="btn primary" onClick={openNew}>Add</button>
+      </div>
+
+      <div style={{ marginTop: 12 }}>
+        <table className="table">
+          <thead>
+            <tr><th>Photo</th><th>Name</th><th>SKU</th><th>Price</th><th>Components</th><th>Actions</th></tr>
+          </thead>
+          <tbody>
+            {filtered.map(r => (
+              <tr key={r.id}>
+                <td>{r.image ? <img alt="" className="thumb" src={toFileUrl(r.image)} /> : "-"}</td>
+                <td>{r.name}</td>
+                <td>{r.sku}</td>
+                <td>${Number(r.price || 0).toFixed(2)}</td>
+                <td>{Array.isArray(r.bom) ? r.bom.length : 0}</td>
+                <td style={{ whiteSpace: "nowrap" }}>
+                  <button className="btn" onClick={() => openEdit(r)}>Edit</button>{" "}
+                  <button className="btn danger" onClick={() => onDelete(r.id)}>Delete</button>
+                </td>
+              </tr>
+            ))}
+            {!filtered.length && <tr><td colSpan="6" style={{ textAlign: "center", padding: 20 }}>No products</td></tr>}
+          </tbody>
+        </table>
+      </div>
+
+      {open && (
+        <div className="modal-backdrop" onClick={() => setOpen(false)}>
+          <div className="modal" style={{ maxWidth: 980 }} onClick={e => e.stopPropagation()}>
+            <div className="modal-head">
+              <strong>{edit ? "Edit product" : "New product"}</strong>
+              <button className="btn" onClick={() => setOpen(false)}>Close</button>
+            </div>
+
+            <div className="modal-body">
+              <div className="grid-2" style={{ alignItems: "start", gap: 16 }}>
+                {/* PREVIEW + COST */}
+                <div>
+                  <div style={{
+                    width: 280, height: 260, border: "1px solid #ddd", borderRadius: 8,
+                    overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center", background: "#fafafa"
+                  }}>
+                    {form.image ? <img style={{ maxWidth: "100%", maxHeight: "100%" }} src={toFileUrl(form.image)} alt="preview" /> : <span style={{ color: "#999" }}>No image</span>}
+                  </div>
+                  <div style={{ marginTop: 8 }}>
+                    <label className="btn">
+                      Choose image
+                      <input type="file" style={{ display: "none" }} onChange={e => chooseImage(e.target.files?.[0])} />
+                    </label>
+                  </div>
+
+                  <div style={{ marginTop: 16 }}>
+                    <div style={{ fontWeight: 600, marginBottom: 6 }}>BOM cost estimate</div>
+                    <div>${bomCost.toFixed(2)}</div>
+                    <div style={{ color: "#666", fontSize: 12 }}>
+                      Margin vs Price (${Number(form.price || 0).toFixed(2)}): {(
+                        Number(form.price || 0) ? (100 - (bomCost / Number(form.price || 0)) * 100) : 0
+                      ).toFixed(1)}%
+                    </div>
+                  </div>
+                </div>
+
+                {/* FORM */}
+                <div>
+                  <div className="grid-2">
+                    <label><div>Name</div><input className="input" value={form.name} onChange={e => upd("name", e.target.value)} /></label>
+                    <label><div>SKU</div><input className="input" value={form.sku} onChange={e => upd("sku", e.target.value)} /></label>
+                  </div>
+
+                  <label style={{ marginTop: 8 }}><div>Price</div>
+                    <input className="input" value={form.price} onChange={e => upd("price", e.target.value)} />
+                  </label>
+
+                  <div style={{ marginTop: 10, fontWeight: 600 }}>Specs</div>
+                  <div className="grid-2">
+                    <label>
+                      <div>Voltage</div>
+                      <select className="input" value={form.specs.voltage} onChange={e => upd("specs.voltage", e.target.value)}>
+                        {VOLTAGES.map(v => <option key={v} value={v}>{v}</option>)}
+                      </select>
+                    </label>
+                    <label>
+                      <div>Wattage</div>
+                      <select className="input" value={form.specs.wattage} onChange={e => upd("specs.wattage", e.target.value)}>
+                        {WATTAGES.map(v => <option key={v} value={v}>{v}</option>)}
+                      </select>
+                    </label>
+                  </div>
+
+                  <div className="grid-2">
+                    <label>
+                      <div>Socket</div>
+                      <select className="input" value={form.specs.socket} onChange={e => upd("specs.socket", e.target.value)}>
+                        {SOCKETS.map(v => <option key={v} value={v}>{v}</option>)}
+                      </select>
+                    </label>
+                    <label>
+                      <div>Finish</div>
+                      <select className="input" value={form.specs.finish} onChange={e => upd("specs.finish", e.target.value)}>
+                        {FINISHES.map(v => <option key={v} value={v}>{v}</option>)}
+                      </select>
+                    </label>
+                  </div>
+
+                  {/* Dimensiones – NUEVO */}
+                  <div className="grid-3" style={{ marginTop: 8, gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+                    <label>
+                      <div>Width (in)</div>
+                      <input className="input" value={form.specs.dimensions.width} onChange={e => upd("specs.dimensions.width", e.target.value)} />
+                    </label>
+                    <label>
+                      <div>Height (in)</div>
+                      <input className="input" value={form.specs.dimensions.height} onChange={e => upd("specs.dimensions.height", e.target.value)} />
+                    </label>
+                    <label>
+                      <div>Depth (in)</div>
+                      <input className="input" value={form.specs.dimensions.depth} onChange={e => upd("specs.dimensions.depth", e.target.value)} />
+                    </label>
+                  </div>
+
+                  <div style={{ marginTop: 14, fontWeight: 600 }}>Components (BOM)</div>
+                  <div className="row" style={{ gap: 8 }}>
+                    <select className="input" style={{ minWidth: 280 }} value={selComp} onChange={e => setSelComp(e.target.value)}>
+                      <option value="">— select component —</option>
+                      {components.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                    <select className="input" style={{ maxWidth: 80 }} value={selQty} onChange={e => setSelQty(e.target.value)}>
+                      {Array.from({ length: 10 }, (_, i) => String(i + 1)).map(n => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                    <button className="btn" onClick={() => { addBom(selComp, selQty); setSelQty("1"); setSelComp(""); }}>Add</button>
+                  </div>
+
+                  <table className="table" style={{ marginTop: 8 }}>
+                    <thead><tr><th>Component</th><th>Qty</th><th>Cost</th><th>Subtotal</th><th></th></tr></thead>
+                    <tbody>
+                      {form.bom.map(b => {
+                        const c = components.find(x => x.id === b.componentId);
+                        const cost = Number(c?.cost) || 0;
+                        const qty = Number(b.qty) || 0;
+                        return (
+                          <tr key={b.componentId}>
+                            <td>{c?.name || "(deleted)"}</td>
+                            <td>{qty}</td>
+                            <td>${cost.toFixed(2)}</td>
+                            <td>${(cost * qty).toFixed(2)}</td>
+                            <td><button className="btn danger" onClick={() => delBom(b.componentId)}>✕</button></td>
+                          </tr>
+                        );
+                      })}
+                      {!form.bom.length && <tr><td colSpan="5" style={{ textAlign: "center", padding: 8 }}>No components</td></tr>}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <div className="modal-foot">
+              <button className="btn" onClick={() => setOpen(false)}>Cancel</button>
+              <button className="btn primary" disabled={saving} onClick={onSave}>{saving ? "Saving..." : "Save"}</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

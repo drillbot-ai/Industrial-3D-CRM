@@ -1,0 +1,296 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { api } from "../api";
+import "./estimates.css"; // reutilizamos estilos de tabla / modal ya existentes
+
+function Row({ row, clients, onEdit, onDelete }) {
+  const client = clients.find((c) => c.id === row.clientId);
+  return (
+    <tr onClick={() => onEdit(row)} style={{ cursor: "pointer" }}>
+      <td>{row.name || "—"}</td>
+      <td>{row.role || "—"}</td>
+      <td>{row.email || "—"}</td>
+      <td>{client?.company || client?.name || "—"}</td>
+      <td className="nowrap" onClick={(e) => e.stopPropagation()}>
+        <button className="btn" onClick={() => onEdit(row)}>Edit</button>
+        <button className="btn danger" onClick={() => onDelete(row.id)}>Delete</button>
+      </td>
+    </tr>
+  );
+}
+
+export default function Contacts() {
+  const [rows, setRows] = useState([]);
+  const [clients, setClients] = useState([]);
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [edit, setEdit] = useState(null);
+  const [error, setError] = useState("");
+
+  const [form, setForm] = useState({
+    name: "",
+    role: "",
+    email: "",
+    phone: "",
+    clientId: "",
+    notes: "",
+  });
+
+  async function safeCall(fn, fallback = []) {
+    try {
+      const r = await fn();
+      return r ?? fallback;
+    } catch (e) {
+      console.error(e);
+      setError((s) => s || e?.message || "Load error");
+      return fallback;
+    }
+  }
+
+  async function reload() {
+    setError("");
+    // Carga de CLIENTES INDEPENDIENTE (si falla contactos, igual tendremos clientes)
+    const cls =
+      (await safeCall(
+        () =>
+          (typeof api.clients === "function"
+            ? api.clients()
+            : typeof api.getClients === "function"
+            ? api.getClients()
+            : Promise.resolve([])),
+        []
+      )) || [];
+
+    // ordénalos un poco para que el select sea amigable
+    cls.sort((a, b) =>
+      String(a.company || a.name || "").localeCompare(
+        String(b.company || b.name || "")
+      )
+    );
+    setClients(cls);
+
+    // Carga de CONTACTOS (si falla, mostramos error pero mantenemos clientes)
+    const cs =
+      (await safeCall(
+        () =>
+          (typeof api.contacts === "function"
+            ? api.contacts()
+            : typeof api.getContacts === "function"
+            ? api.getContacts()
+            : Promise.resolve([])),
+        []
+      )) || [];
+    setRows(cs);
+  }
+
+  useEffect(() => {
+    reload().catch(console.error);
+  }, []);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter((r) => {
+      const client = clients.find((c) => c.id === r.clientId);
+      const clientName = client?.company || client?.name || "";
+      return [r.name, r.role, r.email, clientName]
+        .filter(Boolean)
+        .some((x) => String(x).toLowerCase().includes(q));
+    });
+  }, [rows, clients, query]);
+
+  const onChange = (e) => {
+    const { name, value } = e.target;
+    setForm((s) => ({ ...s, [name]: value }));
+  };
+
+  const openNew = () => {
+    setEdit(null);
+    setForm({
+      name: "",
+      role: "",
+      email: "",
+      phone: "",
+      clientId: "",
+      notes: "",
+    });
+    setOpen(true);
+  };
+
+  const openEdit = (r) => {
+    setEdit(r);
+    setForm({
+      name: r.name || "",
+      role: r.role || "",
+      email: r.email || "",
+      phone: r.phone || "",
+      clientId: r.clientId || "",
+      notes: r.notes || "",
+    });
+    setOpen(true);
+  };
+
+  async function onDelete(id) {
+    if (!window.confirm("Delete this contact?")) return;
+    await api.delContact(id);
+    await reload();
+  }
+
+  async function onSave() {
+    try {
+      setSaving(true);
+      const payload = {
+        name: form.name || "",
+        role: form.role || "",
+        email: form.email || "",
+        phone: form.phone || "",
+        clientId: form.clientId || "",
+        notes: form.notes || "",
+      };
+      if (edit?.id) await api.updContact(edit.id, payload);
+      else await api.addContact(payload);
+      await reload();
+      setOpen(false);
+    } catch (e) {
+      alert("Error saving contact: " + e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="card">
+      <div className="row">
+        <h2 style={{ margin: 0, flex: 1 }}>Contacts</h2>
+        <input
+          className="input"
+          placeholder="Search..."
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          style={{ maxWidth: 260 }}
+        />
+        <button className="btn primary" onClick={openNew}>
+          Add
+        </button>
+      </div>
+
+      {!!error && (
+        <div
+          style={{
+            marginTop: 12,
+            padding: "10px 12px",
+            borderRadius: 8,
+            background: "#FEF2F2",
+            color: "#991B1B",
+            border: "1px solid #FECACA",
+          }}
+        >
+          {error}
+        </div>
+      )}
+
+      <div style={{ marginTop: 12 }}>
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Role</th>
+              <th>Email</th>
+              <th>Client</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((r) => (
+              <Row
+                key={r.id}
+                row={r}
+                clients={clients}
+                onEdit={openEdit}
+                onDelete={onDelete}
+              />
+            ))}
+            {!filtered.length && (
+              <tr>
+                <td colSpan={5} style={{ textAlign: "center", padding: 20 }}>
+                  No contacts
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {open && (
+        <div className="modal-backdrop" onClick={() => setOpen(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <strong>{edit ? "Edit contact" : "New contact"}</strong>
+              <div className="row" style={{ gap: 8 }}>
+                <button className="btn" onClick={() => setOpen(false)}>
+                  Close
+                </button>
+              </div>
+            </div>
+
+            <div className="modal-body">
+              <div className="grid-2">
+                <label>
+                  <div>Name</div>
+                  <input className="input" name="name" value={form.name} onChange={onChange} />
+                </label>
+                <label>
+                  <div>Role</div>
+                  <input className="input" name="role" value={form.role} onChange={onChange} />
+                </label>
+              </div>
+
+              <div className="grid-2" style={{ marginTop: 8 }}>
+                <label>
+                  <div>Email</div>
+                  <input className="input" name="email" value={form.email} onChange={onChange} />
+                </label>
+                <label>
+                  <div>Phone</div>
+                  <input className="input" name="phone" value={form.phone} onChange={onChange} />
+                </label>
+              </div>
+
+              <div className="grid-2" style={{ marginTop: 8 }}>
+                <label>
+                  <div>Client</div>
+                  <select
+                    className="input"
+                    name="clientId"
+                    value={form.clientId}
+                    onChange={onChange}
+                  >
+                    <option value="">— select client —</option>
+                    {clients.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.company || c.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <div>Notes</div>
+                  <input className="input" name="notes" value={form.notes} onChange={onChange} />
+                </label>
+              </div>
+            </div>
+
+            <div className="modal-foot">
+              <button className="btn" onClick={() => setOpen(false)}>
+                Cancel
+              </button>
+              <button className="btn primary" disabled={saving} onClick={onSave}>
+                {saving ? "Saving..." : "Save"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

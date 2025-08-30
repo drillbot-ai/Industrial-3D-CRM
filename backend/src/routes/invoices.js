@@ -1,0 +1,370 @@
+// backend/src/routes/invoices.js
+import { Router } from "express";
+import path from "path";
+import puppeteer from "puppeteer";
+import { readJson, writeJson, nextId } from "../util/db.js";
+
+/**
+ * Invoices Router
+ * - CRUD + numeración INV-YYYY-###
+ * - items[] propios del invoice (snapshot editable)
+ * - payments[]: {date, amount, method, note}
+ * - status: Draft|Sent|Partial|Paid|Overdue|Void
+ * - HTML/PDF (usa invoice.items || estimate.items)
+ */
+export default function invoicesRouter(app) {
+  const DATA = app.get("DATA_DIR");
+  const FILE = path.join(DATA, "invoices.json");
+  const ESTIMATES_FILE = path.join(DATA, "estimates.json");
+  const SETTINGS_FILE  = path.join(DATA, "settings.json");
+  const CLIENTS_FILE   = path.join(DATA, "clients.json");
+
+  const r = Router();
+
+  // ===== CRUD =====
+  r.get("/", async (_req, res) => res.json(await readJson(FILE, [])));
+
+  r.post("/", async (req, res) => {
+    const list = await readJson(FILE, []);
+    const now = new Date();
+
+    // numeración automática si viene "(auto)" o vacío
+    let { number } = req.body || {};
+    if (!number || number === "(auto)") {
+      const y = now.getFullYear();
+      const prefix = `INV-${y}-`;
+      const seqs = list
+        .filter(x => String(x.number || "").startsWith(prefix))
+        .map(x => Number(String(x.number).split("-").pop()))
+        .filter(n => Number.isFinite(n));
+      const next = (seqs.length ? Math.max(...seqs) + 1 : 1).toString().padStart(3, "0");
+      number = `${prefix}${next}`;
+    }
+
+    // Preparar items: si payload trae items no vacíos usar esos.
+    // Si payload trae items vacíos y hay estimateId, clonar los del estimate.
+    const rawItems = Array.isArray(req.body.items) ? req.body.items : [];
+    let items = rawItems;
+    if (!rawItems.length && req.body.estimateId) {
+      const ests = await readJson(ESTIMATES_FILE, []);
+      const est = ests.find(e => String(e.id) === String(req.body.estimateId));
+      if (est?.items?.length) {
+        items = est.items.map(it => JSON.parse(JSON.stringify(it)));
+      }
+    }
+
+    // Evitar que el spread de req.body sobreescriba items clonados si venían vacíos
+    const { items: _ignoreItems, ...rest } = req.body || {};
+
+    const inv = {
+      id: nextId(list),
+      date: now.toISOString().slice(0,10),
+      status: req.body.status || "Draft",
+      payments: Array.isArray(rest.payments) ? rest.payments : [],
+      ...rest,
+      items,
+      number,
+    };
+
+    list.push(inv);
+    await writeJson(FILE, list);
+    res.json(inv);
+  });
+
+  r.put("/:id", async (req, res) => {
+    const id = Number(req.params.id);
+    const list = await readJson(FILE, []);
+    const i = list.findIndex(x => x.id === id);
+    if (i === -1) return res.status(404).end();
+    // permitir actualizar items y payments
+    list[i] = { ...list[i], ...req.body, id };
+    await writeJson(FILE, list);
+    res.json(list[i]);
+  });
+
+  r.delete("/:id", async (req, res) => {
+    const id = Number(req.params.id);
+    const list = await readJson(FILE, []);
+    await writeJson(FILE, list.filter(x => x.id !== id));
+    res.json({ ok: true });
+  });
+
+  // ===== Helpers =====
+  async function loadSettings() {
+    return await readJson(SETTINGS_FILE, {});
+  }
+  async function loadEstimate(estimateId) {
+    const list = await readJson(ESTIMATES_FILE, []);
+    return list.find(e => String(e.id) === String(estimateId)) || null;
+  }
+  async function loadClient(clientId) {
+    try {
+      const clients = await readJson(CLIENTS_FILE, []);
+      return clients.find(c => String(c.id) === String(clientId)) || {};
+    } catch {
+      return {};
+    }
+  }
+
+  function totalsFromBase({ items, discount, shipping, applyTaxes, taxRate }) {
+    const subtotal = (items || []).reduce(
+      (s, it) => s + (Number(it.qty)||0) * (Number(it.price)||0),
+      0
+    );
+    const disc = discount?.type === "percent"
+      ? subtotal * ((Number(discount?.value)||0)/100)
+      : Number(discount?.value||0);
+    const ship = Number(shipping||0);
+    const base = Math.max(subtotal - disc + ship, 0);
+    const tax = applyTaxes ? base * Number(taxRate || 0) : 0;
+    const total = base + tax;
+    return { subtotal, discount:disc, shipping:ship, tax, total };
+  }
+
+  function cssBase() {
+    return `
+      :root { --ink:#111; --muted:#6b7280; --line:#e5e7eb; --brand:#111827; --accent:#c4a962; }
+      *{ box-sizing:border-box }
+      body{ margin:0; font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial; color:var(--ink); background:#fff; }
+      .wrap{ width:900px; margin:24px auto; padding:24px; }
+      header{ display:flex; align-items:flex-start; justify-content:space-between; gap:16px; border-bottom:2px solid var(--line); padding-bottom:16px; }
+      .company-name{ font-size:2.2rem; font-weight:900; letter-spacing:1px; font-family:'Cinzel',serif; }
+      .doc-title{ font-size:1.5rem; font-weight:700; font-family:'Cinzel',serif; }
+      .muted{ color:var(--muted) }
+      .grid{ display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:16px; }
+      .card{ border:1px solid var(--line); border-radius:12px; padding:14px; background:#fff; }
+      h3{ margin:0 0 8px 0; font-size:14px; letter-spacing:.06em; text-transform:uppercase; color:var(--brand); font-family:'Cinzel',serif; }
+      table.items{ width:100%; border-collapse:collapse; margin-top:18px; }
+      table.items th, table.items td{ border-bottom:1px solid var(--line); padding:10px 8px; vertical-align:top; font-size:14px; }
+      table.items th{ text-align:left; letter-spacing:.06em; text-transform:uppercase; color:var(--brand); font-weight:600; font-family:'Cinzel',serif; }
+      .right{ text-align:right } .center{ text-align:center }
+      .thumb{ width:120px; height:120px; object-fit:cover; border-radius:8px; border:1px solid var(--line); background:#fff; }
+      .specs{ color:var(--muted); font-size:12px; margin-top:4px; line-height:1.3; white-space:pre-wrap }
+      .notes{ font-size:13px; margin-top:6px; white-space:pre-wrap }
+      .summary{ width:420px; margin-left:auto; margin-top:16px; border:1px solid var(--line); border-radius:12px; }
+      .summary table{ width:100%; border-collapse:collapse }
+      .summary td{ padding:10px 12px; border-bottom:1px solid var(--line); font-size:14px; }
+      .summary .total td{ font-weight:700; background:#fafafa; }
+      .badge{ display:inline-block; padding:3px 10px; border-radius:999px; background:#f3f4f6; color:#111; font-size:12px; }
+      footer{ margin-top:22px; font-size:12px; color:var(--muted); border-top:1px solid var(--line); padding-top:16px; }
+    `;
+  }
+
+  function specLines(sp) {
+    if (!sp) return "";
+    const dims = sp.dimensions || {};
+    const arr = [];
+    if (sp.material) arr.push(`Finish/Material: ${sp.material}${sp.finish ? ` (${sp.finish})` : ""}`);
+    else if (sp.finish) arr.push(`Finish: ${sp.finish}`);
+    if (sp.voltage) arr.push(`Voltage: ${sp.voltage}`);
+    if (sp.wattage) arr.push(`Wattage: ${sp.wattage}`);
+    if (sp.socket || sp.sockets) arr.push(`Sockets: ${sp.socket || ""} ${sp.sockets ? `(${sp.sockets})` : ""}`.trim());
+    const dimsLine = [dims.w, dims.h, dims.d].some(Boolean)
+      ? `Dimensions: ${dims.w || "-"} W × ${dims.h || "-"} H × ${dims.d || "-"} D ${dims.unit || ""}` : "";
+    if (dimsLine) arr.push(dimsLine);
+    return arr.join("<br>");
+  }
+  function imgCell(url) {
+    if (!url) {
+      return `<div class="thumb" style="display:flex;align-items:center;justify-content:center;color:#999;background:#fafafa">No image</div>`;
+    }
+    const src = (url.startsWith("http") || url.startsWith("data:"))
+      ? url
+      : `http://localhost:4000/${url.replace(/^\/+/, "")}`;
+    return `<img class="thumb" src="${src}" alt="">`;
+  }
+
+  // ===== HTML =====
+  async function invoiceHtml(inv, est, settings) {
+    const items = (inv.items && inv.items.length ? inv.items : est.items) || []; // <— prioridad a invoice.items
+    const client = await loadClient(est.clientId);
+    const billTo = `
+      <strong>${client.name || ""}</strong><br>
+      ${client.company || ""}<br>
+      ${client.address || ""}<br>
+      ${[client.city, client.state, client.zip].filter(Boolean).join(", ")}<br>
+      ${client.phone || ""}<br>
+      ${client.email || ""}<br>
+      ${client.website || ""}
+    `;
+
+    const rows = items.map(it => `
+      <tr>
+        <td style="width:130px">${imgCell(it.imageUrl)}</td>
+        <td>
+          <div><strong>${it.description || it.name || (it.type === "product" ? "Product" : "Custom item")}</strong></div>
+          <div class="specs">${specLines(it.specsSnapshot || {})}</div>
+          ${it.notes ? `<div class="notes"><span class="label">Notes</span><br>${it.notes}</div>` : ""}
+        </td>
+        <td class="center" style="width:80px">${Number(it.qty || 0)}</td>
+        <td class="right"  style="width:120px">$${Number(it.price||0).toFixed(2)}</td>
+        <td class="right"  style="width:120px">$${((Number(it.qty)||0)*(Number(it.price)||0)).toFixed(2)}</td>
+      </tr>
+    `).join("");
+
+    // totals: usar flags del estimate (discount/shipping/tax) pero con items del invoice
+    const t = totalsFromBase({
+      items,
+      discount: est.discount,
+      shipping: est.shipping,
+      applyTaxes: !!est.applyTaxes,
+      taxRate: Number(est.taxRate || 0),
+    });
+
+    const payments = Array.isArray(inv.payments) ? inv.payments : [];
+    const paymentsTotal = payments.reduce((s,p)=> s + (Number(p.amount)||0), 0);
+    const balanceDue = Math.max((t.total - paymentsTotal), 0);
+
+    const paymentsRows = payments.length
+      ? payments.map(p => `
+        <tr>
+          <td>${(p.date||"").slice(0,10)}</td>
+          <td>${p.method || "—"}</td>
+          <td>${p.note || "—"}</td>
+          <td class="right">$${Number(p.amount||0).toFixed(2)}</td>
+        </tr>`).join("")
+      : `<tr><td colspan="4" class="muted">No payments recorded</td></tr>`;
+
+    return `
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Invoice – ${inv.number || inv.id}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>${cssBase()}</style>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        ${settings.logoUrl ? `<img src="${settings.logoUrl}" style="height:54px;object-fit:contain" />` : ""}
+        <div class="company-name" style="margin-top:8px;">${settings.company || settings.legalName || ""}</div>
+      </div>
+      <div class="meta">
+        <div class="doc-title">INVOICE</div>
+        ${inv.number ? `<div style="margin-top:4px">No. <span class="badge">${inv.number}</span></div>` : ""}
+        ${est.number ? `<div class="muted" style="margin-top:2px">From Estimate <span class="badge">${est.number}</span></div>` : ""}
+        <div style="margin-top:6px">Date: <strong>${(inv.date || "").slice(0,10)}</strong></div>
+        <div style="margin-top:6px">Status: <strong>${inv.status || "Draft"}</strong></div>
+      </div>
+    </header>
+
+    <div class="grid" style="margin-top:16px">
+      <div class="card">
+        <h3>Bill to</h3>
+        <div class="billto">${billTo}</div>
+      </div>
+      <div class="card">
+        <h3>Company Info</h3>
+        <div class="company">
+          ${settings.addressLine1 ? `<div>${settings.addressLine1}</div>` : ""}
+          ${settings.addressLine2 ? `<div>${settings.addressLine2}</div>` : ""}
+          ${[settings.city, settings.state, settings.zip].filter(Boolean).join(", ")}
+          ${settings.phone ? `<div>${settings.phone}</div>` : ""}
+          ${settings.email ? `<div>${settings.email}</div>` : ""}
+          ${settings.website ? `<div>${settings.website}</div>` : ""}
+        </div>
+        ${est.leadTime ? `<div class="notes" style="margin-top:8px"><span class="label">Lead Time</span><br>${est.leadTime}</div>` : ""}
+      </div>
+    </div>
+
+    <table class="items">
+      <thead>
+        <tr>
+          <th>Photo</th>
+          <th>Description & Specs</th>
+          <th class="center">Qty</th>
+          <th class="right">Unit</th>
+          <th class="right">Subtotal</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+
+    <div class="summary">
+      <table>
+        <tbody>
+          <tr><td>Subtotal</td><td class="right">$${t.subtotal.toFixed(2)}</td></tr>
+          <tr><td>Discount</td><td class="right">-$${t.discount.toFixed(2)}</td></tr>
+          <tr><td>Shipping</td><td class="right">$${t.shipping.toFixed(2)}</td></tr>
+          <tr><td>Tax</td><td class="right">$${t.tax.toFixed(2)}</td></tr>
+          <tr class="total"><td>Total</td><td class="right">$${t.total.toFixed(2)}</td></tr>
+          <tr><td>Payments received</td><td class="right">-$${paymentsTotal.toFixed(2)}</td></tr>
+          <tr class="total"><td><strong>Balance due</strong></td><td class="right"><strong>$${balanceDue.toFixed(2)}</strong></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="grid" style="margin-top:16px">
+      <div class="card">
+        <h3>Payments</h3>
+        <table style="width:100%; border-collapse:collapse;">
+          <thead>
+            <tr>
+              <th style="text-align:left; border-bottom:1px solid var(--line); padding:6px 4px;">Date</th>
+              <th style="text-align:left; border-bottom:1px solid var(--line); padding:6px 4px;">Method</th>
+              <th style="text-align:left; border-bottom:1px solid var(--line); padding:6px 4px;">Description</th>
+              <th style="text-align:right; border-bottom:1px solid var(--line); padding:6px 4px;">Amount</th>
+            </tr>
+          </thead>
+          <tbody>${paymentsRows}</tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h3>Terms & Notes</h3>
+        <div class="notes">${(est.terms || settings.invoiceTerms || "Payment due upon receipt. Thank you for your business.").replace(/\n/g,"<br>")}</div>
+      </div>
+    </div>
+
+    <footer>Please include the invoice number on your payment. If paying by wire, confirm the account details with our office.</footer>
+  </div>
+</body>
+</html>
+    `;
+  }
+
+  // ===== Endpoints HTML/PDF =====
+  async function getInvoice(req, res) {
+    const id = Number(req.params.id);
+    const list = await readJson(FILE, []);
+    const inv = list.find(o => o.id === id);
+    if (!inv) { res.status(404).send("Invoice not found"); return null; }
+    return inv;
+  }
+
+  r.get("/:id/html", async (req, res) => {
+    const inv = await getInvoice(req, res); if (!inv) return;
+    const est = await loadEstimate(inv.estimateId); if (!est) return res.status(404).send("Estimate not found");
+    const settings = await loadSettings();
+    const html = await invoiceHtml(inv, est, settings);
+    res.setHeader("Content-Type", "text/html");
+    res.send(html);
+  });
+
+  r.get("/:id/pdf", async (req, res) => {
+    const inv = await getInvoice(req, res); if (!inv) return;
+    const est = await loadEstimate(inv.estimateId); if (!est) return res.status(404).send("Estimate not found");
+    const settings = await loadSettings();
+    const html = await invoiceHtml(inv, est, settings);
+
+    const browser = await puppeteer.launch();
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1200, height: 1600, deviceScaleFactor: 2 });
+    await page.setContent(html, { waitUntil: "networkidle0" });
+    const pdfBuffer = await page.pdf({
+      format: "A4",
+      printBackground: true,
+      scale: 1,
+      margin: { top: "20mm", bottom: "20mm", left: "10mm", right: "10mm" }
+    });
+    await browser.close();
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.send(pdfBuffer);
+  });
+
+  return r;
+}
