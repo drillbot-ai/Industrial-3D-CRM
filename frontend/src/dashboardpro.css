@@ -20,6 +20,10 @@ html,body{margin:0;padding:0;font-family:Inter,ui-sans-serif,system-ui;backgroun
 .dp-input--search{width:200px}
 .dp-btn{background:#111827;color:#fff;border:none;border-radius:12px;padding:8px 12px;font-size:14px;cursor:pointer}
 .dp-btn:hover{transform:translateY(-1px)}
+.dp-btn--xs{padding:4px 6px;font-size:11px;border-radius:8px}
+.dp-iconbtn{background:#111827;border:none;cursor:pointer;width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;font-size:14px;color:#fff;padding:0}
+.dp-iconbtn.ghost{background:#f3f4f6;color:#374151}
+.dp-iconbtn:hover{transform:translateY(-1px)}
 
 .dp-main{max-width:80rem;margin:0 auto;padding:24px 16px;display:flex;flex-direction:column;gap:24px}
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import "../dashboardpro.css";
 import {
   ResponsiveContainer,
@@ -68,6 +68,33 @@ export default function ClientDashboard() {
   const [pickupOrders, setPickupOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
+  const [viewAllType, setViewAllType] = useState(null); // 'estimates' | 'invoices' | 'workorders' | 'pickups'
+  const [previewHtml, setPreviewHtml] = useState("");
+  const [previewTitle, setPreviewTitle] = useState("");
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const navigate = useNavigate();
+
+  async function openHtml(type, rec) {
+    try {
+      setPreviewLoading(true);
+      setPreviewHtml("");
+      setPreviewTitle(`${type} ${rec.number || rec.id}`);
+      let url = null;
+      const base = import.meta.env?.VITE_API_BASE || "http://localhost:4000/api";
+      if (type === 'Estimate') url = `${base}/estimates/${rec.id}/html`;
+      else if (type === 'Invoice') url = `${base}/invoices/${rec.id}/html`;
+      else if (type === 'Work Order') url = `${base}/orders/${rec.id}/work/html`;
+      else if (type === 'Pick Up') url = `${base}/orders/${rec.id}/pickup/html`;
+      if (!url) return;
+      const res = await fetch(url);
+      const html = await res.text();
+      setPreviewHtml(html);
+    } catch (e) {
+      setPreviewHtml(`<div style='padding:16px;color:#b91c1c;font-family:monospace'>Failed to load: ${e.message}</div>`);
+    } finally {
+      setPreviewLoading(false);
+    }
+  }
 
   useEffect(() => {
     let alive = true;
@@ -301,75 +328,151 @@ export default function ClientDashboard() {
 
         {/* Listas / tablas */}
         <div className="dp-grid dp-grid--2">
-          <Card title="Estimates" subtitle="All estimates for this client">
-            <table className="dp-table">
-              <thead>
-                <tr><th>Number</th><th>Status</th><th>Total</th></tr>
-              </thead>
-              <tbody>
-                {estimates.map((e) => (
-                  <tr key={e.id}>
-                    <td>{e.number}</td>
-                    <td><Badge>{e.status}</Badge></td>
-                    <td>{usd(e.total)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <Card
+            title="Estimates"
+            subtitle="All estimates for this client"
+            action={<button className="dp-btn dp-btn--sm" onClick={()=>setViewAllType('estimates')}>View all</button>}
+          >
+            <div style={{maxHeight:220, overflowY:'auto'}}>
+              <table className="dp-table">
+                <thead>
+                  <tr><th style={{width:56}}>Img</th><th>Number</th><th>Date</th><th>Status</th><th>Total</th><th style={{width:110}}>Actions</th></tr>
+                </thead>
+                <tbody>
+                  {estimates.map((e) => {
+                    const img = e.items?.[0]?.imageUrl;
+                    return (
+                      <tr key={e.id}>
+                        <td>{img ? <img src={(img.startsWith('http')?img:`${(import.meta.env?.VITE_API_BASE||'http://localhost:4000/api')}${img.startsWith('/')?img:`/${img}`}`)} alt="" style={{width:40,height:40,objectFit:'cover',borderRadius:6}}/> : <div style={{width:40,height:40,background:'#f3f4f6',borderRadius:6,fontSize:10,display:'flex',alignItems:'center',justifyContent:'center'}}>No</div>}</td>
+                        <td>{e.number}</td>
+                        <td>{(e.date||'').slice(0,10)}</td>
+                        <td><Badge>{e.status}</Badge></td>
+                        <td>{usd(e.total)}</td>
+                        <td style={{display:'flex',gap:4,flexWrap:'wrap'}}>
+                          <button className="dp-iconbtn" title="View" onClick={()=>openHtml('Estimate', e)}>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                          </button>
+                          <button className="dp-iconbtn ghost" title="Edit" onClick={()=>navigate(`/estimates?openEstimate=${e.id}`)}>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </Card>
 
-          <Card title="Invoices" subtitle="All invoices for this client">
-            <table className="dp-table">
-              <thead>
-                <tr><th>Number</th><th>Status</th><th>Total</th></tr>
-              </thead>
-              <tbody>
-                {invoicesClient.map((i) => (
-                  <tr key={i.id}>
-                    <td>{i.number}</td>
-                    <td><Badge>{i.status}</Badge></td>
-                    <td>{usd(i.total)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <Card
+            title="Invoices"
+            subtitle="All invoices for this client"
+            action={<button className="dp-btn dp-btn--sm" onClick={()=>setViewAllType('invoices')}>View all</button>}
+          >
+            <div style={{maxHeight:220, overflowY:'auto'}}>
+              <table className="dp-table">
+                <thead>
+                  <tr><th style={{width:56}}>Img</th><th>Number</th><th>Date</th><th>Status</th><th>Total</th><th style={{width:110}}>Actions</th></tr>
+                </thead>
+                <tbody>
+                  {invoicesClient.map((i) => {
+                    const img = i.items?.[0]?.imageUrl || i.firstItemImage;
+                    return (
+                      <tr key={i.id}>
+                        <td>{img ? <img src={(img.startsWith('http')?img:`${(import.meta.env?.VITE_API_BASE||'http://localhost:4000/api')}${img.startsWith('/')?img:`/${img}`}`)} alt="" style={{width:40,height:40,objectFit:'cover',borderRadius:6}}/> : <div style={{width:40,height:40,background:'#f3f4f6',borderRadius:6,fontSize:10,display:'flex',alignItems:'center',justifyContent:'center'}}>No</div>}</td>
+                        <td>{i.number}</td>
+                        <td>{(i.date||'').slice(0,10)}</td>
+                        <td><Badge>{i.status}</Badge></td>
+                        <td>{usd(i.total)}</td>
+                        <td style={{display:'flex',gap:4,flexWrap:'wrap'}}>
+                          <button className="dp-iconbtn" title="View" onClick={()=>openHtml('Invoice', i)}>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                          </button>
+                          <button className="dp-iconbtn ghost" title="Edit" onClick={()=>navigate(`/invoices?openInvoice=${i.id}`)}>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </Card>
         </div>
 
         <div className="dp-grid dp-grid--2">
-          <Card title="Work Orders" subtitle="Production">
-            <table className="dp-table">
-              <thead>
-                <tr><th>Number</th><th>Status</th></tr>
-              </thead>
-              <tbody>
-                {workOrders.filter(w => {
-                  if (w.clientId) return String(w.clientId) === String(id);
-                  return w.clientName && client && String(w.clientName) === String(client.name);
-                }).map((w) => (
-                  <tr key={w.id}>
-                    <td>{w.number}</td>
-                    <td><Badge>{w.status}</Badge></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <Card
+            title="Work Orders"
+            subtitle="Production"
+            action={<button className="dp-btn dp-btn--sm" onClick={()=>setViewAllType('workorders')}>View all</button>}
+          >
+            <div style={{maxHeight:200, overflowY:'auto'}}>
+              <table className="dp-table">
+                <thead>
+                  <tr><th style={{width:56}}>Img</th><th>Number</th><th>Date</th><th>Status</th><th style={{width:110}}>Actions</th></tr>
+                </thead>
+                <tbody>
+                  {workOrders.filter(w => {
+                    if (w.clientId) return String(w.clientId) === String(id);
+                    return w.clientName && client && String(w.clientName) === String(client.name);
+                  }).map((w) => {
+                    const img = w.items?.[0]?.imageUrl;
+                    return (
+                      <tr key={w.id}>
+                        <td>{img ? <img src={(img.startsWith('http')?img:`${(import.meta.env?.VITE_API_BASE||'http://localhost:4000/api')}${img.startsWith('/')?img:`/${img}`}`)} alt="" style={{width:40,height:40,objectFit:'cover',borderRadius:6}}/> : <div style={{width:40,height:40,background:'#f3f4f6',borderRadius:6,fontSize:10,display:'flex',alignItems:'center',justifyContent:'center'}}>No</div>}</td>
+                        <td>{w.number}</td>
+                        <td>{(w.date||'').slice(0,10)}</td>
+                        <td><Badge>{w.status}</Badge></td>
+                        <td style={{display:'flex',gap:4,flexWrap:'wrap'}}>
+                          <button className="dp-iconbtn" title="View" onClick={()=>openHtml('Work Order', w)}>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                          </button>
+                          <button className="dp-iconbtn ghost" title="Edit" onClick={()=>navigate(`/orders`)}>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </Card>
 
-          <Card title="Pickup Orders" subtitle="Logistics">
-            <table className="dp-table">
-              <thead>
-                <tr><th>Number</th><th>Status</th></tr>
-              </thead>
-              <tbody>
-                {pickupOrders.map((p) => (
-                  <tr key={p.id}>
-                    <td>{p.number}</td>
-                    <td><Badge>{p.status}</Badge></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <Card
+            title="Pickup Orders"
+            subtitle="Logistics"
+            action={<button className="dp-btn dp-btn--sm" onClick={()=>setViewAllType('pickups')}>View all</button>}
+          >
+            <div style={{maxHeight:200, overflowY:'auto'}}>
+              <table className="dp-table">
+                <thead>
+                  <tr><th style={{width:56}}>Img</th><th>Number</th><th>Date</th><th>Status</th><th style={{width:110}}>Actions</th></tr>
+                </thead>
+                <tbody>
+                  {pickupOrders.map((p) => {
+                    const img = p.items?.[0]?.imageUrl;
+                    return (
+                      <tr key={p.id}>
+                        <td>{img ? <img src={(img.startsWith('http')?img:`${(import.meta.env?.VITE_API_BASE||'http://localhost:4000/api')}${img.startsWith('/')?img:`/${img}`}`)} alt="" style={{width:40,height:40,objectFit:'cover',borderRadius:6}}/> : <div style={{width:40,height:40,background:'#f3f4f6',borderRadius:6,fontSize:10,display:'flex',alignItems:'center',justifyContent:'center'}}>No</div>}</td>
+                        <td>{p.number}</td>
+                        <td>{(p.date||'').slice(0,10)}</td>
+                        <td><Badge>{p.status}</Badge></td>
+                        <td style={{display:'flex',gap:4,flexWrap:'wrap'}}>
+                          <button className="dp-iconbtn" title="View" onClick={()=>openHtml('Pick Up', p)}>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                          </button>
+                          <button className="dp-iconbtn ghost" title="Edit" onClick={()=>navigate(`/orders`)}>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </Card>
         </div>
 
@@ -392,6 +495,57 @@ export default function ClientDashboard() {
         </div>
 
       </main>
+      {viewAllType && (
+        <div style={{position:'fixed', inset:0, background:'rgba(0,0,0,0.45)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1000}} onClick={()=>setViewAllType(null)}>
+          <div style={{background:'#fff', borderRadius:12, padding:24, width:'min(1000px,90vw)', maxHeight:'80vh', overflow:'auto'}} onClick={(e)=>e.stopPropagation()}>
+            <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:12}}>
+              <h2 style={{margin:0, fontSize:20}}>
+                {viewAllType === 'estimates' && 'All Estimates'}
+                {viewAllType === 'invoices' && 'All Invoices'}
+                {viewAllType === 'workorders' && 'All Work Orders'}
+                {viewAllType === 'pickups' && 'All Pickup Orders'}
+              </h2>
+              <button className="dp-btn" onClick={()=>setViewAllType(null)}>Close</button>
+            </div>
+            <table className="dp-table">
+              <thead>
+                {viewAllType === 'estimates' && <tr><th>Number</th><th>Status</th><th>Total</th></tr>}
+                {viewAllType === 'invoices' && <tr><th>Number</th><th>Status</th><th>Total</th><th>Paid</th><th>Balance</th></tr>}
+                {viewAllType === 'workorders' && <tr><th>Number</th><th>Status</th><th>Type</th></tr>}
+                {viewAllType === 'pickups' && <tr><th>Number</th><th>Status</th></tr>}
+              </thead>
+              <tbody>
+                {viewAllType === 'estimates' && estimates.map(e => (
+                  <tr key={e.id}><td>{e.number}</td><td><Badge>{e.status}</Badge></td><td>{usd(e.total)}</td></tr>
+                ))}
+                {viewAllType === 'invoices' && invoicesClient.map(i => (
+                  <tr key={i.id}><td>{i.number}</td><td><Badge>{i.status}</Badge></td><td>{usd(i.total)}</td><td>{usd(i.paymentsTotal||0)}</td><td>{usd(i.balance||0)}</td></tr>
+                ))}
+                {viewAllType === 'workorders' && workOrders.map(w => (
+                  <tr key={w.id}><td>{w.number}</td><td><Badge>{w.status}</Badge></td><td>{w.type}</td></tr>
+                ))}
+                {viewAllType === 'pickups' && pickupOrders.map(p => (
+                  <tr key={p.id}><td>{p.number}</td><td><Badge>{p.status}</Badge></td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+      { (previewLoading || previewHtml) && (
+        <div style={{position:'fixed', inset:0, background:'rgba(0,0,0,0.55)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1100}} onClick={()=>{setPreviewHtml("");setPreviewLoading(false);}}>
+          <div style={{background:'#fff', width:'min(1000px,92vw)', maxHeight:'85vh', overflow:'auto', borderRadius:14,boxShadow:'0 8px 30px -4px rgba(0,0,0,.15)', display:'flex', flexDirection:'column'}} onClick={e=>e.stopPropagation()}>
+            <div style={{display:'flex',justifyContent:'space-between',alignItems:'center', padding:'12px 20px', borderBottom:'1px solid #e5e7eb'}}>
+              <h3 style={{margin:0,fontSize:18}}>{previewTitle || 'Preview'}</h3>
+              <button className="dp-btn" onClick={()=>{setPreviewHtml("");setPreviewLoading(false);}}>Close</button>
+            </div>
+            <div style={{flex:1, overflow:'auto'}}>
+              {previewLoading && <div style={{padding:24}}>Loading…</div>}
+              {!previewLoading && previewHtml && <iframe title="preview" style={{border:0,width:'100%',height:'80vh'}} srcDoc={previewHtml} />}
+            </div>
+          </div>
+        </div>
+      ) }
     </div>
   );
 }
