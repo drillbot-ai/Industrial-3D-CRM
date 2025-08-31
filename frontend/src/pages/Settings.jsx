@@ -32,6 +32,9 @@ export default function Settings(){
   const [templateHtml, setTemplateHtml] = useState('');
   const [templateDocType, setTemplateDocType] = useState('estimate'); // 'estimate' | 'work' | 'invoice'
   const on = (k,v)=> setS(x=> ({...x, [k]: v}));
+  const updateNested = (section, key, value) => {
+    setS(prev => ({ ...prev, [section]: { ...(prev[section]||{}), [key]: value } }));
+  };
 
   useEffect(()=>{ api.getSettings().then(r=> { if(r){ setS(x=> ({...x, ...r})); setModules(r.modules||{}); if(r.backup) setBackupConfig(r.backup); if(r.numbering) setNumbering(r.numbering); } }).finally(()=> setLoading(false)); },[]);
   // Load template preview when variant changes or when templates tab active
@@ -376,20 +379,83 @@ export default function Settings(){
   const secDataRender = (
     <div>
   <p>Control which fields are included in generated HTML/PDF (e.g. hide phone, show item images, notes).</p>
-  <p><i>Pending implementation.</i></p>
+  {(() => {
+    const dr = s.dataRendering || {};
+    const toggle = k => updateNested('dataRendering', k, !dr[k]);
+    return (
+      <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))', gap:8}}>
+        {[
+          ['showCompanyPhone','Company Phone'],
+          ['showCompanyEmail','Company Email'],
+          ['showItemImages','Item Images'],
+          ['showItemSpecs','Item Specs'],
+          ['showNotes','Notes Section'],
+          ['showTerms','Terms & Conditions']
+        ].map(([k,label])=> (
+          <label key={k} style={{display:'flex', gap:6, alignItems:'center', background:'#f3f4f6', padding:'6px 10px', borderRadius:8}}>
+            <input type="checkbox" checked={!!dr[k]} onChange={()=> toggle(k)} /> {label}
+          </label>
+        ))}
+      </div>
+    );
+  })()}
+  <small style={{display:'block', marginTop:8, opacity:.7}}>Afecta nuevas renderizaciones. Documentos previos no se reescriben automáticamente.</small>
     </div>
   );
 
   const secAdvanced = (
     <div>
-  <p>Advanced: performance flags, future integrations, external APIs.</p>
+  <p>Advanced: performance flags y experimentos.</p>
+  {(() => {
+    const adv = s.advanced || {};
+    const toggle = k => updateNested('advanced', k, !adv[k]);
+    return (
+      <div style={{display:'flex', flexDirection:'column', gap:8, maxWidth:340}}>
+        <label style={{display:'flex', gap:8, alignItems:'center'}}>
+          <input type="checkbox" checked={!!adv.debug} onChange={()=> toggle('debug')} /> Debug Mode
+        </label>
+        <label style={{display:'flex', gap:8, alignItems:'center'}}>
+          <input type="checkbox" checked={!!adv.cacheDocuments} onChange={()=> toggle('cacheDocuments')} /> Cache Documents (HTML/PDF)
+        </label>
+        <label style={{display:'flex', gap:8, alignItems:'center'}}>
+          <input type="checkbox" checked={!!adv.experimentalPdf} onChange={()=> toggle('experimentalPdf')} /> Experimental PDF Engine
+        </label>
+        <small style={{opacity:.65}}>Cambiar estos flags puede requerir recargar. Experimentales pueden ser inestables.</small>
+      </div>
+    );
+  })()}
     </div>
   );
 
   const secNotifications = (
     <div>
-  <p>Notifications / Emails (placeholder).</p>
-  <small>Future: configure email templates, automatic reminders.</small>
+  <p>Configura notificaciones y alertas de inventario.</p>
+  {(() => {
+    const n = s.notifications || {};
+    const setN = (k,v)=> updateNested('notifications', k, v);
+    return (
+      <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(240px,1fr))', gap:12}}>
+        <label style={{display:'flex', gap:8, alignItems:'center'}}>
+          <input type="checkbox" checked={!!n.emailEnabled} onChange={()=> setN('emailEnabled', !n.emailEnabled)} /> Email Enabled
+        </label>
+        <label style={{display:'flex', flexDirection:'column', gap:4}}>
+          <span style={{fontSize:12,fontWeight:600}}>From Address</span>
+          <input className="input" placeholder="noreply@empresa.com" value={n.emailFrom||''} onChange={e=> setN('emailFrom', e.target.value)} />
+        </label>
+        <label style={{display:'flex', gap:8, alignItems:'center'}}>
+          <input type="checkbox" checked={!!n.lowStockAlert} onChange={()=> setN('lowStockAlert', !n.lowStockAlert)} /> Low Stock Alerts
+        </label>
+        <label style={{display:'flex', flexDirection:'column', gap:4}}>
+          <span style={{fontSize:12,fontWeight:600}}>Low Stock Threshold</span>
+          <input className="input" type="number" min={0} value={n.lowStockThreshold ?? 5} onChange={e=> setN('lowStockThreshold', e.target.value)} />
+        </label>
+        <label style={{display:'flex', gap:8, alignItems:'center'}}>
+          <input type="checkbox" checked={!!n.dailySummary} onChange={()=> setN('dailySummary', !n.dailySummary)} /> Daily Summary Email
+        </label>
+        <small style={{gridColumn:'1/-1', opacity:.65}}>Próximo: plantillas de email, recordatorios automáticos.</small>
+      </div>
+    );
+  })()}
     </div>
   );
 
@@ -448,8 +514,56 @@ export default function Settings(){
 
   const secLocalization = (
     <div>
-  <p>Localization (placeholder).</p>
-  <small>Select UI language, date format, currency.</small>
+  <p>Localization / Internacionalización.</p>
+  {(() => {
+  const loc = s.localization || {};
+  const setLoc = (k,v)=> updateNested('localization', k, v);
+  const dateFormats = ['YYYY-MM-DD','DD/MM/YYYY','MM/DD/YYYY'];
+    return (
+      <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(200px,1fr))', gap:12}}>
+        <label style={{display:'flex', flexDirection:'column', gap:4}}>
+          <span style={{fontSize:12,fontWeight:600}}>Language</span>
+          <select className="input" value={loc.language||'en'} onChange={e=> setLoc('language', e.target.value)}>
+            <option value="en">English</option>
+            <option value="es">Español</option>
+          </select>
+        </label>
+        <label style={{display:'flex', flexDirection:'column', gap:4}}>
+          <span style={{fontSize:12,fontWeight:600}}>Date Format</span>
+          <select className="input" value={loc.dateFormat||'YYYY-MM-DD'} onChange={e=> setLoc('dateFormat', e.target.value)}>
+            {dateFormats.map(f=> <option key={f} value={f}>{f}</option>)}
+          </select>
+        </label>
+        <label style={{display:'flex', flexDirection:'column', gap:4}}>
+          <span style={{fontSize:12,fontWeight:600}}>Currency Code</span>
+          <input className="input" value={loc.currency||'USD'} onChange={e=> setLoc('currency', e.target.value.toUpperCase())} />
+        </label>
+        <label style={{display:'flex', flexDirection:'column', gap:4}}>
+          <span style={{fontSize:12,fontWeight:600}}>Currency Symbol</span>
+          <input className="input" value={loc.currencySymbol||'$'} onChange={e=> setLoc('currencySymbol', e.target.value)} />
+        </label>
+        <label style={{display:'flex', flexDirection:'column', gap:4}}>
+          <span style={{fontSize:12,fontWeight:600}}>Decimal Separator</span>
+          <select className="input" value={loc.decimalSeparator||'.'} onChange={e=> setLoc('decimalSeparator', e.target.value)}>
+            <option value=".">.</option>
+            <option value=",">,</option>
+          </select>
+        </label>
+        <label style={{display:'flex', flexDirection:'column', gap:4}}>
+          <span style={{fontSize:12,fontWeight:600}}>Thousand Separator</span>
+          <select className="input" value={loc.thousandSeparator||','} onChange={e=> setLoc('thousandSeparator', e.target.value)}>
+            <option value=",">,</option>
+            <option value=".">.</option>
+          </select>
+        </label>
+        <label style={{display:'flex', flexDirection:'column', gap:4}}>
+          <span style={{fontSize:12,fontWeight:600}}>Timezone</span>
+          <input className="input" placeholder="UTC" value={loc.timezone||'UTC'} onChange={e=> setLoc('timezone', e.target.value)} />
+        </label>
+        <small style={{gridColumn:'1/-1', opacity:.65}}>Formatos se aplicarán en futuras pantallas (facturas, PDFs). Algunos requieren recargar.</small>
+      </div>
+    );
+  })()}
     </div>
   );
 
