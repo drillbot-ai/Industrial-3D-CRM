@@ -42,6 +42,7 @@ const PAGES = {
   Accounting: lazyPage("Accounting.jsx", "Accounting"),
   Settings: lazyPage("Settings.jsx", "Settings"),
   ULService: lazyPage("ULService.jsx", "UL Service"),
+  ReceivedPickup: lazyPage("ReceivedPickup.jsx", "Received / Pickup"),
 };
 
 // Item del sidebar
@@ -127,6 +128,7 @@ export default function App() {
           <Route path="/accounting" element={<Guard mod="accounting" comp={<PAGES.Accounting />} />} />
           <Route path="/settings" element={<Guard mod="settings" comp={<PAGES.Settings />} />} />
           <Route path="/ulservice" element={<Guard mod="ulservice" comp={<PAGES.ULService />} />} />
+          <Route path="/receivedpickup" element={<Guard mod="receivedpickup" comp={<PAGES.ReceivedPickup />} />} />
           <Route path="/clientdashboard/:id" element={<Guard mod="clients" comp={React.createElement(lazyPage("ClientDashboard.jsx", "Client Dashboard"))} />} />
           <Route path="*" element={<div style={{ padding: 24 }}>Página no encontrada</div>} />
         </Routes>

@@ -55,6 +55,7 @@ export default function Sidebar(){
     m.purchases && <Item key="purchases" to="/purchases">Purchases</Item>,
     m.ulservice && <Item key="ulservice" to="/ulservice">UL Service</Item>,
     m.accounting && <Item key="accounting" to="/accounting">Accounting</Item>,
+  m.receivedpickup && <Item key="receivedpickup" to="/receivedpickup">Received/Pickup</Item>,
     m.files && <Item key="files" to="/files">Files</Item>,
     m.settings !== false && <Item key="settings" to="/settings">Settings</Item>
   ].filter(Boolean); })()}

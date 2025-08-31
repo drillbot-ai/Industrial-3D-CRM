@@ -337,7 +337,7 @@ export default function Settings(){
     <div>
   <p>Enable / disable modules. Sidebar and routes will hide after saving.</p>
       <div className="grid-2" style={{maxWidth:520}}>
-        {['dashboard','clients','contacts','components','products','inventory','estimates','orders','invoices','projects','purchases','ulservice','accounting','files','settings'].map(m=> (
+  {['dashboard','clients','contacts','components','products','inventory','estimates','orders','invoices','projects','purchases','ulservice','accounting','receivedpickup','files','settings'].map(m=> (
           <label key={m} style={{display:'flex', gap:6, alignItems:'center'}}>
             <input type="checkbox" checked={!!modules[m]} onChange={()=> setModules(x=> ({...x, [m]: !x[m]}))} /> {m}
           </label>

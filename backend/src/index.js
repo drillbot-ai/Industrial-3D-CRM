@@ -18,6 +18,7 @@ import ordersRouter from "./routes/orders.js";
 import invoicesRouter from "./routes/invoices.js";
 import projectsRouter from "./routes/projects.js";
 import purchasesRouter from "./routes/purchases.js";
+import receivedPickupRouter from "./routes/receivedpickup.js";
 import ulserviceRouter from "./routes/ulservice.js";
 import accountingRouter from "./routes/accounting.js";
 import dashboardRouter from "./routes/dashboard.js";
@@ -79,6 +80,7 @@ app.use("/api/orders",     ordersRouter(app));
 app.use("/api/invoices",   invoicesRouter(app));
 app.use("/api/projects",   projectsRouter(app));
 app.use("/api/purchases",  purchasesRouter({ DATA_DIR }));
+app.use("/api/receivedpickup", receivedPickupRouter({ DATA_DIR }));
 app.use("/api/accounting", accountingRouter({ DATA_DIR }));
 app.use("/api/dashboard",  dashboardRouter({ DATA_DIR }));
 // Attach settings router but intercept PUT to trigger backup reconfigure
@@ -147,6 +149,7 @@ app.post("/api/admin/reset", async (_req, res) => {
   const files = [
     "clients.json","contacts.json","components.json","products.json",
     "estimates.json","orders.json","invoices.json","projects.json","purchases.json",
+  "receivedpickup.json",
   ];
   for (const f of files) await writeJson(path.join(DATA_DIR, f), []);
   await writeJson(path.join(DATA_DIR, "settings.json"), {

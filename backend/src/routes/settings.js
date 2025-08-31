@@ -13,19 +13,52 @@ export default function settingsRouter(app) {
     const def = { brand: "LUNVYR", brandColor: "#111827", taxRateNYC: 0.08875,
       backgroundColor:'#f8fafc', surfaceColor:'#ffffff', textColor:'#111111', textMutedColor:'#4b5563', borderColor:'#e5e7eb',
       fontTitle:'"Cinzel", serif', fontSubtitle:'"Cinzel", serif', fontBody:'system-ui, sans-serif', fontAccent:'"Cinzel", serif',
-      modules: { clients:true, contacts:true, components:true, products:true, inventory:true, estimates:true, orders:true, invoices:true, projects:true, purchases:true, ulservice:true, accounting:true, dashboard:true, files:true, settings:true },
+  modules: { clients:true, contacts:true, components:true, products:true, inventory:true, estimates:true, orders:true, invoices:true, projects:true, purchases:true, ulservice:true, accounting:true, receivedpickup:true, dashboard:true, files:true, settings:true },
       numbering: {
         estimates:   { prefix:'EST', year:true, pad:3, startAt:1 },
         invoices:    { prefix:'INV', year:true, pad:3, startAt:1 },
         workOrders:  { prefix:'WO',  year:true, pad:3, startAt:1 },
         pickups:     { prefix:'PU',  year:true, pad:3, startAt:1 },
         ul:          { prefix:'UL',  year:true, pad:3, startAt:1 }
+      },
+      notifications: {
+        emailEnabled: false,
+        emailFrom: '',
+        lowStockAlert: false,
+        lowStockThreshold: 5,
+        dailySummary: false
+      },
+      dataRendering: {
+        showCompanyPhone: true,
+        showCompanyEmail: true,
+        showItemImages: true,
+        showItemSpecs: true,
+        showNotes: true,
+        showTerms: true
+      },
+      localization: {
+        language: 'en',
+        dateFormat: 'YYYY-MM-DD',
+        currency: 'USD',
+        currencySymbol: '$',
+        decimalSeparator: '.',
+        thousandSeparator: ',',
+        timezone: 'UTC'
+      },
+      advanced: {
+        debug: false,
+        cacheDocuments: false,
+        experimentalPdf: false
       }
     };
     const data = await readJson(FILE, def);
     // ensure all default module keys exist (merge)
     data.modules = { ...def.modules, ...(data.modules||{}) };
     data.numbering = { ...def.numbering, ...(data.numbering||{}) };
+  data.notifications = { ...def.notifications, ...(data.notifications||{}) };
+  data.dataRendering = { ...def.dataRendering, ...(data.dataRendering||{}) };
+  data.localization = { ...def.localization, ...(data.localization||{}) };
+  data.advanced = { ...def.advanced, ...(data.advanced||{}) };
     // ensure backup defaults
     data.backup = {
       auto: false,
@@ -83,6 +116,52 @@ export default function settingsRouter(app) {
         };
       }
       req.body.numbering = out;
+    }
+    // sanitize notifications
+    if (req.body.notifications && typeof req.body.notifications === 'object') {
+      const n = req.body.notifications;
+      req.body.notifications = {
+        emailEnabled: !!n.emailEnabled,
+        emailFrom: String(n.emailFrom||'').slice(0,200),
+        lowStockAlert: !!n.lowStockAlert,
+        lowStockThreshold: Math.max(0, Number(n.lowStockThreshold||5)),
+        dailySummary: !!n.dailySummary
+      };
+    }
+    // sanitize dataRendering
+    if (req.body.dataRendering && typeof req.body.dataRendering === 'object') {
+      const d = req.body.dataRendering;
+      req.body.dataRendering = {
+        showCompanyPhone: !!d.showCompanyPhone,
+        showCompanyEmail: !!d.showCompanyEmail,
+        showItemImages: !!d.showItemImages,
+        showItemSpecs: !!d.showItemSpecs,
+        showNotes: !!d.showNotes,
+        showTerms: !!d.showTerms
+      };
+    }
+    // sanitize localization
+    if (req.body.localization && typeof req.body.localization === 'object') {
+      const l = req.body.localization;
+      const lang = String(l.language||'en').slice(0,5);
+      req.body.localization = {
+        language: ['en','es'].includes(lang)? lang : 'en',
+        dateFormat: String(l.dateFormat||'YYYY-MM-DD').slice(0,20),
+        currency: String(l.currency||'USD').slice(0,6).toUpperCase(),
+        currencySymbol: String(l.currencySymbol||'$').slice(0,5),
+        decimalSeparator: l.decimalSeparator === ',' ? ',' : '.',
+        thousandSeparator: l.thousandSeparator === '.' ? '.' : ',',
+        timezone: String(l.timezone||'UTC').slice(0,60)
+      };
+    }
+    // sanitize advanced
+    if (req.body.advanced && typeof req.body.advanced === 'object') {
+      const a = req.body.advanced;
+      req.body.advanced = {
+        debug: !!a.debug,
+        cacheDocuments: !!a.cacheDocuments,
+        experimentalPdf: !!a.experimentalPdf
+      };
     }
     const next = { ...prev, ...req.body };
     await writeJson(FILE, next);

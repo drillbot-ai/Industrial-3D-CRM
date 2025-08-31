@@ -155,6 +155,12 @@ export const api = {
   updPurchase: (id, d) => http("PUT", `/purchases/${id}`, d),
   delPurchase: (id) => http("DELETE", `/purchases/${id}`),
 
+  /* ---- Received / Pickup Log ---- */
+  receivedPickup: () => http("GET", "/receivedpickup"),
+  addReceivedPickup: (d) => http("POST", "/receivedpickup", d),
+  updReceivedPickup: (id, d) => http("PUT", `/receivedpickup/${id}`, d),
+  delReceivedPickup: (id) => http("DELETE", `/receivedpickup/${id}`),
+
   /* ---- Dashboard & Accounting ---- */
   dashboard: () => http("GET", "/dashboard"),
   accounting: () => http("GET", "/accounting"),
