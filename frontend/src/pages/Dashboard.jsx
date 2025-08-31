@@ -115,7 +115,12 @@ export default function Dashboard() {
 
       <section className="card" style={{display:'flex',flexDirection:'column',gap:12}}>
         <Header small>Work Orders Timeline</Header>
-        <WorkOrdersGantt />
+        {/* Pasamos tasks convirtiendo fechas string -> Date para el Gantt */}
+        <WorkOrdersGantt tasks={(data?.tasks||[]).map(t=>({
+          ...t,
+          startDate: t.startDate ? new Date(t.startDate) : new Date(),
+          endDate: t.endDate ? new Date(t.endDate) : new Date(Date.now()+7*86400000),
+        }))} />
       </section>
     </div>
   );

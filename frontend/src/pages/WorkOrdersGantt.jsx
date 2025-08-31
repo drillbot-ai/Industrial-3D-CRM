@@ -1,125 +1,243 @@
+import React, { useMemo, useRef, useState } from "react";
 
-import React, { useEffect, useRef, useState } from "react";
-import { FrappeGantt } from "frappe-gantt-react";
-import { api } from "../api";
-import EstimateModal from "./EstimateModal";
+/**
+ * Props:
+ *  - tasks: [{ id, number, client, title, startDate: Date, endDate: Date, progress: 0..100 }]
+ *  - onChangeTask: async (patch: { id, startDate?, endDate?, progress? }) => void
+ */
+export default function WorkOrdersGantt({ tasks = [], onChangeTask }) {
+  const [zoom, setZoom] = useState(1); // 1 = base (~18 px/día)
+  const [local, setLocal] = useState(tasks);
+  const [drag, setDrag] = useState(null); // { type: 'start'|'end'|'progress', id, anchorX }
+  const wrapRef = useRef(null);
 
-const statusOptions = [
-  "metal fabrication",
-  "finishing",
-  "assembly",
-  "wiring",
-  "packed",
-  "ready to ship"
-];
-
-export default function WorkOrdersGantt() {
-  const ganttRef = useRef();
-  const ganttInstance = useRef();
-  const [tasks, setTasks] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [modalEstimateId, setModalEstimateId] = useState("");
-  const [modalOpen, setModalOpen] = useState(false);
-  useEffect(() => {
-    api.dashboard().then((data) => {
-      // Filtrar solo work orders (excluir pick up orders)
-  // El backend no envía 'type', pero sí el título y el estimateId
-  // Filtrar solo los que existen en orders.json con type "Work Order"
-  const workOrders = (data.tasks || []).filter(t => String(t.number || "").startsWith("WO-"));
-      const ganttTasks = workOrders.map(t => ({
-        id: t.id,
-        name: `${t.estimate} - ${t.client}`,
-        start: t.startDate?.slice(0,10),
-        end: t.endDate?.slice(0,10),
-        progress: t.progress ?? 0,
-        custom_class: t.status?.replace(/\s/g, "-").toLowerCase(),
-        status: t.status,
-        estimate: t.estimate,
-        client: t.client,
-        link: t.link ? t.link : `/estimates/${t.estimate}`
-      }));
-      setTasks(ganttTasks);
-      setLoading(false);
+  // Normaliza fechas (si vienen como string) y sincroniza al cambiar "tasks"
+  React.useEffect(() => {
+    const norm = (tasks||[]).map(t=>{
+      const toDate = (d, fallback) => {
+        if(!d) return fallback;
+        const dt = d instanceof Date ? d : new Date(d);
+        return isNaN(dt) ? fallback : dt;
+      };
+      const start = toDate(t.startDate, new Date());
+      const end = toDate(t.endDate, new Date(+start + 7*86400000));
+      return { ...t, startDate:start, endDate:end };
     });
-  }, []);
-
-
-  useEffect(() => {
-    window.updateStatus = async (id, value) => {
-      try {
-        await api.updOrder(id, { status: value });
-        setTasks(tasks => tasks.map(t => t.id === id ? { ...t, status: value } : t));
-      } catch (e) {
-        alert("Error al actualizar el status: " + e.message);
-      }
-    };
-    window.updateProgress = async (id, value) => {
-      try {
-        const progress = Math.max(0, Math.min(100, Number(value)));
-        await api.updOrder(id, { progress });
-        setTasks(tasks => tasks.map(t => t.id === id ? { ...t, progress } : t));
-      } catch (e) {
-        alert("Error al actualizar el progreso: " + e.message);
-      }
-    };
-    window.openEstimateModal = (estimateId) => {
-      setModalEstimateId(estimateId);
-      setModalOpen(true);
-    };
-    return () => { delete window.updateStatus; delete window.updateProgress; delete window.openEstimateModal; };
+    setLocal(norm);
   }, [tasks]);
 
-  if (loading) return <div className="card">Cargando Gantt…</div>;
+  // Rango de fechas
+  const { minDate, maxDate } = useMemo(() => {
+    if (!local.length) {
+      const now = new Date();
+      return { minDate: new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7),
+               maxDate: new Date(now.getFullYear(), now.getMonth(), now.getDate() + 35) };
+    }
+    const validStarts = local.map(t=> +t.startDate).filter(v=> !isNaN(v));
+    const validEnds = local.map(t=> +t.endDate).filter(v=> !isNaN(v));
+    if(!validStarts.length || !validEnds.length){
+      const now = new Date();
+      return { minDate: new Date(now.getFullYear(), now.getMonth(), now.getDate()-7),
+               maxDate: new Date(now.getFullYear(), now.getMonth(), now.getDate()+35)};
+    }
+    const min = new Date(Math.min(...validStarts));
+    const max = new Date(Math.max(...validEnds));
+    return {
+      minDate: new Date(min.getFullYear(), min.getMonth(), min.getDate() - 4),
+      maxDate: new Date(max.getFullYear(), max.getMonth(), max.getDate() + 7)
+    };
+  }, [local]);
 
-  // Sidebar width (default 220px), dashboard padding (default 32px)
-  // Subtract a bit more (e.g. 40px extra) to ensure no overflow
-  const ganttMaxWidth = `calc(100vw - 420px)`;
+  // escala tiempo <-> x
+  const dayMs = 86400000;
+  const basePxPerDay = 18;
+  const pxPerDay = basePxPerDay * zoom;
+  const totalDays = Math.max(1, Math.ceil((+maxDate - +minDate) / dayMs));
+  const width = Math.max(800, Math.round(totalDays * pxPerDay));
+  const rowH = 36;
+  const laneGap = 10;
+  const height = local.length * (rowH + laneGap) + 60;
+
+  const xFromDate = (d) => ((+d - +minDate) / dayMs) * pxPerDay;
+  const dateFromX = (x) => new Date(+minDate + (x / pxPerDay) * dayMs);
+
+  // color hash
+  const colorFor = (key) => {
+    const s = String(key || "");
+    let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    const hue = h % 360;
+    return `hsl(${hue}deg 55% 52%)`;
+  };
+
+  const onMouseDownHandle = (e, id, type) => {
+    e.stopPropagation();
+    const svg = e.currentTarget.ownerSVGElement;
+    const pt = svg.createSVGPoint();
+    pt.x = e.clientX; pt.y = e.clientY;
+    const ctm = svg.getScreenCTM();
+    const { x } = pt.matrixTransform(ctm.inverse());
+    setDrag({ type, id, anchorX: x });
+  };
+
+  const onMouseMove = (e) => {
+    if (!drag) return;
+    const svg = e.currentTarget;
+    const pt = svg.createSVGPoint();
+    pt.x = e.clientX; pt.y = e.clientY;
+    const ctm = svg.getScreenCTM();
+    const { x } = pt.matrixTransform(ctm.inverse());
+    const deltaX = x - drag.anchorX;
+
+    setLocal(prev => prev.map(t => {
+      if (t.id !== drag.id) return t;
+      if (drag.type === "progress") {
+        const totalPx = Math.max(1, xFromDate(t.endDate) - xFromDate(t.startDate));
+        const rel = Math.max(0, Math.min(1, (x - xFromDate(t.startDate)) / totalPx));
+        return { ...t, progress: Math.round(rel * 100) };
+      }
+      const deltaDays = Math.round(deltaX / pxPerDay);
+      if (deltaDays === 0) return t;
+      if (drag.type === "start") {
+        const newStart = new Date(+t.startDate + deltaDays * dayMs);
+        if (newStart >= t.endDate) return t;
+        return { ...t, startDate: newStart };
+      } else {
+        const newEnd = new Date(+t.endDate + deltaDays * dayMs);
+        if (newEnd <= t.startDate) return t;
+        return { ...t, endDate: newEnd };
+      }
+    }));
+    setDrag(d => ({ ...d, anchorX: x }));
+  };
+
+  const onMouseUp = async () => {
+    if (!drag) return;
+    const changed = local.find(t => t.id === drag.id);
+    setDrag(null);
+    if (!changed) return;
+    if (typeof onChangeTask === "function") {
+      try {
+        await onChangeTask({
+          id: changed.id,
+          startDate: changed.startDate,
+          endDate: changed.endDate,
+          progress: changed.progress
+        });
+      } catch { /* noop */ }
+    }
+  };
+
+  const dayTicks = Array.from({ length: totalDays + 1 }, (_, i) => new Date(+minDate + i * dayMs));
+  const monthLabels = [];
+  for (let i = 0; i < dayTicks.length; i++) {
+    const dt = dayTicks[i];
+    if (dt.getDate() === 1 || i === 0) monthLabels.push({ x: xFromDate(dt), label: dt.toLocaleString("en", { month: "short" }), year: dt.getFullYear() });
+  }
+
   return (
-    <div style={{ width: "100%", maxWidth: "100vw", overflowX: "hidden" }}>
-      <h2>Work Orders Gantt</h2>
-      {tasks.length === 0 ? (
-        <div className="card" style={{ margin: "32px auto", textAlign: "center" }}>
-          No hay órdenes de trabajo para mostrar.
+    <div className="gantt-wrap" ref={wrapRef}>
+      <div className="gantt-toolbar">
+        <div className="gantt-legend">
+          <span className="legend-box" style={{ background: "var(--accent)" }} /> Progress
+          <span className="legend-box legend-handle" /> Drag edges to resize
+          <span className="legend-box legend-progress" /> Drag inside to set %
         </div>
-      ) : (
-        <div style={{ width: "100%", maxWidth: ganttMaxWidth, overflowX: "auto" }}>
-          <FrappeGantt
-            tasks={tasks}
-            viewMode="Week"
-            onClick={task => {
-              window.openEstimateModal(task.estimate);
-            }}
-            customPopupHtml={task => `
-              <div style='padding:12px;'>
-                <strong><a href='#' onclick='window.openEstimateModal("${task.estimate}");return false;'>${task.estimate}</a></strong><br/>
-                Cliente: ${task.client}<br/>
-                Status: <select onchange='window.updateStatus("${task.id}", this.value)'>
-                  ${statusOptions.map(s => `<option value='${s}' ${s === task.status ? "selected" : ""}>${s}</option>`).join("")}
-                </select><br/>
-                Progreso: <input type='number' min='0' max='100' value='${task.progress}' style='width:60px' onchange='window.updateProgress && window.updateProgress("${task.id}", this.value)'/>%
-              </div>
-            `}
-            style={{ width: "100%", minHeight: 400, maxWidth: ganttMaxWidth }}
-          />
+        <div className="gantt-controls">
+          <label>Zoom</label>
+          <input type="range" min={0.6} max={2.2} step={0.1} value={zoom} onChange={e => setZoom(Number(e.target.value))} />
         </div>
-      )}
-      {modalOpen && (
-        <div className="modal-backdrop" style={{ zIndex: 9999, position: "fixed", top:0, left:0, width:"100vw", height:"100vh", background:"rgba(0,0,0,0.12)" }}>
-          <div className="modal modal-wide" style={{ maxWidth: "950px", margin: "40px auto", background: "#fff", boxShadow: "0 8px 32px #0002" }}>
-            <div className="modal-head" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 24px 0 24px" }}>
-              <h2 className="title">Estimate Preview</h2>
-              <button className="btn" onClick={() => setModalOpen(false)}>Close</button>
-            </div>
-            <div className="modal-body" style={{ maxHeight: "75vh", overflowY: "auto", padding: "0 24px 24px 24px" }}>
-              <iframe
-                title="Estimate Preview"
-                src={`http://localhost:4000/api/estimates/${modalEstimateId}/html`}
-                style={{ width: "900px", height: "700px", border: "none", borderRadius: "12px", background: "#fff" }}
-              />
-            </div>
-          </div>
-        </div>
-      )}
+      </div>
+
+      <div className="gantt-scroller">
+        <svg
+          width={width}
+          height={height}
+          onMouseMove={onMouseMove}
+          onMouseUp={onMouseUp}
+          onMouseLeave={onMouseUp}
+        >
+          {/* Cabecera meses */}
+          <g transform="translate(160,0)">
+            {monthLabels.map((m, i) => (
+              <g key={i}>
+                <text x={m.x + 8} y={16} className="gantt-month">{m.label} {m.year}</text>
+              </g>
+            ))}
+          </g>
+
+          {/* Columnas de días */}
+          <g transform="translate(160,24)">
+            {dayTicks.map((d, i) => (
+              <g key={i}>
+                <line x1={xFromDate(d)} y1={0} x2={xFromDate(d)} y2={height} className="gantt-dayline" />
+                {(d.getDay() === 1) && <text x={xFromDate(d) + 4} y={12} className="gantt-daylabel">{d.getDate()}</text>}
+              </g>
+            ))}
+          </g>
+
+          {/* Lanes + labels */}
+          {local.map((t, idx) => {
+            try {
+            const y = 40 + idx * (rowH + laneGap);
+            const x = 160 + xFromDate(t.startDate);
+            const w = Math.max(8, xFromDate(t.endDate) - xFromDate(t.startDate));
+            const barColor = colorFor(t.number || t.client || t.id);
+            const progressW = Math.round(w * Math.max(0, Math.min(1, (t.progress || 0) / 100)));
+
+            return (
+              <g key={t.id}>
+                {/* label */}
+                <text x={8} y={y + 20} className="gantt-label">
+                  {t.number ? `${t.number}` : `WO-${t.id}`} · {t.client || t.title || ""}
+                </text>
+
+                {/* lane bg */}
+                <rect x={160} y={y - 8} width={width - 160} height={rowH} className="gantt-lane" />
+
+                {/* bar */}
+                <rect x={x} y={y} rx={6} ry={6} width={w} height={16} fill={barColor} opacity="0.9" />
+
+                {/* progress fill */}
+                <rect x={x} y={y} rx={6} ry={6} width={progressW} height={16} className="gantt-progress" />
+
+                {/* progress draggable thumb */}
+                <rect
+                  x={x + progressW - 5} y={y - 2}
+                  width={10} height={20}
+                  className="gantt-progress-thumb"
+                  onMouseDown={(e) => onMouseDownHandle(e, t.id, "progress")}
+                />
+
+                {/* start handle */}
+                <rect
+                  x={x - 4} y={y - 2}
+                  width={6} height={20}
+                  className="gantt-handle"
+                  onMouseDown={(e) => onMouseDownHandle(e, t.id, "start")}
+                />
+
+                {/* end handle */}
+                <rect
+                  x={x + w - 2} y={y - 2}
+                  width={6} height={20}
+                  className="gantt-handle"
+                  onMouseDown={(e) => onMouseDownHandle(e, t.id, "end")}
+                />
+
+                {/* tooltip simple */}
+                <text x={x} y={y - 6} className="gantt-tip">
+                  {fmt(t.startDate)} → {fmt(t.endDate)} · {t.progress || 0}%
+                </text>
+              </g>
+            );
+            } catch(err){
+              return <text key={t.id||idx} x={4} y={40 + idx * (rowH + laneGap)} fill="#dc2626" fontSize={10}>Task error</text>;
+            }
+          })}
+        </svg>
+      </div>
     </div>
   );
 }
+
+function fmt(d) { try { return new Date(d).toISOString().slice(0, 10); } catch { return ""; } }

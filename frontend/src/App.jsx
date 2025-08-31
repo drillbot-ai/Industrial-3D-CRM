@@ -1,4 +1,5 @@
 import React, { Suspense } from "react";
+import ErrorBoundary from "./components/ErrorBoundary";
 import { NavLink, Routes, Route, Navigate } from "react-router-dom";
 
 // Descubre de forma segura qué páginas existen en ./pages
@@ -112,8 +113,9 @@ export default function App() {
   // IMPORTANTÍSIMO: aquí NO metemos otro <BrowserRouter>. Ya lo hace main.jsx.
   return (
     <Layout>
-      <Suspense fallback={<div style={{ padding: 24 }}>Cargando…</div>}>
-        <Routes>
+      <ErrorBoundary>
+        <Suspense fallback={<div style={{ padding: 24 }}>Cargando…</div>}>
+          <Routes>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<Guard mod="dashboard" comp={<PAGES.Dashboard />} />} />
           <Route path="/clients/*" element={<Guard mod="clients" comp={<PAGES.Clients />} />} />
@@ -132,8 +134,9 @@ export default function App() {
           <Route path="/receivedpickup" element={<Guard mod="receivedpickup" comp={<PAGES.ReceivedPickup />} />} />
           <Route path="/clientdashboard/:id" element={<Guard mod="clients" comp={React.createElement(lazyPage("ClientDashboard.jsx", "Client Dashboard"))} />} />
           <Route path="*" element={<div style={{ padding: 24 }}>Página no encontrada</div>} />
-        </Routes>
-      </Suspense>
+          </Routes>
+        </Suspense>
+      </ErrorBoundary>
     </Layout>
   );
 }
