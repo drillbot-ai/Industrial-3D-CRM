@@ -257,7 +257,7 @@ export default function Settings(){
 
   const secModules = (
     <div>
-      <p>Enable / disable modules. Sidebar y rutas se ocultarán después de guardar.</p>
+  <p>Enable / disable modules. Sidebar and routes will hide after saving.</p>
       <div className="grid-2" style={{maxWidth:520}}>
         {['dashboard','clients','contacts','components','products','inventory','estimates','orders','invoices','projects','purchases','ulservice','accounting','files','settings'].map(m=> (
           <label key={m} style={{display:'flex', gap:6, alignItems:'center'}}>
@@ -271,7 +271,7 @@ export default function Settings(){
   const sampleThumb = n => <img className="thumb" src={`https://placehold.co/240x340?text=HTML+${n}`} style={{width:120, border:'1px solid #ddd', borderRadius:8}} alt={`Template ${n}`} />;
   const secTemplates = (
     <div>
-      <p>Previsualiza y selecciona la variante de HTML para documentos (por ahora solo Estimate Variant 1).</p>
+      <p>Preview and select the HTML variant for documents (currently only Estimate Variant 1).</p>
       <div style={{display:'flex', gap:16, flexWrap:'wrap', alignItems:'flex-start'}}>
         <div style={{flex:'1 1 280px', minWidth:280}}>
           <div style={{display:'flex', gap:12}}>
@@ -285,15 +285,15 @@ export default function Settings(){
               <iframe title="Estimate Preview" style={{width:'100%', height:500, border:0, background:'#fff'}} srcDoc={templateHtml} />
             )}
           </div>
-          <small style={{display:'block', marginTop:8}}>Vista previa con datos de ejemplo. Se usará para Estimates actuales (Variant 1).</small>
+          <small style={{display:'block', marginTop:8}}>Preview with sample data. Used for current Estimates (Variant 1).</small>
         </div>
         <div style={{flex:'1 1 240px', minWidth:240}}>
-          <h4 style={{margin:'4px 0'}}>Configuración futura</h4>
+          <h4 style={{margin:'4px 0'}}>Future configuration</h4>
           <ul style={{margin:0, paddingLeft:18, fontSize:13, lineHeight:1.5}}>
-            <li>Soporte para Invoice / Order templates.</li>
-            <li>Selector de campos visibles (Bill To, Company, Specs, Notes).</li>
-            <li>Variantes de layout (compacto / clásico / minimal).</li>
-            <li>Guardar preferencia por tipo de documento.</li>
+            <li>Support for Invoice / Order templates.</li>
+            <li>Visible field selector (Bill To, Company, Specs, Notes).</li>
+            <li>Layout variants (compact / classic / minimal).</li>
+            <li>Persist preference per document type.</li>
           </ul>
         </div>
       </div>
