@@ -3,6 +3,8 @@
   // Categoria, Rated, UL Listed, label and test
 // frontend/src/pages/Estimates.jsx
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import Cropper from 'cropperjs';
+import 'cropperjs/dist/cropper.css';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, estimateHtmlUrl, estimatePdfUrl, toFileUrl, uploadFile } from "../api"; // api.addOrder usado para crear Work Order
 import "./estimates.css";
@@ -14,40 +16,81 @@ const money = (n) => `$${Number(n || 0).toFixed(2)}`;
 function ItemImage({ value, onChange }) {
   const inputRef = useRef(null);
   const boxRef = useRef(null);
+  const cropperRef = useRef(null);
+  const [cropModal, setCropModal] = useState(null); // { src, blob }
+  const pendingFileRef = useRef(null);
 
   useEffect(() => {
     const box = boxRef.current;
     if (!box) return;
     const onPaste = async (e) => {
-      const it = Array.from(e.clipboardData?.items || []).find(i => i.type?.startsWith("image/"));
+      const it = Array.from(e.clipboardData?.items || []).find(i => i.type?.startsWith('image/'));
       if (!it) return;
       const blob = it.getAsFile();
-      if (!blob) return;
-      const file = new File([blob], `pasted-${Date.now()}.png`, { type: blob.type || "image/png" });
-      const res = await uploadFile(file);
-      onChange(res.url || res.path);
+      if (blob) openCropperWithBlob(blob);
     };
-    box.addEventListener("paste", onPaste);
-    return () => box.removeEventListener("paste", onPaste);
-  }, [onChange]);
+    const onDragOver = (e)=>{ e.preventDefault(); e.dataTransfer.dropEffect='copy'; };
+    const onDrop = (e)=>{ e.preventDefault(); const f = e.dataTransfer.files?.[0]; if(f && f.type.startsWith('image/')) openCropperWithBlob(f); };
+    box.addEventListener('paste', onPaste);
+    box.addEventListener('dragover', onDragOver);
+    box.addEventListener('drop', onDrop);
+    return ()=>{ box.removeEventListener('paste', onPaste); box.removeEventListener('dragover', onDragOver); box.removeEventListener('drop', onDrop); };
+  }, []);
 
-  async function onPick(e) {
+  async function onPick(e){
     const f = e.target.files?.[0];
-    if (!f) return;
-    const res = await uploadFile(f);
-    onChange(res.url || res.path);
+    if(!f) return; openCropperWithBlob(f);
   }
 
-  return (
-    <div className="imgbox" tabIndex={0} ref={boxRef} title="Click o pega una imagen (Ctrl+V)">
-      {value ? <img src={toFileUrl(value)} alt="" /> : <div className="ph">No image</div>}
+  function openCropperWithBlob(blob){
+    const reader = new FileReader();
+    reader.onload = ()=>{ setCropModal({ src: reader.result }); pendingFileRef.current = blob; };
+    reader.readAsDataURL(blob);
+  }
+
+  async function recropExisting(){
+    if(!value) return; try { const url = toFileUrl(value); const res = await fetch(url); const blob = await res.blob(); openCropperWithBlob(blob); } catch(e){ alert('Failed to load image for recrop'); }
+  }
+
+  function initCropper(){
+    if(!cropperRef.current) return; if(cropperRef.current._instance) { cropperRef.current._instance.destroy(); }
+    cropperRef.current._instance = new Cropper(cropperRef.current, { viewMode:1, aspectRatio: NaN, autoCropArea:1, movable:true, zoomable:true, scalable:true, rotatable:true });
+  }
+
+  async function applyCrop(){
+    const inst = cropperRef.current?._instance; if(!inst) return;
+    const canvas = inst.getCroppedCanvas({ maxWidth: 1600, maxHeight: 1600, imageSmoothingQuality:'high' });
+    if(!canvas) return;
+    canvas.toBlob(async (blob)=>{ if(!blob) return; try { const file = new File([blob], `cropped-${Date.now()}.png`, { type: 'image/png' }); const res = await uploadFile(file); onChange(res.url || res.path); } catch(e){ alert('Upload failed: '+ e.message);} finally { setCropModal(null); } }, 'image/png', 0.92);
+  }
+
+  return (<>
+    <div className="imgbox" tabIndex={0} ref={boxRef} title="Click, pega (Ctrl+V), arrastra o suelta imagen">
+  {value ? <img src={toFileUrl(value)} alt="" style={{cursor:'pointer'}} onClick={recropExisting} /> : <div className="ph">Drop / Paste / Click</div>}
       <div className="imgactions">
-        <button className="btn small" onClick={() => inputRef.current?.click()}>Upload</button>
-        <button className="btn small danger" onClick={() => onChange("")}>Remove</button>
+        <button className="btn small" onClick={()=>inputRef.current?.click()}>Upload</button>
+        {value && <button className="btn small danger" onClick={()=>onChange('')}>Remove</button>}
       </div>
-      <input ref={inputRef} type="file" accept="image/*" style={{ display: "none" }} onChange={onPick} />
+      <input ref={inputRef} type="file" accept="image/*" style={{display:'none'}} onChange={onPick} />
     </div>
-  );
+    {cropModal && (
+      <div className="modal-backdrop" style={{zIndex:2000}} onClick={()=>setCropModal(null)}>
+        <div className="modal" style={{width:'min(760px,90vw)', maxWidth:'90vw'}} onClick={e=>e.stopPropagation()}>
+          <div className="modal-head"><strong>Crop image</strong><button className="btn small" onClick={()=>setCropModal(null)}>Close</button></div>
+          <div className="modal-body" style={{maxHeight:'70vh', overflow:'auto'}}>
+            <img ref={cropperRef} src={cropModal.src} onLoad={initCropper} alt="crop" style={{maxWidth:'100%'}} />
+          </div>
+          <div className="modal-foot" style={{display:'flex', justifyContent:'space-between'}}>
+            <div style={{fontSize:12,color:'#6b7280'}}>Ajusta el recorte y presiona Apply</div>
+            <div className="row" style={{gap:8}}>
+              <button className="btn" onClick={()=>setCropModal(null)}>Cancel</button>
+              <button className="btn primary" onClick={applyCrop}>Apply</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    )}
+  </>);
 }
 
 function ItemRow({ it, i, products, onUpdate, onRemove }) {
