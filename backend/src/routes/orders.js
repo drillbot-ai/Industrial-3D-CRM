@@ -162,8 +162,6 @@ export default function ordersRouter(app) {
         ${addressLine ? `<div>${addressLine}</div>` : ""}
         ${cityStateZip ? `<div>${cityStateZip}</div>` : ""}
         ${s.phone ? `<div>${s.phone}</div>` : ""}
-        ${s.email ? `<div>${s.email}</div>` : ""}
-        ${s.website ? `<div>${s.website}</div>` : ""}
       </div>
     `;
   }

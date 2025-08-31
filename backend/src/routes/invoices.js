@@ -264,8 +264,6 @@ export default function invoicesRouter(app) {
           ${settings.addressLine2 ? `<div>${settings.addressLine2}</div>` : ""}
           ${[settings.city, settings.state, settings.zip].filter(Boolean).join(", ")}
           ${settings.phone ? `<div>${settings.phone}</div>` : ""}
-          ${settings.email ? `<div>${settings.email}</div>` : ""}
-          ${settings.website ? `<div>${settings.website}</div>` : ""}
         </div>
         ${est.leadTime ? `<div class="notes" style="margin-top:8px"><span class="label">Lead Time</span><br>${est.leadTime}</div>` : ""}
       </div>

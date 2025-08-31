@@ -164,13 +164,12 @@ export default function estimatesRouter(arg) {
     const companyLine = s.company;
     const addressLine = [s.addressLine1, s.addressLine2].filter(Boolean).join(", ");
     const cityStateZip = [s.city, s.state, s.zip].filter(Boolean).join(", ");
+    // Company summary block (only required fields: name, address, city/state/zip, phone)
     const summaryBlock = `
-      <div style="font-size:1.2em;font-weight:700;font-family:'Cinzel',serif;">${companyLine}</div>
-      ${addressLine ? `<div>${addressLine}</div>` : ""}
-      ${cityStateZip ? `<div>${cityStateZip}</div>` : ""}
-      ${s.phone ? `<div>${s.phone}</div>` : ""}
-      ${s.email ? `<div>${s.email}</div>` : ""}
-      ${s.website ? `<div>${s.website}</div>` : ""}
+      <div style="font-size:1.2em;font-weight:700;font-family:'Cinzel',serif;">${companyLine || ''}</div>
+      ${addressLine ? `<div>${addressLine}</div>` : ''}
+      ${cityStateZip ? `<div>${cityStateZip}</div>` : ''}
+      ${s.phone ? `<div>${s.phone}</div>` : ''}
     `;
 
     function specLines(sp) {
