@@ -39,18 +39,24 @@ export default function ordersRouter(app) {
   r.post("/", async (req, res) => {
     const list = await readJson(FILE, []);
     const now = new Date();
+  // load settings for numbering
+  let settings = {};
+  try { settings = await readJson(SETTINGS_FILE, {}); } catch {}
+  const cfgWO = settings?.numbering?.workOrders || { prefix:'WO', year:true, pad:3 };
+  const cfgPU = settings?.numbering?.pickups    || { prefix:'PU', year:true, pad:3 };
     let order = { id: nextId(list), ...req.body };
 
     // Work Order: número, fechas
     if (order.type === "Work Order") {
       const y = now.getFullYear();
-      const prefix = `WO-${y}-`;
+      const basePref = cfgWO.year ? `${cfgWO.prefix}-${y}-` : `${cfgWO.prefix}-`;
       const seqs = list
-        .filter(o => o.type === "Work Order" && String(o.number || "").startsWith(prefix))
-        .map(o => Number(String(o.number).split("-").pop()))
+        .filter(o => o.type === "Work Order" && String(o.number || "").startsWith(basePref))
+        .map(o => Number(String(o.number).split('-').pop()))
         .filter(n => Number.isFinite(n));
-      const next = (seqs.length ? Math.max(...seqs) + 1 : 1).toString().padStart(3, "0");
-      order.number = `${prefix}${next}`;
+      const nextSeq = (seqs.length ? Math.max(...seqs)+1 : 1);
+      const padded = String(nextSeq).padStart(Number(cfgWO.pad||3), '0');
+      order.number = cfgWO.year ? `${cfgWO.prefix}-${y}-${padded}` : `${cfgWO.prefix}-${padded}`;
       order.startDate = now.toISOString();
       order.dueDate = new Date(now.getTime() + 8 * 7 * 24 * 60 * 60 * 1000).toISOString(); // 8 semanas
       order.date = now.toISOString().slice(0,10);
@@ -59,13 +65,14 @@ export default function ordersRouter(app) {
     // Pick Up: número, solo startDate
     if (order.type === "Pick Up") {
       const y = now.getFullYear();
-      const prefix = `PU-${y}-`;
+      const basePref = cfgPU.year ? `${cfgPU.prefix}-${y}-` : `${cfgPU.prefix}-`;
       const seqs = list
-        .filter(o => o.type === "Pick Up" && String(o.number || "").startsWith(prefix))
-        .map(o => Number(String(o.number).split("-").pop()))
+        .filter(o => o.type === "Pick Up" && String(o.number || "").startsWith(basePref))
+        .map(o => Number(String(o.number).split('-').pop()))
         .filter(n => Number.isFinite(n));
-      const next = (seqs.length ? Math.max(...seqs) + 1 : 1).toString().padStart(3, "0");
-      order.number = `${prefix}${next}`;
+      const nextSeq = (seqs.length ? Math.max(...seqs)+1 : 1);
+      const padded = String(nextSeq).padStart(Number(cfgPU.pad||3), '0');
+      order.number = cfgPU.year ? `${cfgPU.prefix}-${y}-${padded}` : `${cfgPU.prefix}-${padded}`;
       order.startDate = now.toISOString();
       order.dueDate = undefined;
       order.date = now.toISOString().slice(0,10);

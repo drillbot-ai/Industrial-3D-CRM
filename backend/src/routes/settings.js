@@ -13,11 +13,19 @@ export default function settingsRouter(app) {
     const def = { brand: "LUNVYR", brandColor: "#111827", taxRateNYC: 0.08875,
       backgroundColor:'#f8fafc', surfaceColor:'#ffffff', textColor:'#111111', textMutedColor:'#4b5563', borderColor:'#e5e7eb',
       fontTitle:'"Cinzel", serif', fontSubtitle:'"Cinzel", serif', fontBody:'system-ui, sans-serif', fontAccent:'"Cinzel", serif',
-      modules: { clients:true, contacts:true, components:true, products:true, inventory:true, estimates:true, orders:true, invoices:true, projects:true, purchases:true, ulservice:true, accounting:true, dashboard:true, files:true, settings:true }
+      modules: { clients:true, contacts:true, components:true, products:true, inventory:true, estimates:true, orders:true, invoices:true, projects:true, purchases:true, ulservice:true, accounting:true, dashboard:true, files:true, settings:true },
+      numbering: {
+        estimates:   { prefix:'EST', year:true, pad:3 },
+        invoices:    { prefix:'INV', year:true, pad:3 },
+        workOrders:  { prefix:'WO',  year:true, pad:3 },
+        pickups:     { prefix:'PU',  year:true, pad:3 },
+        ul:          { prefix:'UL',  year:true, pad:3 }
+      }
     };
     const data = await readJson(FILE, def);
     // ensure all default module keys exist (merge)
     data.modules = { ...def.modules, ...(data.modules||{}) };
+    data.numbering = { ...def.numbering, ...(data.numbering||{}) };
     // ensure backup defaults
     data.backup = {
       auto: false,
@@ -50,6 +58,24 @@ export default function settingsRouter(app) {
         }
       };
       req.body.backup = backup;
+    }
+    // sanitize numbering config
+    if (req.body.numbering && typeof req.body.numbering === 'object') {
+      const out = {};
+      const defNum = {
+        estimates:{}, invoices:{}, workOrders:{}, pickups:{}, ul:{}
+      };
+      Object.assign(defNum, req.body.numbering);
+      for (const [k,v] of Object.entries(defNum)) {
+        if (!v || typeof v !== 'object') continue;
+        const prefix = String(v.prefix||'').slice(0,10).replace(/[^A-Za-z0-9]/g,'').toUpperCase() || (k==='pickups'?'PU':k==='workOrders'?'WO':k==='ul'?'UL':k.slice(0,3).toUpperCase());
+        out[k] = {
+          prefix,
+          year: !!v.year,
+          pad: Math.max(1, Math.min(8, Number(v.pad||3)))
+        };
+      }
+      req.body.numbering = out;
     }
     const next = { ...prev, ...req.body };
     await writeJson(FILE, next);

@@ -11,6 +11,7 @@ export default function Settings(){
   const [active, setActive] = useState('company');
   const [backups, setBackups] = useState([]);
   const [loadingBackups, setLoadingBackups] = useState(false);
+  const [numbering, setNumbering] = useState({ estimates:{}, invoices:{}, workOrders:{}, pickups:{}, ul:{} });
   const [backupConfig, setBackupConfig] = useState({ auto:false, intervalMinutes:60, retention:{ maxBackups:30, maxDays:90, maxTotalSizeMB:1024 } });
   const [s, setS] = useState({
     company: "LUNVYR",
@@ -32,7 +33,7 @@ export default function Settings(){
   const [templateDocType, setTemplateDocType] = useState('estimate'); // 'estimate' | 'work' | 'invoice'
   const on = (k,v)=> setS(x=> ({...x, [k]: v}));
 
-  useEffect(()=>{ api.getSettings().then(r=> { if(r){ setS(x=> ({...x, ...r})); setModules(r.modules||{}); if(r.backup) setBackupConfig(r.backup); } }).finally(()=> setLoading(false)); },[]);
+  useEffect(()=>{ api.getSettings().then(r=> { if(r){ setS(x=> ({...x, ...r})); setModules(r.modules||{}); if(r.backup) setBackupConfig(r.backup); if(r.numbering) setNumbering(r.numbering); } }).finally(()=> setLoading(false)); },[]);
   // Load template preview when variant changes or when templates tab active
   useEffect(()=>{
     if(active !== 'templates') return;
@@ -66,10 +67,10 @@ export default function Settings(){
     setSaving(true);
     try {
   // Optimistic broadcast so UI (Sidebar) updates immediately
-  const draft = { ...s, modules, backup: backupConfig };
+  const draft = { ...s, modules, backup: backupConfig, numbering };
   window.__APP_SETTINGS = draft;
   window.dispatchEvent(new CustomEvent('settings:changed', { detail: { settings: draft, optimistic:true }}));
-  await api.saveSettings({ ...s, modules, backup: backupConfig });
+  await api.saveSettings({ ...s, modules, backup: backupConfig, numbering });
   // Re-fetch fresh settings (in case backend normalizes) then broadcast with payload overriding optimistic one
   const fresh = await api.getSettings();
   setModules(fresh.modules||{});
@@ -120,6 +121,28 @@ export default function Settings(){
   async function backupNow(){ if(!confirm('Create backup now?')) return; await api.adminBackupNow(); await loadBackups(); }
   async function restore(folder){ if(!confirm('Restore backup '+folder+' ? This will overwrite current data.')) return; await api.adminRestore(folder); alert('Restored. Reloading…'); location.reload(); }
   async function deleteBackup(folder){ if(!confirm('Delete backup '+folder+' ?')) return; await api.adminDeleteBackup(folder); await loadBackups(); }
+  async function exportBackup(folder){
+    const base = (import.meta?.env?.VITE_API_BASE) || 'http://localhost:4000/api';
+    const url = `${base}/admin/backups/${folder}/export`;
+    window.open(url, '_blank');
+  }
+  async function openBackupRoot(){
+    try {
+      const base = (import.meta?.env?.VITE_API_BASE) || 'http://localhost:4000/api';
+      const r = await fetch(base+'/admin/open-backup-root',{method:'POST'});
+      if(!r.ok){ const j=await r.json().catch(()=>({})); throw new Error(j.error||'Open failed'); }
+    } catch(e){ alert('Open folder failed: '+e.message); }
+  }
+  async function syncOffSite(){
+    const target = prompt('Target directory for off-site sync (must exist or be creatable)?');
+    if(!target) return;
+    try {
+      const res = await fetch(((import.meta?.env?.VITE_API_BASE)||'http://localhost:4000/api')+'/admin/backup-sync',{method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ targetDir: target })});
+      const j = await res.json();
+      if(!res.ok) throw new Error(j.error||'Sync failed');
+      alert('Synced backup '+j.synced+' to '+j.destination);
+    } catch(e){ alert('Sync error: '+e.message); }
+  }
   async function hardReset(){ if(!confirm('FULL RESET? You will lose ALL data. Continue?')) return; await api.adminReset(); alert('Reset complete. Reloading…'); location.reload(); }
 
   if(loading) return <div className="card">Loading…</div>;
@@ -276,12 +299,13 @@ export default function Settings(){
       <div style={{fontSize:12, marginBottom:12, lineHeight:1.4}}>
         Retention removes oldest backups exceeding any limit. Set 0 to disable a specific limit (e.g. keep size unlimited but cap by count).
       </div>
-  <div className="row" style={{gap:8, marginBottom:12}}>
+      <div className="row" style={{gap:8, marginBottom:12, flexWrap:'wrap'}}>
         <button className="btn" onClick={backupNow}>Backup Now</button>
         <button className="btn" onClick={loadBackups}>Refresh</button>
         <button className="btn danger" onClick={hardReset}>Hard Reset</button>
+        <button className="btn" onClick={syncOffSite}>Off-site Sync</button>
       </div>
-  {backupRoot && <div style={{fontSize:12, marginBottom:12}}>Backup folder: <code>{backupRoot}</code> <button className="btn" style={{padding:'2px 8px', fontSize:12}} onClick={()=> navigator.clipboard.writeText(backupRoot)}>Copy</button></div>}
+  {backupRoot && <div style={{fontSize:12, marginBottom:12}}>Backup folder: <code>{backupRoot}</code> <button className="btn" style={{padding:'2px 8px', fontSize:12}} onClick={()=> navigator.clipboard.writeText(backupRoot)}>Copy</button> <button className="btn" style={{padding:'2px 8px', fontSize:12}} onClick={openBackupRoot}>Open Folder</button></div>}
       {loadingBackups ? <div>Loading backups…</div> : (
         <table style={{width:'100%', borderCollapse:'collapse', fontSize:13}}>
           <thead><tr style={{background:'#f3f4f6'}}><th align="left" style={{padding:'6px 8px'}}>Folder</th><th style={{padding:'6px 8px'}}>Files</th><th style={{padding:'6px 8px'}}>Created</th><th style={{padding:'6px 8px'}}>Actions</th></tr></thead>
@@ -292,6 +316,7 @@ export default function Settings(){
                 <td style={{padding:'6px 8px', textAlign:'center'}}>{b.fileCount}</td>
                 <td style={{padding:'6px 8px'}}>{humanDate(b.name)}</td>
                 <td style={{padding:'6px 8px', textAlign:'right', display:'flex', gap:6, justifyContent:'flex-end'}}>
+                  <button className="btn" onClick={()=> exportBackup(b.name)}>Export</button>
                   <button className="btn" onClick={()=> restore(b.name)}>Restore</button>
                   <button className="btn danger" onClick={()=> deleteBackup(b.name)}>Delete</button>
                 </td>
@@ -376,8 +401,42 @@ export default function Settings(){
 
   const secNumbering = (
     <div>
-  <p>Document numbering (placeholder).</p>
-  <small>Configure prefixes / sequences: EST-2025-001, INV-2025-001...</small>
+      <p>Configure automatic numbering. Applies only to new documents.</p>
+      <table style={{width:'100%', borderCollapse:'collapse', fontSize:13, marginBottom:12}}>
+        <thead>
+          <tr style={{background:'#f3f4f6'}}>
+            <th align="left" style={{padding:'6px 8px'}}>Type</th>
+            <th style={{padding:'6px 8px'}}>Prefix</th>
+            <th style={{padding:'6px 8px'}}>Year?</th>
+            <th style={{padding:'6px 8px'}}>Pad</th>
+            <th style={{padding:'6px 8px'}}>Example</th>
+          </tr>
+        </thead>
+        <tbody>
+          {[
+            ['estimates','Estimates'],
+            ['invoices','Invoices'],
+            ['workOrders','Work Orders'],
+            ['pickups','Pick Up Orders'],
+            ['ul','UL Service']
+          ].map(([key,label])=> {
+            const cfg = numbering[key] || {}; const y=new Date().getFullYear();
+            const pad = Number(cfg.pad||3);
+            const exampleSeq = String(1).padStart(pad,'0');
+            const example = (cfg.year? `${cfg.prefix||'XX'}-${y}-${exampleSeq}` : `${cfg.prefix||'XX'}-${exampleSeq}`);
+            return (
+              <tr key={key} style={{borderTop:'1px solid #e5e7eb'}}>
+                <td style={{padding:'6px 8px'}}>{label}</td>
+                <td style={{padding:'6px 8px'}}><input className="input" style={{width:90}} value={cfg.prefix||''} onChange={e=> setNumbering(n=> ({...n, [key]:{...n[key], prefix:e.target.value}}))} placeholder="EST" /></td>
+                <td style={{padding:'6px 8px', textAlign:'center'}}><input type="checkbox" checked={!!cfg.year} onChange={e=> setNumbering(n=> ({...n, [key]:{...n[key], year:e.target.checked}}))} /></td>
+                <td style={{padding:'6px 8px'}}><input type="number" min={1} max={8} className="input" style={{width:70}} value={cfg.pad||3} onChange={e=> setNumbering(n=> ({...n, [key]:{...n[key], pad:e.target.value}}))} /></td>
+                <td style={{padding:'6px 8px', fontFamily:'monospace'}}>{example}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <small style={{opacity:.75}}>Prefixes sanitized to alphanumeric (max 10 chars). Year inserts current year. Pad = zero fill width (1–8). Existing docs unchanged.</small>
     </div>
   );
 

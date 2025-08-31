@@ -31,14 +31,22 @@ export default function invoicesRouter(app) {
     // numeración automática si viene "(auto)" o vacío
     let { number } = req.body || {};
     if (!number || number === "(auto)") {
+      const settings = await loadSettings();
+      const cfg = settings?.numbering?.invoices || { prefix:'INV', year:true, pad:3 };
       const y = now.getFullYear();
-      const prefix = `INV-${y}-`;
       const seqs = list
-        .filter(x => String(x.number || "").startsWith(prefix))
-        .map(x => Number(String(x.number).split("-").pop()))
+        .filter(x => {
+          const basePref = cfg.year ? `${cfg.prefix}-${y}-` : `${cfg.prefix}-`;
+          return String(x.number || "").startsWith(basePref);
+        })
+        .map(x => {
+          const parts = String(x.number||'').split('-');
+          return Number(parts.pop());
+        })
         .filter(n => Number.isFinite(n));
-      const next = (seqs.length ? Math.max(...seqs) + 1 : 1).toString().padStart(3, "0");
-      number = `${prefix}${next}`;
+      const nextSeq = (seqs.length ? Math.max(...seqs) + 1 : 1);
+      const padded = String(nextSeq).padStart(Number(cfg.pad||3), '0');
+      number = cfg.year ? `${cfg.prefix}-${y}-${padded}` : `${cfg.prefix}-${padded}`;
     }
 
     // Preparar items: si payload trae items no vacíos usar esos.

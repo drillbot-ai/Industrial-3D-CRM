@@ -13,11 +13,25 @@ router.get("/", async (_req, res) => {
   res.json(items);
 });
 
-// Add new UL Service item
+// Add new UL Service item (with numbering support)
 router.post("/", async (req, res) => {
   const items = await fs.readJson(UL_FILE).catch(() => []);
+  // Load settings for numbering if exists
+  let settings = {};
+  try { settings = await fs.readJson(path.join(DATA_DIR, 'settings.json')); } catch {}
+  const cfg = settings?.numbering?.ul || { prefix:'UL', year:true, pad:3 };
+  const now = new Date();
+  const y = now.getFullYear();
+  const basePref = cfg.year ? `${cfg.prefix}-${y}-` : `${cfg.prefix}-`;
+  const seqs = items
+    .filter(it => String(it.number||"").startsWith(basePref))
+    .map(it => Number(String(it.number).split('-').pop()))
+    .filter(n => Number.isFinite(n));
+  const nextSeq = (seqs.length ? Math.max(...seqs)+1 : 1);
+  const padded = String(nextSeq).padStart(Number(cfg.pad||3), '0');
+  const number = cfg.year ? `${cfg.prefix}-${y}-${padded}` : `${cfg.prefix}-${padded}`;
   const nextId = 7225 + items.length;
-  const item = { id: nextId, ...req.body };
+  const item = { id: nextId, number, date: now.toISOString().slice(0,10), ...req.body };
   items.push(item);
   await fs.writeJson(UL_FILE, items, { spaces: 2 });
   res.json(item);

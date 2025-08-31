@@ -32,15 +32,15 @@ export default function estimatesRouter(arg) {
   }
 
   function nextSeq(list) {
-    // Usa el mayor seq previo + 1
     const max = list.reduce((m, e) => Math.max(m, Number(e.seq || 0)), 0);
     return max + 1;
   }
 
-  function formatNumber(seq) {
-    // Formato antiguo: EST-2025-001
+  function formatNumber(seq, settings) {
+    const cfg = settings?.numbering?.estimates || { prefix:'EST', year:true, pad:3 };
     const year = new Date().getFullYear();
-    return `EST-${year}-${String(seq).padStart(3, "0")}`;
+    const body = String(seq).padStart(Number(cfg.pad||3), '0');
+    return cfg.year ? `${cfg.prefix}-${year}-${body}` : `${cfg.prefix}-${body}`;
   }
 
   function totalsOf(est) {
@@ -365,8 +365,9 @@ ${style}
 
     // NO asignamos número si el cliente manda uno explícito (p.ej. migraciones).
     // Por defecto, asignamos número al crear (guardar).
-    const seq = nextSeq(list);
-    const number = req.body.number || formatNumber(seq);
+  const settings = await loadSettings();
+  const seq = nextSeq(list);
+  const number = req.body.number || formatNumber(seq, settings);
 
     const est = {
       id,
