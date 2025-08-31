@@ -71,6 +71,8 @@ export default function ClientDashboard() {
   const [viewAllType, setViewAllType] = useState(null); // 'estimates' | 'invoices' | 'workorders' | 'pickups'
   const [previewHtml, setPreviewHtml] = useState("");
   const [previewTitle, setPreviewTitle] = useState("");
+  const [previewType, setPreviewType] = useState(""); // Estimate | Invoice | Work Order | Pick Up
+  const [previewRecord, setPreviewRecord] = useState(null); // objeto original
   const [previewLoading, setPreviewLoading] = useState(false);
   const navigate = useNavigate();
 
@@ -79,6 +81,8 @@ export default function ClientDashboard() {
       setPreviewLoading(true);
       setPreviewHtml("");
       setPreviewTitle(`${type} ${rec.number || rec.id}`);
+      setPreviewType(type);
+      setPreviewRecord(rec);
       let url = null;
       const base = import.meta.env?.VITE_API_BASE || "http://localhost:4000/api";
       if (type === 'Estimate') url = `${base}/estimates/${rec.id}/html`;
@@ -550,8 +554,33 @@ export default function ClientDashboard() {
         <div style={{position:'fixed', inset:0, background:'rgba(0,0,0,0.55)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1100}} onClick={()=>{setPreviewHtml("");setPreviewLoading(false);}}>
           <div style={{background:'#fff', width:'min(1000px,92vw)', maxHeight:'85vh', overflow:'auto', borderRadius:14,boxShadow:'0 8px 30px -4px rgba(0,0,0,.15)', display:'flex', flexDirection:'column'}} onClick={e=>e.stopPropagation()}>
             <div style={{display:'flex',justifyContent:'space-between',alignItems:'center', padding:'12px 20px', borderBottom:'1px solid #e5e7eb'}}>
-              <h3 style={{margin:0,fontSize:18}}>{previewTitle || 'Preview'}</h3>
-              <button className="dp-btn" onClick={()=>{setPreviewHtml("");setPreviewLoading(false);}}>Close</button>
+              <h3 style={{margin:0,fontSize:18,display:'flex',alignItems:'center',gap:12}}>{previewTitle || 'Preview'}</h3>
+              <div style={{display:'flex',alignItems:'center',gap:6}}>
+                {/* Toolbar icons */}
+                <button disabled={previewLoading} className="dp-iconbtn ghost" title="Print" onClick={()=>{
+                  if (!previewHtml) return; const w = window.open('', '_blank'); if (w){ w.document.write(previewHtml); w.document.close(); w.focus(); setTimeout(()=>{ try { w.print(); } catch{} }, 300);} }}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg>
+                </button>
+                <button disabled={previewLoading} className="dp-iconbtn ghost" title="Download PDF" onClick={()=>{
+                  if(!previewRecord) return; const base = import.meta.env?.VITE_API_BASE || 'http://localhost:4000/api';
+                  let pdfUrl=''; const id=previewRecord.id;
+                  if (previewType==='Estimate') pdfUrl=`${base}/estimates/${id}/pdf`;
+                  else if (previewType==='Invoice') pdfUrl=`${base}/invoices/${id}/pdf`;
+                  else if (previewType==='Work Order') pdfUrl=`${base}/orders/${id}/work/pdf`;
+                  else if (previewType==='Pick Up') pdfUrl=`${base}/orders/${id}/pickup/pdf`;
+                  if (pdfUrl) window.open(pdfUrl,'_blank'); }}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12"/><path d="M8 11l4 4 4-4"/><path d="M4 19h16"/></svg>
+                </button>
+                <button disabled={previewLoading} className="dp-iconbtn ghost" title="Export Word" onClick={()=>{
+                  if(!previewHtml) return; const blob=new Blob([`<!DOCTYPE html><html><head><meta charset='utf-8'></head><body>${previewHtml}</body></html>`],{type:'application/msword'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=(previewTitle||'document').replace(/\s+/g,'_')+'.doc'; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(url); a.remove();},100); }}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h16v16H4z"/><path d="M8 8l2 8 2-5 2 5 2-8"/></svg>
+                </button>
+                <button disabled={previewLoading} className="dp-iconbtn ghost" title="Send" onClick={()=>{
+                  const base = import.meta.env?.VITE_API_BASE || 'http://localhost:4000/api'; if(!previewRecord) return; let link=''; const id=previewRecord.id; if (previewType==='Estimate') link=`${base}/estimates/${id}/html`; else if (previewType==='Invoice') link=`${base}/invoices/${id}/html`; else if (previewType==='Work Order') link=`${base}/orders/${id}/work/html`; else if (previewType==='Pick Up') link=`${base}/orders/${id}/pickup/html`; const subj=encodeURIComponent(`${previewType} ${previewRecord.number||id}`); const body=encodeURIComponent(`Please review: ${link}`); window.location.href=`mailto:?subject=${subj}&body=${body}`; }}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22 11 13 2 9Z"/></svg>
+                </button>
+                <button className="dp-btn" onClick={()=>{setPreviewHtml("");setPreviewLoading(false);}}>Close</button>
+              </div>
             </div>
             <div style={{flex:1, overflow:'auto'}}>
               {previewLoading && <div style={{padding:24}}>Loading…</div>}
