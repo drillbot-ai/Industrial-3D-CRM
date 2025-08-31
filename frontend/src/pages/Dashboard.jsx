@@ -35,7 +35,7 @@ export default function Dashboard() {
     <div style={{ display:'flex', flexDirection:'column', gap:16 }}>
       <section className="card" style={{display:'flex',flexDirection:'column',gap:12}}>
         <div className="row between" style={{ alignItems:'baseline' }}>
-          <h2 style={{margin:0}}>{settings?.brand ? `${settings.brand} Dashboard` : 'Dashboard'}</h2>
+          <h2 style={{margin:0}}>Dashboard</h2>
           <div style={{fontSize:12,color:'#6B7280'}}>Updated {new Date().toLocaleTimeString()}</div>
         </div>
         <div style={{display:'grid',gap:12,gridTemplateColumns:'repeat(auto-fit,minmax(160px,1fr))'}}>
