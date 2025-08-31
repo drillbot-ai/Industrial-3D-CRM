@@ -138,7 +138,7 @@ export default function invoicesRouter(app) {
       table.items th, table.items td{ border-bottom:1px solid var(--line); padding:10px 8px; vertical-align:top; font-size:14px; }
       table.items th{ text-align:left; letter-spacing:.06em; text-transform:uppercase; color:var(--brand); font-weight:600; font-family:'Cinzel',serif; }
       .right{ text-align:right } .center{ text-align:center }
-      .thumb{ width:120px; height:120px; object-fit:cover; border-radius:8px; border:1px solid var(--line); background:#fff; }
+  .thumb{ width:120px; height:120px; object-fit:contain; border-radius:8px; border:1px solid var(--line); background:#fff; }
       .specs{ color:var(--muted); font-size:12px; margin-top:4px; line-height:1.3; white-space:pre-wrap }
       .notes{ font-size:13px; margin-top:6px; white-space:pre-wrap }
       .summary{ width:420px; margin-left:auto; margin-top:16px; border:1px solid var(--line); border-radius:12px; }
@@ -349,21 +349,25 @@ export default function invoicesRouter(app) {
     const est = await loadEstimate(inv.estimateId); if (!est) return res.status(404).send("Estimate not found");
     const settings = await loadSettings();
     const html = await invoiceHtml(inv, est, settings);
-
     const browser = await puppeteer.launch();
-    const page = await browser.newPage();
-    await page.setViewport({ width: 1200, height: 1600, deviceScaleFactor: 2 });
-    await page.setContent(html, { waitUntil: "networkidle0" });
-    const pdfBuffer = await page.pdf({
-      format: "A4",
-      printBackground: true,
-      scale: 1,
-      margin: { top: "20mm", bottom: "20mm", left: "10mm", right: "10mm" }
-    });
-    await browser.close();
-
-    res.setHeader("Content-Type", "application/pdf");
-    res.send(pdfBuffer);
+    try {
+      const page = await browser.newPage();
+      await page.setViewport({ width: 1300, height: 1800, deviceScaleFactor: 2 });
+      await page.setContent(html, { waitUntil: 'networkidle0' });
+      await page.emulateMediaType('screen');
+      try { await page.evaluate(() => (document.fonts ? document.fonts.ready : Promise.resolve())); } catch {}
+      try { await page.evaluate(async () => { const imgs=[...document.images]; await Promise.all(imgs.map(i=> i.complete && i.naturalWidth>0 ? Promise.resolve() : new Promise(r=>{i.addEventListener('load',r,{once:true}); i.addEventListener('error',r,{once:true});}))); }); } catch {}
+      await page.addStyleTag({ content: 'body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }' });
+      const pdfBuffer = await page.pdf({
+        format: 'A4',
+        printBackground: true,
+        margin: { top: '18mm', right: '12mm', bottom: '18mm', left: '12mm' }
+      });
+      res.setHeader('Content-Type','application/pdf');
+      res.send(pdfBuffer);
+    } finally {
+      await browser.close();
+    }
   });
 
   return r;

@@ -22,6 +22,7 @@ import ulserviceRouter from "./routes/ulservice.js";
 import accountingRouter from "./routes/accounting.js";
 import dashboardRouter from "./routes/dashboard.js";
 import settingsRouter from "./routes/settings.js";
+import puppeteer from "puppeteer";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -81,6 +82,62 @@ app.use("/api/accounting", accountingRouter({ DATA_DIR }));
 app.use("/api/dashboard",  dashboardRouter({ DATA_DIR }));
 app.use("/api/settings",   settingsRouter(app));
 app.use("/api/ulservice", ulserviceRouter);
+
+/** ===== Generic HTML -> (HTML/PDF) render ===== */
+app.post('/api/render/html', async (req, res) => {
+  try {
+    const { html, title = 'Document' } = req.body || {};
+    if (!html) return res.status(400).json({ error: 'Missing html' });
+    res.setHeader('Content-Type','text/html');
+    // Wrap to ensure full HTML doc & preserve provided markup untouched inside body
+    res.send(`<!doctype html><html><head><meta charset='utf-8'><title>${title}</title></head><body>${html}</body></html>`);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post('/api/render/pdf', async (req, res) => {
+  try {
+  const { html, title = 'Document', emulate = 'screen', format = 'A4', fullBleed = false, simple = false } = req.body || {};
+    if (!html) return res.status(400).json({ error: 'Missing html' });
+    const browser = await puppeteer.launch();
+    try {
+      const page = await browser.newPage();
+      await page.setViewport({ width: 1300, height: 1800, deviceScaleFactor: 2 });
+      const full = /<html[\s>]/i.test(html)
+        ? html
+        : `<!doctype html><html><head><meta charset='utf-8'><title>${title}</title></head><body>${html}</body></html>`;
+      // Modo simple: más rápido (solo espera networkidle0)
+      if (simple) {
+        await page.setContent(full, { waitUntil:'domcontentloaded' });
+      } else {
+        await page.setContent(full, { waitUntil:'networkidle0' });
+        if (emulate) await page.emulateMediaType(emulate);
+        try { await page.evaluate(() => (document.fonts ? document.fonts.ready : Promise.resolve())); } catch {}
+        try { await page.evaluate(async () => { const imgs=[...document.images]; await Promise.all(imgs.map(i=> i.complete && i.naturalWidth>0 ? Promise.resolve() : new Promise(r=>{i.addEventListener('load',r,{once:true}); i.addEventListener('error',r,{once:true});}))); }); } catch {}
+      }
+      if (fullBleed) await page.addStyleTag({ content: '@page { margin:0; } body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }' });
+      else await page.addStyleTag({ content: 'body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }' });
+      const pdf = await page.pdf({
+        format,
+        printBackground:true,
+        margin: fullBleed ? { top:'0', right:'0', bottom:'0', left:'0' } : { top:'18mm', right:'12mm', bottom:'18mm', left:'12mm' }
+      });
+      res.status(200)
+        .set({
+          'Content-Type':'application/pdf',
+          'Content-Disposition':`inline; filename="${title.replace(/[^a-z0-9._-]+/gi,'_')}.pdf"`,
+          'Cache-Control':'no-store'
+        })
+        .end(pdf);
+    } finally {
+      await browser.close();
+    }
+  } catch (e) {
+    console.error('PDF render error', e);
+    res.status(500).json({ error: e.message });
+  }
+});
 
 /** ===== Utilidades ===== */
 app.post("/api/admin/reset", async (_req, res) => {

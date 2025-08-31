@@ -98,7 +98,7 @@ export default function estimatesRouter(arg) {
       table.items { width:100%; border-collapse:collapse; margin-top:18px; }
       table.items th, table.items td { border-bottom:1px solid var(--line); padding:10px 8px; vertical-align:top; font-size:14px; }
       table.items th { text-align:left; letter-spacing:.06em; text-transform: uppercase; color:var(--brand); font-weight:600; }
-      .thumb { width: 140px; height: 140px; object-fit: cover; border-radius:8px; border:1px solid var(--line); }
+  .thumb { width: 140px; height: 140px; object-fit: contain; background:#fff; border-radius:8px; border:1px solid var(--line); }
       .specs { color:var(--muted); font-size:12px; margin-top:4px; line-height:1.3; white-space:pre-wrap }
       .notes { font-size:13px; margin-top:6px; white-space: pre-wrap; }
       .right { text-align:right; }
@@ -263,10 +263,18 @@ ${style}
           <th class="right" style="width:120px">Subtotal</th>
         </tr>
       </thead>
-      <tbody>${items.map(it => `
+      <tbody>${items.map(it => {
+        const raw = it.imageUrl || "";
+        let src = raw;
+        if (raw && !(raw.startsWith('http') || raw.startsWith('data:'))) {
+          // asegurar prefijo host y quitar /api si se añadió
+            const cleaned = raw.replace(/^\/+/,'');
+            src = `http://localhost:4000/${cleaned}`;
+        }
+        return `
         <tr>
           <td>
-            ${it.imageUrl ? `<img class="thumb" src="${it.imageUrl}" />` : `<div class="thumb" style="display:flex;align-items:center;justify-content:center;color:#999">No image</div>`}
+            ${raw ? `<img class="thumb" src="${src}" alt="">` : `<div class=\"thumb\" style=\"display:flex;align-items:center;justify-content:center;color:#999;background:#fafafa\">No image</div>`}
           </td>
           <td>
             <div><strong>${it.description || it.name || (it.type === "product" ? "Product" : "Custom item")}</strong></div>
@@ -276,8 +284,8 @@ ${style}
           <td class="right">${Number(it.qty || 0)}</td>
           <td class="right">$${Number(it.price || 0).toFixed(2)}</td>
           <td class="right">$${((Number(it.qty)||0)*(Number(it.price)||0)).toFixed(2)}</td>
-        </tr>
-      `).join("")}</tbody>
+        </tr>`; }).join("")}
+      </tbody>
     </table>
 
     <div style="display:flex; justify-content:flex-end; margin-top:16px;">
@@ -365,21 +373,29 @@ ${style}
     if (!est) return res.status(404).send("Estimate not found");
     const htmlContent = await html(est, settings, { DATA });
 
-    // Usar puppeteer para generar PDF
+  // PDF alta fidelidad (screen media, fuentes & assets listos) con márgenes razonables
     const browser = await puppeteer.launch();
-    const page = await browser.newPage();
-    await page.setViewport({ width: 1200, height: 1600, deviceScaleFactor: 2 }); // Mejora la calidad
-    await page.setContent(htmlContent, { waitUntil: "networkidle0" });
-    const pdfBuffer = await page.pdf({
-      format: "A4",
-      printBackground: true,
-      scale: 1, // Puedes probar con 1.2 para más nitidez
-      margin: { top: "20mm", bottom: "20mm", left: "10mm", right: "10mm" }
-    });
-    await browser.close();
-
-    res.setHeader("Content-Type", "application/pdf");
-    res.send(pdfBuffer);
+    try {
+      const page = await browser.newPage();
+      await page.setViewport({ width: 1300, height: 1800, deviceScaleFactor: 2 });
+      await page.setContent(htmlContent, { waitUntil: "networkidle0" });
+      await page.emulateMediaType('screen');
+      // Esperar fuentes
+      try { await page.evaluate(() => (document.fonts ? document.fonts.ready : Promise.resolve())); } catch {}
+      // Esperar imágenes pendientes
+      try { await page.evaluate(async () => { const imgs=[...document.images]; await Promise.all(imgs.map(i=> i.complete && i.naturalWidth>0 ? Promise.resolve() : new Promise(r=>{i.addEventListener('load',r,{once:true}); i.addEventListener('error',r,{once:true});}))); }); } catch {}
+      // Inyectar @page para asegurar margen 0 si no existe
+      await page.addStyleTag({ content: 'body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }' });
+      const pdfBuffer = await page.pdf({
+        format: 'A4',
+        printBackground: true,
+        margin: { top: '18mm', right: '12mm', bottom: '18mm', left: '12mm' }
+      });
+      res.setHeader('Content-Type','application/pdf');
+      res.send(pdfBuffer);
+    } finally {
+      await browser.close();
+    }
   });
 
   r.put("/:id", async (req, res) => {

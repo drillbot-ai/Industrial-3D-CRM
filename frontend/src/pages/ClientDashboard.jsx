@@ -561,15 +561,16 @@ export default function ClientDashboard() {
                   if (!previewHtml) return; const w = window.open('', '_blank'); if (w){ w.document.write(previewHtml); w.document.close(); w.focus(); setTimeout(()=>{ try { w.print(); } catch{} }, 300);} }}>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg>
                 </button>
-                <button disabled={previewLoading} className="dp-iconbtn ghost" title="Download PDF" onClick={()=>{
-                  if(!previewRecord) return; const base = import.meta.env?.VITE_API_BASE || 'http://localhost:4000/api';
-                  let pdfUrl=''; const id=previewRecord.id;
-                  if (previewType==='Estimate') pdfUrl=`${base}/estimates/${id}/pdf`;
-                  else if (previewType==='Invoice') pdfUrl=`${base}/invoices/${id}/pdf`;
-                  else if (previewType==='Work Order') pdfUrl=`${base}/orders/${id}/work/pdf`;
-                  else if (previewType==='Pick Up') pdfUrl=`${base}/orders/${id}/pickup/pdf`;
-                  if (pdfUrl) window.open(pdfUrl,'_blank'); }}>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12"/><path d="M8 11l4 4 4-4"/><path d="M4 19h16"/></svg>
+                <button disabled={previewLoading || !previewHtml} className="dp-iconbtn ghost" title="Download PDF" onClick={async()=>{
+                  try { if(!previewHtml) return; const base = import.meta.env?.VITE_API_BASE || 'http://localhost:4000/api';
+                    const attempt = async (simpleFlag)=>{
+                      const res = await fetch(`${base}/render/pdf`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ html: previewHtml, title: previewTitle, simple: simpleFlag })});
+                      if(!res.ok) throw new Error('Render failed'); return res.blob();
+                    };
+                    let blob;
+                    try { blob = await attempt(false); } catch { blob = await attempt(true); }
+                    const url = URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=`${(previewTitle||'document').replace(/\s+/g,'_')}.pdf`; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(url); a.remove();},100); } catch(e){ alert(e.message);} }}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="14" height="14" rx="2"/><path d="M17 7h4v13a1 1 0 0 1-1 1H7v-4"/><path d="M12 11v6"/><path d="M9 14h6"/></svg>
                 </button>
                 <button disabled={previewLoading} className="dp-iconbtn ghost" title="Export Word" onClick={()=>{
                   if(!previewHtml) return; const blob=new Blob([`<!DOCTYPE html><html><head><meta charset='utf-8'></head><body>${previewHtml}</body></html>`],{type:'application/msword'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=(previewTitle||'document').replace(/\s+/g,'_')+'.doc'; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(url); a.remove();},100); }}>
