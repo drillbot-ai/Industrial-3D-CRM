@@ -140,6 +140,10 @@ export const api = {
     // Pickup Orders por cliente
     pickupOrdersByClient: (clientId) => http("GET", `/pickuporders?clientId=${clientId}`),
 
+    /* ---- Generic render ---- */
+    renderHtml: (html, title='Document') => http('POST', '/render/html', { html, title }),
+    renderPdf:  (html, title='Document') => fetch(`${API_BASE}/render/pdf`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ html, title })}).then(r=>{ if(!r.ok) throw new Error('PDF render failed'); return r.blob(); }),
+
   /* ---- UL Service ---- */
   ulservice: () => http("GET", "/ulservice"),
   addULService: (d) => http("POST", "/ulservice", d),
@@ -154,6 +158,12 @@ export const api = {
   /* ---- Dashboard & Accounting ---- */
   dashboard: () => http("GET", "/dashboard"),
   accounting: () => http("GET", "/accounting"),
+
+  /* ---- Admin (backups/reset) ---- */
+  adminBackups: () => http('GET','/admin/backups'),
+  adminBackupNow: () => http('POST','/admin/backup-now'),
+  adminRestore: (folder) => http('POST','/admin/restore', { folder }),
+  adminReset: () => http('POST','/admin/reset'),
 };
 
 export default api;

@@ -22,6 +22,7 @@ import ulserviceRouter from "./routes/ulservice.js";
 import accountingRouter from "./routes/accounting.js";
 import dashboardRouter from "./routes/dashboard.js";
 import settingsRouter from "./routes/settings.js";
+import adminRouter from "./routes/admin.js";
 import puppeteer from "puppeteer";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -81,6 +82,7 @@ app.use("/api/purchases",  purchasesRouter({ DATA_DIR }));
 app.use("/api/accounting", accountingRouter({ DATA_DIR }));
 app.use("/api/dashboard",  dashboardRouter({ DATA_DIR }));
 app.use("/api/settings",   settingsRouter(app));
+app.use("/api/admin",      adminRouter(app));
 app.use("/api/ulservice", ulserviceRouter);
 
 /** ===== Generic HTML -> (HTML/PDF) render ===== */

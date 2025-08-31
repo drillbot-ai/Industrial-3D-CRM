@@ -7,3 +7,9 @@
 .btn.primary { background:#e8d9b8; border-color:#e8d9b8; }
 .btn.danger { background:#fee2e2; border-color:#fecaca; color:#b91c1c; }
 .title, h1, h2, h3 { font-family:"Cinzel", serif; letter-spacing:.02em; }
+/* Settings internal sidebar */
+.settings-sidebar { width:240px; }
+.settings-nav { display:flex; flex-direction:column; gap:4px; }
+.settings-nav .nav-item { text-align:left; padding:6px 10px; border:1px solid #e5e7eb; background:#fff; border-radius:8px; cursor:pointer; width:100%; font-size:14px; }
+.settings-nav .nav-item.on { background:#f3f4f6; font-weight:600; }
+.settings-nav .nav-item:hover { background:#f9fafb; }
