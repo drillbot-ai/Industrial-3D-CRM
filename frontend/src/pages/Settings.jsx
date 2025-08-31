@@ -26,9 +26,22 @@ export default function Settings(){
   fontAccent: '"Cinzel", serif'
   });
   const [modules, setModules] = useState({});
+  const [templateVariant, setTemplateVariant] = useState(1);
+  const [templateHtml, setTemplateHtml] = useState('');
   const on = (k,v)=> setS(x=> ({...x, [k]: v}));
 
   useEffect(()=>{ api.getSettings().then(r=> { if(r){ setS(x=> ({...x, ...r})); setModules(r.modules||{}); } }).finally(()=> setLoading(false)); },[]);
+  // Load template preview when variant changes or when templates tab active
+  useEffect(()=>{
+    if(active !== 'templates') return;
+    let cancelled = false;
+    setTemplateHtml('');
+    fetch(`/api/estimates/preview/html?variant=${templateVariant}`)
+      .then(r=> r.text())
+      .then(t=> { if(!cancelled) setTemplateHtml(t); })
+      .catch(()=> { if(!cancelled) setTemplateHtml('<div style="padding:16px;color:#b91c1c">Error loading preview</div>'); });
+    return ()=> { cancelled = true; };
+  }, [templateVariant, active]);
 
   function normalizeSize(v, role){
     if(!v){ return role==='title'?28: role==='subtitle'?18:14; }
@@ -258,11 +271,32 @@ export default function Settings(){
   const sampleThumb = n => <img className="thumb" src={`https://placehold.co/240x340?text=HTML+${n}`} style={{width:120, border:'1px solid #ddd', borderRadius:8}} alt={`Template ${n}`} />;
   const secTemplates = (
     <div>
-      <p>HTML template variants (preview + click to enlarge). Placeholder.</p>
-      <div style={{display:'flex', gap:16, flexWrap:'wrap'}}>
-        {[1,2,3].map(n=> <div key={n} style={{textAlign:'center'}}><div style={{fontSize:12, marginBottom:4}}>Var {n}</div>{sampleThumb(n)}</div>)}
+      <p>Previsualiza y selecciona la variante de HTML para documentos (por ahora solo Estimate Variant 1).</p>
+      <div style={{display:'flex', gap:16, flexWrap:'wrap', alignItems:'flex-start'}}>
+        <div style={{flex:'1 1 280px', minWidth:280}}>
+          <div style={{display:'flex', gap:12}}>
+            {[1].map(v => (
+              <button key={v} className="btn" style={{flex:1}} onClick={()=> setTemplateVariant(v)}>Var {v}</button>
+            ))}
+          </div>
+          <div style={{marginTop:12, position:'relative', border:'1px solid #ddd', borderRadius:12, overflow:'hidden'}}>
+            {!templateHtml && <div style={{padding:24, textAlign:'center'}}>Loading preview…</div>}
+            {templateHtml && (
+              <iframe title="Estimate Preview" style={{width:'100%', height:500, border:0, background:'#fff'}} srcDoc={templateHtml} />
+            )}
+          </div>
+          <small style={{display:'block', marginTop:8}}>Vista previa con datos de ejemplo. Se usará para Estimates actuales (Variant 1).</small>
+        </div>
+        <div style={{flex:'1 1 240px', minWidth:240}}>
+          <h4 style={{margin:'4px 0'}}>Configuración futura</h4>
+          <ul style={{margin:0, paddingLeft:18, fontSize:13, lineHeight:1.5}}>
+            <li>Soporte para Invoice / Order templates.</li>
+            <li>Selector de campos visibles (Bill To, Company, Specs, Notes).</li>
+            <li>Variantes de layout (compacto / clásico / minimal).</li>
+            <li>Guardar preferencia por tipo de documento.</li>
+          </ul>
+        </div>
       </div>
-      <small>Later: persist chosen variant per type (Estimate, Invoice, Order).</small>
     </div>
   );
 
