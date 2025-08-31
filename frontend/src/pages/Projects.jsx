@@ -17,9 +17,18 @@ export default function Projects(){
   }catch(e){ alert(e.message);}finally{ setSaving(false);} }
   return <div className="card"><div className="row">
     <h2 style={{flex:1,margin:0}}>Projects</h2><input className="input" placeholder="Search..." value={q} onChange={e=>setQ(e.target.value)} style={{maxWidth:260}}/><button className="btn primary" onClick={openNew}>Add</button></div>
-    <div style={{marginTop:12}}><table className="table"><thead><tr><th>Name</th><th>Client</th><th>Status</th></tr></thead>
-      <tbody>{filtered.map(r=>(<tr key={r.id} onClick={()=>openEdit(r)} style={{cursor:"pointer"}}><td>{r.name}</td><td>{r.clientName}</td><td>{r.status}</td></tr>))}
-        {!filtered.length && <tr><td colSpan="3" style={{textAlign:"center",padding:20}}>No projects</td></tr>}</tbody></table></div>
+    <div style={{marginTop:12}}><table className="table"><thead><tr><th>Name</th><th>Client</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>{filtered.map(r=>(<tr key={r.id} style={{cursor:"pointer"}} onClick={()=>openEdit(r)}>
+        <td>{r.name}</td>
+        <td>{r.clientName}</td>
+        <td>{r.status}</td>
+        <td style={{display:'flex',gap:4}} onClick={e=>e.stopPropagation()}>
+          <button className="btn small" title="Edit" onClick={()=>openEdit(r)}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
+          </button>
+        </td>
+      </tr>))}
+        {!filtered.length && <tr><td colSpan="4" style={{textAlign:"center",padding:20}}>No projects</td></tr>}</tbody></table></div>
     {open && <div className="modal-backdrop" onClick={()=>setOpen(false)}><div className="modal" onClick={e=>e.stopPropagation()}>
       <div className="modal-head"><strong>{edit?"Edit":"New"} project</strong><button className="btn" onClick={()=>setOpen(false)}>Close</button></div>
       <div className="modal-body"><div className="grid-2">

@@ -289,36 +289,39 @@ export default function Clients() {
                   {r.city}, {r.state}
                 </td>
                 <td>{r?.resale?.taxExempt ? "Yes" : "No"}</td>
-                <td className="row" style={{ gap: 8 }}>
+                <td className="row" style={{ gap: 4 }}>
                   <button
                     className="btn small"
+                    title="Edit"
                     onClick={(e) => {
                       e.stopPropagation();
                       setEdit(r);
                       setOpen(true);
                     }}
                   >
-                    Edit
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
                   </button>
                   <button
                     className="btn small danger"
+                    title="Delete"
                     onClick={(e) => {
                       e.stopPropagation();
                       remove(r.id);
                     }}
                   >
-                    Delete
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M5 6l1 14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-14"/></svg>
                   </button>
                   {r?.resale?.certificateUrl && (
-                    <a
+                    <button
                       className="btn small"
-                      href={toFileUrl(r.resale.certificateUrl)}
-                      target="_blank"
-                      rel="noreferrer"
-                      onClick={(e) => e.stopPropagation()}
+                      title="View certificate"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        window.open(toFileUrl(r.resale.certificateUrl), '_blank','noopener');
+                      }}
                     >
-                      View
-                    </a>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </button>
                   )}
                 </td>
               </tr>

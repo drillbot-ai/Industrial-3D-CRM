@@ -24,6 +24,11 @@ export default function Orders() {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [edit, setEdit] = useState(null);
+  // unified preview modal
+  const [previewHtml, setPreviewHtml] = useState("");
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewTitle, setPreviewTitle] = useState("");
+  const [previewRecord, setPreviewRecord] = useState(null);
 
   function makeForm(data = {}) {
     return {
@@ -133,18 +138,16 @@ export default function Orders() {
   }
 
   // Helpers para URLs de HTML/PDF por tipo
-  function htmlUrl(row) {
-    if (!row?.id) return "#";
-    return row.type === "Work Order"
-      ? `http://localhost:4000/api/orders/${row.id}/work/html`
-      : `http://localhost:4000/api/orders/${row.id}/pickup/html`;
+  function buildHtmlUrl(row){
+    if(!row?.id) return '#';
+    const base = import.meta.env?.VITE_API_BASE || 'http://localhost:4000/api';
+    const kind = row.type === 'Work Order' ? 'work' : 'pickup';
+    return `${base}/orders/${row.id}/${kind}/html`;
   }
-  function pdfUrl(row) {
-    if (!row?.id) return "#";
-    return row.type === "Work Order"
-      ? `http://localhost:4000/api/orders/${row.id}/work/pdf`
-      : `http://localhost:4000/api/orders/${row.id}/pickup/pdf`;
-  }
+  async function openPreview(row){
+    if(!row?.id) return; setPreviewLoading(true); setPreviewHtml("");
+    setPreviewTitle(`${row.type||'Order'} ${row.number||row.id}`); setPreviewRecord(row);
+    try{ const res= await fetch(buildHtmlUrl(row)); const html= await res.text(); setPreviewHtml(html);}catch(e){ setPreviewHtml(`<div style='padding:16px;color:#b91c1c'>Failed: ${e.message}</div>`);} finally { setPreviewLoading(false);} }
 
   return (
     <div className="card">
@@ -171,7 +174,7 @@ export default function Orders() {
               <th>Client</th>
               <th>Type</th>
               <th>Status</th>
-              <th className="nowrap">Docs</th>
+              <th className="nowrap">Actions</th>
               <th></th>
             </tr>
           </thead>
@@ -183,23 +186,15 @@ export default function Orders() {
                 <td onClick={() => openEdit(r)}>{r.clientName || "—"}</td>
                 <td onClick={() => openEdit(r)}>{r.type || "—"}</td>
                 <td onClick={() => openEdit(r)}>{r.status || "—"}</td>
-                <td className="nowrap">
-                  {r.id ? (
-                    <>
-                      <a className="btn small" href={pdfUrl(r)} target="_blank" rel="noreferrer">PDF</a>
-                      <a className="btn small" href={htmlUrl(r)} target="_blank" rel="noreferrer">HTML</a>
-                    </>
-                  ) : "—"}
-                </td>
-                <td>
-                  <button
-                    className="btn small danger"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onDelete(r.id);
-                    }}
-                  >
-                    Del
+                <td className="nowrap" style={{display:'flex',gap:4}}>
+                  <button className="btn small" title="View" onClick={(e)=>{e.stopPropagation();openPreview(r);}}>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                  </button>
+                  <button className="btn small" title="Edit" onClick={(e)=>{e.stopPropagation();openEdit(r);}}>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
+                  </button>
+                  <button className="btn small danger" title="Delete" onClick={(e)=>{e.stopPropagation();onDelete(r.id);}}>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M5 6l1 14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-14"/></svg>
                   </button>
                 </td>
               </tr>
@@ -222,10 +217,7 @@ export default function Orders() {
               <strong>{edit ? "Edit order" : "New order"}</strong>
               <div className="row">
                 {edit?.id && (
-                  <>
-                    <a className="btn small" href={htmlUrl(edit)} target="_blank" rel="noreferrer">Preview HTML</a>
-                    <a className="btn small" href={pdfUrl(edit)} target="_blank" rel="noreferrer">PDF</a>
-                  </>
+                  <button className="btn small" onClick={()=>openPreview(edit)}>Preview</button>
                 )}
                 <button className="btn" onClick={() => setOpen(false)}>Close</button>
               </div>
@@ -350,6 +342,34 @@ export default function Orders() {
           </div>
         </div>
       )}
+    {(previewLoading || previewHtml) && (
+      <div style={{position:'fixed', inset:0, background:'rgba(0,0,0,0.55)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:1100}} onClick={()=>{setPreviewHtml('');setPreviewLoading(false);}}>
+        <div style={{background:'#fff', width:'min(1000px,92vw)', maxHeight:'85vh', overflow:'auto', borderRadius:14,boxShadow:'0 8px 30px -4px rgba(0,0,0,.15)', display:'flex', flexDirection:'column'}} onClick={e=>e.stopPropagation()}>
+          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center', padding:'12px 20px', borderBottom:'1px solid #e5e7eb'}}>
+            <h3 style={{margin:0,fontSize:18}}>{previewTitle}</h3>
+            <div style={{display:'flex',alignItems:'center',gap:6}}>
+              <button disabled={previewLoading} className="btn small" title="Print" onClick={()=>{ if(!previewHtml) return; const w=window.open('', '_blank'); if(w){ w.document.write(previewHtml); w.document.close(); w.focus(); setTimeout(()=>{try{w.print();}catch{}},300);} }}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg>
+              </button>
+              <button disabled={previewLoading || !previewHtml} className="btn small" title="Download PDF" onClick={async()=>{ try { if(!previewHtml) return; const base= import.meta.env?.VITE_API_BASE || 'http://localhost:4000/api'; const attempt= async(simpleFlag)=>{ const res= await fetch(`${base}/render/pdf`,{method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ html: previewHtml, title: previewTitle, simple: simpleFlag })}); if(!res.ok) throw new Error('Render failed'); return res.blob();}; let blob; try{ blob= await attempt(false);} catch{ blob= await attempt(true);} const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=`${(previewTitle||'document').replace(/\s+/g,'_')}.pdf`; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(url); a.remove();},100);} catch(e){ alert(e.message);} }}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="14" height="14" rx="2"/><path d="M17 7h4v13a1 1 0 0 1-1 1H7v-4"/><path d="M12 11v6"/><path d="M9 14h6"/></svg>
+              </button>
+              <button disabled={previewLoading || !previewHtml} className="btn small" title="Export Word" onClick={()=>{ if(!previewHtml) return; const blob=new Blob([`<!DOCTYPE html><html><head><meta charset='utf-8'></head><body>${previewHtml}</body></html>`],{type:'application/msword'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=(previewTitle||'document').replace(/\s+/g,'_')+'.doc'; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(url); a.remove();},100); }}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h16v16H4z"/><path d="M8 8l2 8 2-5 2 5 2-8"/></svg>
+              </button>
+              <button disabled={previewLoading} className="btn small" title="Send" onClick={()=>{ if(!previewRecord) return; const link= buildHtmlUrl(previewRecord); const subj= encodeURIComponent(previewTitle); const body= encodeURIComponent(`Please review: ${link}`); window.location.href=`mailto:?subject=${subj}&body=${body}`; }}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22 11 13 2 9Z"/></svg>
+              </button>
+              <button className="btn small" onClick={()=>{setPreviewHtml('');setPreviewLoading(false);}}>Close</button>
+            </div>
+          </div>
+          <div style={{flex:1, overflow:'auto'}}>
+            {previewLoading && <div style={{padding:24}}>Loading…</div>}
+            {!previewLoading && previewHtml && <iframe title="preview" style={{border:0,width:'100%',height:'80vh'}} srcDoc={previewHtml} />}
+          </div>
+        </div>
+      </div>
+    )}
     </div>
   );
 }
