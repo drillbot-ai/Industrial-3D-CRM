@@ -41,23 +41,23 @@ export default function Sidebar(){
     <aside className="sidebar">
       <div className="brand">{brand} <span style={{fontSize:12,opacity:.8}}>CRM</span></div>
       <nav className="nav" style={{display:'grid',gap:4}}>
-  {(() => { const m=(window.__APP_SETTINGS?.modules)||{}; return [
-    m.dashboard && <Item key="dash" to="/">Dashboard</Item>,
-    m.clients && <Item key="clients" to="/clients">Clients</Item>,
-    m.contacts && <Item key="contacts" to="/contacts">Contacts</Item>,
-    m.components && <Item key="components" to="/components">Components</Item>,
-    m.products && <Item key="products" to="/products">Products</Item>,
-    m.inventory && <Item key="inventory" to="/inventory">Inventory</Item>,
-    m.estimates && <Item key="estimates" to="/estimates">Estimates</Item>,
-    m.orders && <Item key="orders" to="/orders">Orders</Item>,
-    m.invoices && <Item key="invoices" to="/invoices">Invoices</Item>,
-    m.projects && <Item key="projects" to="/projects">Projects</Item>,
-    m.purchases && <Item key="purchases" to="/purchases">Purchases</Item>,
-    m.ulservice && <Item key="ulservice" to="/ulservice">UL Service</Item>,
-    m.accounting && <Item key="accounting" to="/accounting">Accounting</Item>,
-  m.receivedpickup && <Item key="receivedpickup" to="/receivedpickup">Received/Pickup</Item>,
-    m.files && <Item key="files" to="/files">Files</Item>,
-    m.settings !== false && <Item key="settings" to="/settings">Settings</Item>
+  {(() => { const m=(window.__APP_SETTINGS?.modules)||{}; const on = k => m[k] !== false; return [
+    on('dashboard') && <Item key="dash" to="/">Dashboard</Item>,
+    on('clients') && <Item key="clients" to="/clients">Clients</Item>,
+    on('contacts') && <Item key="contacts" to="/contacts">Contacts</Item>,
+    on('components') && <Item key="components" to="/components">Components</Item>,
+    on('products') && <Item key="products" to="/products">Products</Item>,
+    on('inventory') && <Item key="inventory" to="/inventory">Inventory</Item>,
+    on('estimates') && <Item key="estimates" to="/estimates">Estimates</Item>,
+    on('orders') && <Item key="orders" to="/orders">Orders</Item>,
+    on('invoices') && <Item key="invoices" to="/invoices">Invoices</Item>,
+    on('projects') && <Item key="projects" to="/projects">Projects</Item>,
+    on('purchases') && <Item key="purchases" to="/purchases">Purchases</Item>,
+    on('ulservice') && <Item key="ulservice" to="/ulservice">UL Service</Item>,
+    on('accounting') && <Item key="accounting" to="/accounting">Accounting</Item>,
+    on('receivedpickup') && <Item key="receivedpickup" to="/receivedpickup">Received/Pickup</Item>,
+    on('files') && <Item key="files" to="/files">Files</Item>,
+    on('settings') && <Item key="settings" to="/settings">Settings</Item>
   ].filter(Boolean); })()}
       </nav>
     </aside>

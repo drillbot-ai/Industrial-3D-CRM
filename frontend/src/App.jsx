@@ -98,6 +98,7 @@ function Layout({ children }) {
           {enabled('purchases') && <NavItem to="/purchases">Purchases</NavItem>}
           {enabled('ulservice') && <NavItem to="/ulservice">UL Service</NavItem>}
           {enabled('accounting') && <NavItem to="/accounting">Accounting</NavItem>}
+          {enabled('receivedpickup') && <NavItem to="/receivedpickup">Received/Pickup</NavItem>}
           {enabled('files') && <NavItem to="/files">Files</NavItem>}
           {enabled('settings') && <NavItem to="/settings">Settings</NavItem>}
         </nav>
