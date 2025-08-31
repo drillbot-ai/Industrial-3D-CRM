@@ -32,129 +32,139 @@ export default function dashboardRouter({ DATA_DIR }) {
         readList(purchasesFile),
       ]);
 
-      // --- Helpers ---
-      function parseDate(d) { return d ? new Date(d) : new Date(); }
-      function ym(d) { return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; }
-      function lastNMonths(n) {
-        const arr = [];
-        const now = new Date();
-        for (let i = n-1; i >= 0; i--) {
-          const dt = new Date(now.getFullYear(), now.getMonth()-i, 1);
-            arr.push({ key: ym(dt), label: dt.toLocaleDateString(undefined,{ month:'short'}) });
+      // ==== Helpers ====
+      const parseDate = (d) => {
+        if (!d) return null; const dt = new Date(d); return isNaN(dt) ? null : dt;
+      };
+      const monthKey = (dt) => dt.getFullYear() + '-' + String(dt.getMonth()+1).padStart(2,'0');
+      const add = (map, k, v) => { map[k] = (map[k] || 0) + v; };
+
+      function computeInvoiceTotal(inv) {
+        // If already has numeric total keep it
+        if (inv.total && !isNaN(inv.total)) return Number(inv.total);
+        const items = inv.items || [];
+        const line = items.reduce((s,it)=> s + (Number(it.qty)||0) * (Number(it.price)||0), 0);
+        let subtotal = line;
+        // discounts
+        if (inv.discount && inv.discount.value) {
+          if (inv.discount.type === 'percent') subtotal -= subtotal * (Number(inv.discount.value)||0)/100;
+          else subtotal -= Number(inv.discount.value)||0;
         }
-        return arr;
-      }
-      function invoiceTotals(inv){
-        const items = Array.isArray(inv.items)?inv.items:[];
-        const subtotal = items.reduce((s,it)=> s + (Number(it.qty)||0)*(Number(it.price)||0),0);
-        const discount = inv.discount?.type === 'percent'
-          ? subtotal * ((Number(inv.discount.value)||0)/100)
-          : Number(inv.discount?.value||0);
-        const shipping = Number(inv.shipping||0);
-        const base = Math.max(subtotal - discount + shipping,0);
-        const tax = inv.applyTaxes ? base * Number(inv.taxRate||0) : 0;
-        const total = base + tax;
-        return { subtotal, discount, shipping, tax, total };
+        if (subtotal < 0) subtotal = 0;
+        // shipping
+        subtotal += Number(inv.shipping)||0;
+        // taxes
+        if (inv.applyTaxes) {
+          const rate = Number(inv.taxRate)||0; subtotal += subtotal * rate;
+        }
+        return subtotal;
       }
 
-      // --- Basic counts / totals ---
-      const openOrdersList = orders.filter(o => (o.status||'').toLowerCase() !== 'completed');
-      const tasks = openOrdersList.map(o => {
-        const start = parseDate(o.startDate || o.createdAt || o.date);
-        const end = o.dueDate ? parseDate(o.dueDate) : new Date(start.getTime() + 42*24*60*60*1000); // 6 weeks default
+      // ==== Totals & Balances ====
+      const totalSales = invoices.reduce((s, inv) => s + computeInvoiceTotal(inv), 0);
+      const totalPurchases = purchases.reduce((s, p) => s + (Number(p.total) || 0), 0);
+      const outstanding = invoices.reduce((s, inv) => {
+        const tot = computeInvoiceTotal(inv);
+        const paid = (inv.payments||[]).reduce((ps,p)=> ps + (Number(p.amount)||0), 0);
+        return s + Math.max(0, tot - paid);
+      }, 0);
+
+      // ==== Monthly (last 6 months including current) ====
+      const now = new Date();
+      const months = [];
+      for (let i=5;i>=0;i--) {
+        const dt = new Date(now.getFullYear(), now.getMonth()-i, 1);
+        months.push({ key: monthKey(dt), label: dt.toLocaleString('en',{month:'short'}) });
+      }
+      const revenueByMonth = {}; const purchasesByMonth = {};
+      invoices.forEach(inv => { const dt = parseDate(inv.date); if(!dt) return; const k = monthKey(dt); add(revenueByMonth,k, computeInvoiceTotal(inv)); });
+      purchases.forEach(p => { const dt = parseDate(p.date||p.createdAt); if(!dt) return; const k = monthKey(dt); add(purchasesByMonth,k, Number(p.total)||0); });
+      const monthly = {
+        revenue: months.map(m=> ({ label: m.label, value: +(revenueByMonth[m.key]||0).toFixed(2) })),
+        purchases: months.map(m=> ({ label: m.label, value: +(purchasesByMonth[m.key]||0).toFixed(2) })),
+      };
+
+      // ==== Funnel ====
+      const estimatesApproved = estimates.filter(e=> (e.status||'').toLowerCase()==='approved').length;
+      const invoicesPaid = invoices.filter(inv => {
+        const tot = computeInvoiceTotal(inv);
+        const paid = (inv.payments||[]).reduce((s,p)=> s + (Number(p.amount)||0),0);
+        return paid >= tot && tot>0;
+      }).length;
+      const funnel = {
+        estimates: estimates.length,
+        approved: estimatesApproved,
+        orders: orders.length,
+        invoices: invoices.length,
+        paid: invoicesPaid,
+      };
+
+      // ==== Estimate Status Distribution ====
+      const estimateStatus = estimates.reduce((acc,e)=> { const st = e.status||'Unknown'; acc[st]=(acc[st]||0)+1; return acc; }, {});
+
+      // ==== Top Clients (by invoiced total) ====
+      const clientTotals = {};
+      invoices.forEach(inv => {
+        const key = inv.clientName || (clients.find(c=> String(c.id)===String(inv.clientId))?.name) || 'Unknown';
+        add(clientTotals, key, computeInvoiceTotal(inv));
+      });
+      const topClients = Object.entries(clientTotals).map(([name,total])=>({ name, total })).sort((a,b)=> b.total-a.total).slice(0,5);
+
+      // ==== Top Items (by description across invoices) ====
+      const itemTotals = {};
+      invoices.forEach(inv => (inv.items||[]).forEach(it=> {
+        const desc = it.description || 'Item';
+        add(itemTotals, desc, (Number(it.qty)||0)*(Number(it.price)||0));
+      }));
+      const topItems = Object.entries(itemTotals).map(([description,total])=>({ description, total })).sort((a,b)=> b.total-a.total).slice(0,5);
+
+      // ==== Orders Aging ====
+      const openOrders = orders.filter(o => (o.status||'').toLowerCase() !== 'completed');
+      const ordersAging = openOrders.map(o => {
+        const start = parseDate(o.startDate || o.date) || new Date();
+        const due = parseDate(o.dueDate) || new Date(start.getTime() + 30*86400000);
+        const daysOpen = Math.floor((now.getTime() - start.getTime())/86400000);
+        const overdue = due.getTime() < now.getTime();
+        return {
+          id: o.id,
+          number: o.number,
+            client: o.clientName || clients.find(c=> String(c.id)===String(o.clientId))?.name || '',
+          daysOpen,
+          dueDate: due.toISOString().slice(0,10),
+          overdue,
+        };
+      }).sort((a,b)=> b.daysOpen - a.daysOpen).slice(0,20);
+
+      // ==== Recent Activity (estimates, orders, invoices) ====
+      function makeRecent(list, type, idField='id') {
+        return list.map(r=> ({ type, id: r[idField], number: r.number, date: r.date || r.createdAt }));
+      }
+      const recent = [
+        ...makeRecent(estimates,'estimate'),
+        ...makeRecent(orders,'order'),
+        ...makeRecent(invoices,'invoice'),
+      ].filter(r=> r.date).sort((a,b)=> new Date(b.date)-new Date(a.date)).slice(0,25);
+
+      // ==== Gantt Tasks (Work & Pickup Orders) ====
+      const tasks = openOrders.map((o) => {
+        const start = parseDate(o.startDate || o.createdAt || o.date) || new Date();
+        const end = parseDate(o.dueDate) || new Date(start.getTime() + 6 * 7 * 24 * 60 * 60 * 1000); // default 6 weeks
         const est = estimates.find(e => String(e.id) === String(o.estimateId) || String(e.number) === String(o.estimateNumber));
-        const client = est ? clients.find(c => String(c.id) === String(est.clientId)) : null;
+        const client = est ? clients.find(c => String(c.id) === String(est.clientId)) : clients.find(c=> String(c.id)===String(o.clientId));
         return {
           id: o.id,
           number: o.number,
           estimate: est?.id || o.estimateId || o.estimateNumber || `Order ${o.id}`,
           estimateNumber: est?.number || o.estimateNumber || `Order ${o.id}`,
-          client: client?.name || o.clientName || '',
+          client: client?.name || o.clientName || "",
           title: o.title || est?.title || `Order ${o.id}`,
           startDate: start.toISOString(),
           endDate: end.toISOString(),
-          status: o.status || 'Pending',
-          link: est ? `/estimates/${est.id}` : ''
+          status: o.status || "Pending",
+          progress: o.progress ?? 0,
+          link: est ? `/estimates/${est.id}` : "",
         };
       });
-
-      // --- Invoice financial aggregation ---
-      let totalSales = 0; let paymentsTotal = 0;
-      const perClient = new Map();
-      const itemSales = new Map(); // key: description
-      invoices.forEach(inv => {
-        const t = invoiceTotals(inv);
-        totalSales += t.total;
-        const paid = Array.isArray(inv.payments) ? inv.payments.reduce((s,p)=> s + (Number(p.amount)||0),0) : 0;
-        paymentsTotal += paid;
-        const clientName = inv.clientName || 'Unassigned';
-        perClient.set(clientName, (perClient.get(clientName)||0) + t.total);
-        (Array.isArray(inv.items)?inv.items:[]).forEach(it => {
-          const key = it.description || it.name || it.productId || 'Item';
-          const val = (Number(it.qty)||0) * (Number(it.price)||0);
-          itemSales.set(key, (itemSales.get(key)||0) + val);
-        });
-      });
-      const outstanding = Math.max(totalSales - paymentsTotal, 0);
-      const totalPurchases = purchases.reduce((s,p)=> s + (Number(p.total)||0), 0);
-
-      // --- Monthly series (last 6 months) ---
-      const months = lastNMonths(6);
-      const monthlyIndex = Object.fromEntries(months.map(m => [m.key,{ estimates:0, invoices:0, revenue:0, purchases:0 }]));
-      estimates.forEach(est => { const d = parseDate(est.date || est.createdAt); const k = ym(d); if(monthlyIndex[k]) monthlyIndex[k].estimates++; });
-      invoices.forEach(inv => { const d = parseDate(inv.date || inv.createdAt); const k = ym(d); if(monthlyIndex[k]) { monthlyIndex[k].invoices++; monthlyIndex[k].revenue += invoiceTotals(inv).total; } });
-      purchases.forEach(po => { const d = parseDate(po.date || po.createdAt); const k = ym(d); if(monthlyIndex[k]) monthlyIndex[k].purchases += Number(po.total)||0; });
-      const monthly = {
-        estimates: months.map(m => ({ label: m.label, value: monthlyIndex[m.key].estimates })),
-        invoices: months.map(m => ({ label: m.label, value: monthlyIndex[m.key].invoices })),
-        revenue: months.map(m => ({ label: m.label, value: Number(monthlyIndex[m.key].revenue.toFixed(2)) })),
-        purchases: months.map(m => ({ label: m.label, value: Number(monthlyIndex[m.key].purchases.toFixed(2)) }))
-      };
-
-      // --- Funnel (simple counts) ---
-      const funnel = {
-        estimates: estimates.length,
-        approved: estimates.filter(e => (e.status||'').toLowerCase()==='approved').length,
-        orders: orders.length,
-        invoices: invoices.length,
-        paid: invoices.filter(inv => {
-          const t = invoiceTotals(inv).total;
-          const paid = (inv.payments||[]).reduce((s,p)=> s+(Number(p.amount)||0),0);
-          return paid >= t && t>0;
-        }).length
-      };
-
-      // --- Estimate status breakdown ---
-      const estimateStatus = estimates.reduce((acc, e)=> { const k = (e.status||'Unknown'); acc[k] = (acc[k]||0)+1; return acc; }, {});
-
-      // --- Orders aging ---
-      const today = new Date();
-      const ordersAging = openOrdersList.map(o => {
-        const start = parseDate(o.startDate || o.date || o.createdAt);
-        const due = parseDate(o.dueDate || new Date(start.getTime()+42*24*60*60*1000));
-        const daysOpen = Math.floor((today.getTime() - start.getTime())/(24*60*60*1000));
-        const overdue = today > due;
-        return { id:o.id, number:o.number, client:o.clientName||'', daysOpen, dueDate: due.toISOString().slice(0,10), overdue };
-      }).sort((a,b)=> b.daysOpen - a.daysOpen).slice(0,15);
-
-      // --- Top clients & items ---
-      const topClients = [...perClient.entries()].sort((a,b)=> b[1]-a[1]).slice(0,10).map(([name,total])=>({ name, total: Number(total.toFixed(2)) }));
-      const topItems = [...itemSales.entries()].sort((a,b)=> b[1]-a[1]).slice(0,10).map(([description,total])=>({ description, total: Number(total.toFixed(2)) }));
-
-      // --- Recent activity (synthetic: combine docs by date desc) ---
-      function addRecent(list, type) {
-        list.forEach(d => {
-          const dateStr = d.updatedAt || d.date || d.createdAt || new Date().toISOString();
-          recent.push({ type, id: d.id, number: d.number, date: dateStr });
-        });
-      }
-      const recent = [];
-      addRecent(estimates, 'estimate');
-      addRecent(orders, 'order');
-      addRecent(invoices, 'invoice');
-      addRecent(purchases, 'purchase');
-      recent.sort((a,b)=> (a.date<b.date?1:-1));
-      const recentSlice = recent.slice(0,15);
 
       res.json({
         counts: {
@@ -165,23 +175,16 @@ export default function dashboardRouter({ DATA_DIR }) {
           invoices: invoices.length,
           purchases: purchases.length,
         },
-        totals: {
-          sales: Number(totalSales.toFixed(2)),
-          purchases: Number(totalPurchases.toFixed(2)),
-        },
-        balances: {
-          invoicedTotal: Number(totalSales.toFixed(2)),
-          paymentsTotal: Number(paymentsTotal.toFixed(2)),
-          outstanding: Number(outstanding.toFixed(2))
-        },
+        totals: { sales: totalSales, purchases: totalPurchases },
+        balances: { outstanding },
         monthly,
         funnel,
         estimateStatus,
-        ordersAging,
         topClients,
         topItems,
-        recent: recentSlice,
-        openOrders: openOrdersList.length,
+        ordersAging,
+        recent,
+        openOrders: openOrders.length,
         tasks,
       });
     } catch (e) {

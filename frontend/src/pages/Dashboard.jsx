@@ -5,16 +5,8 @@ import SimpleChart from "../components/SimpleChart";
 import "./dashboard.css";
 
 // Utility to format numbers with commas
-function number(n) {
-  return new Intl.NumberFormat().format(n || 0);
-}
+function number(n) { return new Intl.NumberFormat().format(n || 0); }
 
-/**
- * Dashboard page
- *
- * Fetches aggregate metrics from the backend and displays counts,
- * financial totals, a list of recent tasks (Gantt) and other summaries.
- */
 export default function Dashboard() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -26,8 +18,7 @@ export default function Dashboard() {
       setErr(""); setLoading(true);
       try {
         const [dash, st] = await Promise.all([api.dashboard(), api.getSettings?.()]);
-        if(!mounted) return;
-        setData(dash); setSettings(st);
+        if(!mounted) return; setData(dash); setSettings(st);
       } catch(e){ if(!mounted) return; setErr(e.message||'Load failed'); }
       finally { if(mounted) setLoading(false); }
     })();
@@ -44,13 +35,13 @@ export default function Dashboard() {
     <div style={{ display:'flex', flexDirection:'column', gap:16 }}>
       <section className="card" style={{display:'flex',flexDirection:'column',gap:12}}>
         <div className="row between" style={{ alignItems:'baseline' }}>
-          <h2 style={{margin:0}}>Dashboard</h2>
+          <h2 style={{margin:0}}>{settings?.brand ? `${settings.brand} Dashboard` : 'Dashboard'}</h2>
           <div style={{fontSize:12,color:'#6B7280'}}>Updated {new Date().toLocaleTimeString()}</div>
         </div>
         <div style={{display:'grid',gap:12,gridTemplateColumns:'repeat(auto-fit,minmax(160px,1fr))'}}>
           <StatCard title="Clients" value={number(counts.clients)} />
           <StatCard title="Estimates" value={number(counts.estimates)} />
-            <StatCard title="Orders" value={number(counts.orders)} />
+          <StatCard title="Orders" value={number(counts.orders)} />
           <StatCard title="Invoices" value={number(counts.invoices)} />
           <StatCard title="Purchases" value={number(counts.purchases)} />
           <StatCard title="Outstanding" value={`$${(balances.outstanding||0).toFixed(2)}`} />
