@@ -23,7 +23,13 @@ function applyThemeFromSettings(s){
 fetch((import.meta.env?.VITE_API_BASE || 'http://localhost:4000/api') + '/settings')
   .then(r=> r.json()).then(applyThemeFromSettings).catch(()=>{});
 
-window.addEventListener('settings:changed', ()=>{
-  fetch((import.meta.env?.VITE_API_BASE || 'http://localhost:4000/api') + '/settings')
-    .then(r=> r.json()).then(applyThemeFromSettings).catch(()=>{});
+window.addEventListener('settings:changed', (ev)=>{
+  // If payload provided, use it; else fallback to fetch
+  const fromEvent = ev?.detail?.settings;
+  if (fromEvent) {
+    applyThemeFromSettings(fromEvent);
+  } else {
+    fetch((import.meta.env?.VITE_API_BASE || 'http://localhost:4000/api') + '/settings')
+      .then(r=> r.json()).then(applyThemeFromSettings).catch(()=>{});
+  }
 });

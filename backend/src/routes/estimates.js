@@ -122,19 +122,29 @@ export default function estimatesRouter(arg) {
     } catch (e) {
       clientInfo = {};
     }
+    // Obtener contacto (contact name) si existe contactId o contactName en estimate
+    let contactName = estimate.contactName || "";
+    if (!contactName && estimate.contactId) {
+      try {
+        const contacts = await readJson(path.join(DATA, "contacts.json"), []);
+        const contact = contacts.find(c => String(c.id) === String(estimate.contactId));
+        if (contact) contactName = contact.name || contact.fullName || "";
+      } catch {}
+    }
     // Solo una declaración de 's'
     const s = settings; // settings es el objeto leído de settings.json
 
     // Bill To
-    const billTo = `
-      <strong>${clientInfo.name || ""}</strong><br>
-      ${clientInfo.company || ""}<br>
-      ${clientInfo.address || ""}<br>
-      ${[clientInfo.city, clientInfo.state, clientInfo.zip].filter(Boolean).join(", ")}<br>
-      ${clientInfo.phone || ""}<br>
-      ${clientInfo.email || ""}<br>
-      ${clientInfo.website || ""}
-    `;
+    const billToLines = [
+      contactName,
+      clientInfo.company || clientInfo.name || "",
+      clientInfo.address || "",
+      [clientInfo.city, clientInfo.state, clientInfo.zip].filter(Boolean).join(", "),
+      clientInfo.phone || "",
+      clientInfo.email || "",
+      clientInfo.website || "",
+    ].filter(l => l && String(l).trim().length > 0);
+    const billTo = billToLines.map((l, i) => i === 0 ? `<strong>${l}</strong>` : l).join("<br>");
 
     const style = `
       <style>

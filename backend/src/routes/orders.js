@@ -196,15 +196,25 @@ export default function ordersRouter(app) {
   // =========================
   async function workOrderHtml(order, estimate, settings) {
     const client = await loadClient(estimate.clientId);
-    const billTo = `
-      <strong>${client.name || ""}</strong><br>
-      ${client.company || ""}<br>
-      ${client.address || ""}<br>
-      ${[client.city, client.state, client.zip].filter(Boolean).join(", ")}<br>
-      ${client.phone || ""}<br>
-      ${client.email || ""}<br>
-      ${client.website || ""}
-    `;
+    // Contact name resolution
+    let contactName = estimate.contactName || "";
+    if (!contactName && estimate.contactId) {
+      try {
+        const contacts = await readJson(path.join(DATA, "contacts.json"), []);
+        const contact = contacts.find(c => String(c.id) === String(estimate.contactId));
+        if (contact) contactName = contact.name || contact.fullName || "";
+      } catch {}
+    }
+    const billToLines = [
+      contactName,
+      client.company || client.name || "",
+      client.address || "",
+      [client.city, client.state, client.zip].filter(Boolean).join(", "),
+      client.phone || "",
+      client.email || "",
+      client.website || "",
+    ].filter(l => l && String(l).trim());
+    const billTo = billToLines.map((l,i)=> i===0 ? `<strong>${l}</strong>` : l).join('<br>');
     const itemsRows = (estimate.items || []).map(it => `
       <tr>
         <td style="width:130px">${imgCell(it.imageUrl)}</td>
@@ -308,14 +318,24 @@ export default function ordersRouter(app) {
 
   async function pickupOrderHtml(order, estimate, settings) {
     const client = await loadClient(estimate.clientId);
-    const pickFrom = `
-      <strong>${client.name || ""}</strong><br>
-      ${client.company || ""}<br>
-      ${client.address || ""}<br>
-      ${[client.city, client.state, client.zip].filter(Boolean).join(", ")}<br>
-      ${client.phone || ""}<br>
-      ${client.email || ""}
-    `;
+    let contactName = estimate.contactName || "";
+    if (!contactName && estimate.contactId) {
+      try {
+        const contacts = await readJson(path.join(DATA, "contacts.json"), []);
+        const contact = contacts.find(c => String(c.id) === String(estimate.contactId));
+        if (contact) contactName = contact.name || contact.fullName || "";
+      } catch {}
+    }
+    const pickLines = [
+      contactName,
+      client.company || client.name || "",
+      client.address || "",
+      [client.city, client.state, client.zip].filter(Boolean).join(", "),
+      client.phone || "",
+      client.email || "",
+      client.website || "",
+    ].filter(l => l && String(l).trim());
+    const pickFrom = pickLines.map((l,i)=> i===0 ? `<strong>${l}</strong>` : l).join('<br>');
     const itemsRows = (estimate.items || []).map(it => `
       <tr>
         <td style="width:130px">${imgCell(it.imageUrl)}</td>

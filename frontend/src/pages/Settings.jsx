@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api";
 import "./settings.css";
+import Toast from "../ui/Toast.jsx";
 
 export default function Settings(){
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savedAt, setSavedAt] = useState(0); // timestamp of last successful save
+  const [showToast, setShowToast] = useState(false);
   const [active, setActive] = useState('company');
   const [backups, setBackups] = useState([]);
   const [loadingBackups, setLoadingBackups] = useState(false);
@@ -22,9 +25,10 @@ export default function Settings(){
   fontBody: 'system-ui, sans-serif',
   fontAccent: '"Cinzel", serif'
   });
+  const [modules, setModules] = useState({});
   const on = (k,v)=> setS(x=> ({...x, [k]: v}));
 
-  useEffect(()=>{ api.getSettings().then(r=> r && setS(x=> ({...x, ...r}))).finally(()=> setLoading(false)); },[]);
+  useEffect(()=>{ api.getSettings().then(r=> { if(r){ setS(x=> ({...x, ...r})); setModules(r.modules||{}); } }).finally(()=> setLoading(false)); },[]);
 
   function normalizeSize(v, role){
     if(!v){ return role==='title'?28: role==='subtitle'?18:14; }
@@ -40,9 +44,40 @@ export default function Settings(){
 
   async function save(){
     setSaving(true);
-    try { await api.saveSettings(s); window.dispatchEvent(new CustomEvent('settings:changed')); }
+    try {
+  // Optimistic broadcast so UI (Sidebar) updates immediately
+  const draft = { ...s, modules };
+  window.__APP_SETTINGS = draft;
+  window.dispatchEvent(new CustomEvent('settings:changed', { detail: { settings: draft, optimistic:true }}));
+  await api.saveSettings({ ...s, modules });
+  // Re-fetch fresh settings (in case backend normalizes) then broadcast with payload overriding optimistic one
+  const fresh = await api.getSettings();
+  setModules(fresh.modules||{});
+  window.__APP_SETTINGS = fresh;
+      window.dispatchEvent(new CustomEvent('settings:changed', { detail: { settings: fresh }}));
+      // Force microtask tick in case React batching delays listener UI update
+      Promise.resolve().then(()=>{
+        window.dispatchEvent(new Event('settings:changed:tick'));
+      });
+      // Direct DOM fallback to ensure sidebar text updates instantly even if listener fails
+      try {
+        const brandEl = document.querySelector('.sidebar .brand');
+        if (brandEl) {
+          brandEl.innerHTML = `${(fresh.company || 'LUNVYR')} <span style="font-size:12px;opacity:.8">CRM</span>`;
+        }
+        if (typeof window.__forceSidebarBrand === 'function') {
+          window.__forceSidebarBrand(fresh.company || 'LUNVYR');
+        }
+      } catch {}
+    }
     catch(e){ alert('Error: '+e.message); }
-    finally { setSaving(false); }
+    finally {
+      setSaving(false);
+      setSavedAt(Date.now());
+      setShowToast(true);
+      // hide toast after 2.5s
+      setTimeout(()=> setShowToast(false), 2500);
+    }
   }
 
   async function loadBackups(){
@@ -209,13 +244,14 @@ export default function Settings(){
 
   const secModules = (
     <div>
-  <p>Enable / disable modules (placeholder, not persisted yet).</p>
+      <p>Enable / disable modules. Sidebar y rutas se ocultarán después de guardar.</p>
       <div className="grid-2" style={{maxWidth:520}}>
-        {['clients','contacts','components','products','estimates','orders','invoices','projects','purchases','ulservice','accounting','dashboard'].map(m=> (
-          <label key={m} style={{display:'flex', gap:6, alignItems:'center'}}><input type="checkbox" defaultChecked /> {m}</label>
+        {['dashboard','clients','contacts','components','products','inventory','estimates','orders','invoices','projects','purchases','ulservice','accounting','files','settings'].map(m=> (
+          <label key={m} style={{display:'flex', gap:6, alignItems:'center'}}>
+            <input type="checkbox" checked={!!modules[m]} onChange={()=> setModules(x=> ({...x, [m]: !x[m]}))} /> {m}
+          </label>
         ))}
       </div>
-  <small>Will be saved in settings.json in a future version.</small>
     </div>
   );
 
@@ -296,12 +332,24 @@ export default function Settings(){
           ))}
         </div>
         <div style={{marginTop:12}}>
-          <button className="btn primary" onClick={save} disabled={saving} style={{width:'100%'}}>{saving? 'Saving…':'Save'}</button>
+          <button
+            className="btn primary"
+            onClick={save}
+            disabled={saving}
+            style={{width:'100%',
+              background: savedAt && !saving ? '#059669' : undefined,
+              transition:'background .3s'
+            }}
+            title={savedAt? `Saved at ${new Date(savedAt).toLocaleTimeString()}`:''}
+          >
+            {saving? 'Saving…' : (savedAt && Date.now()-savedAt < 2000 ? 'Saved!' : 'Save')}
+          </button>
         </div>
       </div>
       <div className="card" style={{flex:1, minHeight:420}}>
         {body}
       </div>
+  {showToast && <Toast text="Settings saved & app refreshed" />}
     </div>
   );
 }

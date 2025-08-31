@@ -12,14 +12,24 @@ export default function settingsRouter(app) {
   r.get("/", async (_req, res) => {
     const def = { brand: "LUNVYR", brandColor: "#111827", taxRateNYC: 0.08875,
       backgroundColor:'#f8fafc', surfaceColor:'#ffffff', textColor:'#111111', textMutedColor:'#4b5563', borderColor:'#e5e7eb',
-      fontTitle:'"Cinzel", serif', fontSubtitle:'"Cinzel", serif', fontBody:'system-ui, sans-serif', fontAccent:'"Cinzel", serif'
+      fontTitle:'"Cinzel", serif', fontSubtitle:'"Cinzel", serif', fontBody:'system-ui, sans-serif', fontAccent:'"Cinzel", serif',
+      modules: { clients:true, contacts:true, components:true, products:true, inventory:true, estimates:true, orders:true, invoices:true, projects:true, purchases:true, ulservice:true, accounting:true, dashboard:true, files:true, settings:true }
     };
     const data = await readJson(FILE, def);
+    // ensure all default module keys exist (merge)
+    data.modules = { ...def.modules, ...(data.modules||{}) };
     res.json(data);
   });
 
   r.put("/", async (req, res) => {
     const prev = await readJson(FILE, {});
+    let incomingModules = req.body.modules;
+    if (incomingModules && typeof incomingModules === 'object') {
+      // sanitize to booleans only
+      const sanitized = {};
+      Object.keys(incomingModules).forEach(k => { sanitized[k] = !!incomingModules[k]; });
+      req.body.modules = sanitized;
+    }
     const next = { ...prev, ...req.body };
     await writeJson(FILE, next);
     res.json(next);

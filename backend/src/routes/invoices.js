@@ -178,15 +178,25 @@ export default function invoicesRouter(app) {
   async function invoiceHtml(inv, est, settings) {
     const items = (inv.items && inv.items.length ? inv.items : est.items) || []; // <— prioridad a invoice.items
     const client = await loadClient(est.clientId);
-    const billTo = `
-      <strong>${client.name || ""}</strong><br>
-      ${client.company || ""}<br>
-      ${client.address || ""}<br>
-      ${[client.city, client.state, client.zip].filter(Boolean).join(", ")}<br>
-      ${client.phone || ""}<br>
-      ${client.email || ""}<br>
-      ${client.website || ""}
-    `;
+    // Resolve contact name from estimate if present
+    let contactName = est.contactName || "";
+    if (!contactName && est.contactId) {
+      try {
+        const contacts = await readJson(path.join(DATA, "contacts.json"), []);
+        const contact = contacts.find(c => String(c.id) === String(est.contactId));
+        if (contact) contactName = contact.name || contact.fullName || "";
+      } catch {}
+    }
+    const billToLines = [
+      contactName,
+      client.company || client.name || "",
+      client.address || "",
+      [client.city, client.state, client.zip].filter(Boolean).join(", "),
+      client.phone || "",
+      client.email || "",
+      client.website || "",
+    ].filter(l => l && String(l).trim().length > 0);
+    const billTo = billToLines.map((l,i)=> i===0 ? `<strong>${l}</strong>` : l).join('<br>');
 
     const rows = items.map(it => `
       <tr>
