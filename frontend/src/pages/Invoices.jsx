@@ -551,10 +551,11 @@ export default function Invoices() {
       </div>
 
       <div style={{ marginTop: 12 }}>
-        <table className="table">
+    <table className="table">
           <thead>
             <tr>
-              <th>#</th>
+      <th>Photo</th>
+      <th>#</th>
               <th>Date</th>
               <th>Client</th>
               <th>Total</th>
@@ -567,6 +568,7 @@ export default function Invoices() {
             {filtered.map((r) => {
               // calcular totales desde el snapshot del invoice
               const items = Array.isArray(r.items) ? r.items : [];
+      const firstImg = items.find(it=>it.imageUrl)?.imageUrl || items[0]?.imageUrl || "";
               const subtotal = items.reduce(
                 (s, it) =>
                   s + (Number(it.qty) || 0) * (Number(it.price) || 0),
@@ -586,6 +588,7 @@ export default function Invoices() {
               );
               return (
                 <tr key={r.id} style={{ cursor: "pointer" }}>
+                  <td>{firstImg ? <img className="thumb" src={firstImg.startsWith('http')?firstImg: (toFileUrl? toFileUrl(firstImg): firstImg)} alt="" /> : '—'}</td>
                   <td onClick={() => openEdit(r)}>{r.number}</td>
                   <td onClick={() => openEdit(r)}>
                     {String(r.date || "").slice(0, 10)}
@@ -609,7 +612,7 @@ export default function Invoices() {
             })}
             {!filtered.length && (
               <tr>
-                <td colSpan={7} style={{ textAlign: "center", padding: 20 }}>
+                <td colSpan={8} style={{ textAlign: "center", padding: 20 }}>
                   No invoices
                 </td>
               </tr>

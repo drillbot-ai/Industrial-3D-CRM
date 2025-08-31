@@ -1,7 +1,7 @@
 // frontend/src/pages/Orders.jsx
 import React, { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from 'react-router-dom';
-import { api } from "../api";
+import { api, toFileUrl } from "../api";
 
 /**
  * Orders page
@@ -169,6 +169,7 @@ export default function Orders() {
         <table className="table">
           <thead>
             <tr>
+              <th>Photo</th>
               <th>#</th>
               <th>Date</th>
               <th>Client</th>
@@ -179,8 +180,9 @@ export default function Orders() {
             </tr>
           </thead>
           <tbody>
-            {filtered.map((r) => (
+            {filtered.map((r) => { const items= Array.isArray(r.items)? r.items: []; const firstImg= items.find(it=>it.imageUrl)?.imageUrl || items[0]?.imageUrl || ""; return (
               <tr key={r.id} style={{ cursor: "pointer" }}>
+                <td>{firstImg ? <img className="thumb" src={firstImg.startsWith('http')?firstImg: (toFileUrl? toFileUrl(firstImg): firstImg)} alt="" /> : '—'}</td>
                 <td onClick={() => openEdit(r)}>{r.number}</td>
                 <td onClick={() => openEdit(r)}>{String(r.date || "").slice(0,10)}</td>
                 <td onClick={() => openEdit(r)}>{r.clientName || "—"}</td>
@@ -198,10 +200,10 @@ export default function Orders() {
                   </button>
                 </td>
               </tr>
-            ))}
+            ); })}
             {!filtered.length && (
               <tr>
-                <td colSpan={7} style={{ textAlign: "center", padding: 20 }}>
+                <td colSpan={8} style={{ textAlign: "center", padding: 20 }}>
                   No orders
                 </td>
               </tr>
