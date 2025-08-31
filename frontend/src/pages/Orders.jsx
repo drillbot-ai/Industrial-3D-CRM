@@ -309,12 +309,15 @@ export default function Orders() {
                 </label>
                 <label>
                   <div>Status</div>
-                  <input
+                  <select
                     className="input"
                     name="status"
                     value={form.status}
                     onChange={onChange}
-                  />
+                  >
+                    <option value="Open">Open</option>
+                    <option value="Closed">Closed</option>
+                  </select>
                 </label>
                 <label>
                   <div>Title</div>

@@ -27,7 +27,7 @@ function ULServiceTable({ items, onEdit, onDelete }) {
         {items.map(item => (
           <tr key={item.id}>
             <td>{item.id}</td>
-            <td>{item.imageUrl ? <img src={toFileUrl(item.imageUrl)} alt="" style={{width:48, height:48, objectFit:"contain", borderRadius:6, border:'1px solid #eee', background:'#fafafa'}} /> : "—"}</td>
+            <td>{item.imageUrl ? <img className="thumb" src={toFileUrl(item.imageUrl)} alt="" style={{width:48, height:48, objectFit:"contain", borderRadius:6, border:'1px solid #eee', background:'#fafafa'}} /> : "—"}</td>
             <td>{item.name}</td>
             <td>{item.categoria}</td>
             <td>{item.socket}</td>
