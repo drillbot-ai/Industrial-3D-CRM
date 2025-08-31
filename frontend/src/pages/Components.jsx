@@ -332,6 +332,7 @@ export default function Components() {
                 >
                   {form.image ? (
                     <img
+                      className="thumb"
                       alt=""
                       src={toFileUrl(form.image)}
                       style={{ width: "100%", height: "100%", objectFit: "cover" }}

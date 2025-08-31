@@ -219,7 +219,7 @@ export default function ULService() {
                 <div style={{display:'flex',gap:32}}>
                   <div style={{width:180,minWidth:180,display:'flex',alignItems:'center',justifyContent:'center'}}>
                     {form.imageUrl ? (
-                      <img src={toFileUrl(form.imageUrl)} alt="" style={{width:160,height:160,objectFit:'contain',borderRadius:12,border:'1px solid #eee',background:'#fafafa'}} />
+                      <img className="thumb" src={toFileUrl(form.imageUrl)} alt="" style={{width:160,height:160,objectFit:'contain',borderRadius:12,border:'1px solid #eee',background:'#fafafa'}} />
                     ) : (
                       <span style={{color:'#888'}}>No image</span>
                     )}

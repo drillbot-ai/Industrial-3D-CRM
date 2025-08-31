@@ -361,7 +361,7 @@ export default function ClientDashboard() {
                     const img = e.items?.[0]?.imageUrl;
                     return (
                       <tr key={e.id}>
-                        <td>{img ? <img src={(img.startsWith('http')?img:`${(import.meta.env?.VITE_API_BASE||'http://localhost:4000/api')}${img.startsWith('/')?img:`/${img}`}`)} alt="" style={{width:40,height:40,objectFit:'cover',borderRadius:6}}/> : <div style={{width:40,height:40,background:'#f3f4f6',borderRadius:6,fontSize:10,display:'flex',alignItems:'center',justifyContent:'center'}}>No</div>}</td>
+                        <td>{img ? <img className="thumb" src={(img.startsWith('http')?img:`${(import.meta.env?.VITE_API_BASE||'http://localhost:4000/api')}${img.startsWith('/')?img:`/${img}`}`)} alt="" style={{width:40,height:40,objectFit:'cover',borderRadius:6}}/> : <div style={{width:40,height:40,background:'#f3f4f6',borderRadius:6,fontSize:10,display:'flex',alignItems:'center',justifyContent:'center'}}>No</div>}</td>
                         <td>{e.number}</td>
                         <td>{(e.date||'').slice(0,10)}</td>
                         <td><Badge>{e.status}</Badge></td>
@@ -397,7 +397,7 @@ export default function ClientDashboard() {
                     const img = i.items?.[0]?.imageUrl || i.firstItemImage;
                     return (
                       <tr key={i.id}>
-                        <td>{img ? <img src={(img.startsWith('http')?img:`${(import.meta.env?.VITE_API_BASE||'http://localhost:4000/api')}${img.startsWith('/')?img:`/${img}`}`)} alt="" style={{width:40,height:40,objectFit:'cover',borderRadius:6}}/> : <div style={{width:40,height:40,background:'#f3f4f6',borderRadius:6,fontSize:10,display:'flex',alignItems:'center',justifyContent:'center'}}>No</div>}</td>
+                        <td>{img ? <img className="thumb" src={(img.startsWith('http')?img:`${(import.meta.env?.VITE_API_BASE||'http://localhost:4000/api')}${img.startsWith('/')?img:`/${img}`}`)} alt="" style={{width:40,height:40,objectFit:'cover',borderRadius:6}}/> : <div style={{width:40,height:40,background:'#f3f4f6',borderRadius:6,fontSize:10,display:'flex',alignItems:'center',justifyContent:'center'}}>No</div>}</td>
                         <td>{i.number}</td>
                         <td>{(i.date||'').slice(0,10)}</td>
                         <td><Badge>{i.status}</Badge></td>
@@ -438,7 +438,7 @@ export default function ClientDashboard() {
                     const img = w.items?.[0]?.imageUrl;
                     return (
                       <tr key={w.id}>
-                        <td>{img ? <img src={(img.startsWith('http')?img:`${(import.meta.env?.VITE_API_BASE||'http://localhost:4000/api')}${img.startsWith('/')?img:`/${img}`}`)} alt="" style={{width:40,height:40,objectFit:'cover',borderRadius:6}}/> : <div style={{width:40,height:40,background:'#f3f4f6',borderRadius:6,fontSize:10,display:'flex',alignItems:'center',justifyContent:'center'}}>No</div>}</td>
+                        <td>{img ? <img className="thumb" src={(img.startsWith('http')?img:`${(import.meta.env?.VITE_API_BASE||'http://localhost:4000/api')}${img.startsWith('/')?img:`/${img}`}`)} alt="" style={{width:40,height:40,objectFit:'cover',borderRadius:6}}/> : <div style={{width:40,height:40,background:'#f3f4f6',borderRadius:6,fontSize:10,display:'flex',alignItems:'center',justifyContent:'center'}}>No</div>}</td>
                         <td>{w.number}</td>
                         <td>{(w.date||'').slice(0,10)}</td>
                         <td><Badge>{w.status}</Badge></td>
@@ -473,7 +473,7 @@ export default function ClientDashboard() {
                     const img = p.items?.[0]?.imageUrl;
                     return (
                       <tr key={p.id}>
-                        <td>{img ? <img src={(img.startsWith('http')?img:`${(import.meta.env?.VITE_API_BASE||'http://localhost:4000/api')}${img.startsWith('/')?img:`/${img}`}`)} alt="" style={{width:40,height:40,objectFit:'cover',borderRadius:6}}/> : <div style={{width:40,height:40,background:'#f3f4f6',borderRadius:6,fontSize:10,display:'flex',alignItems:'center',justifyContent:'center'}}>No</div>}</td>
+                        <td>{img ? <img className="thumb" src={(img.startsWith('http')?img:`${(import.meta.env?.VITE_API_BASE||'http://localhost:4000/api')}${img.startsWith('/')?img:`/${img}`}`)} alt="" style={{width:40,height:40,objectFit:'cover',borderRadius:6}}/> : <div style={{width:40,height:40,background:'#f3f4f6',borderRadius:6,fontSize:10,display:'flex',alignItems:'center',justifyContent:'center'}}>No</div>}</td>
                         <td>{p.number}</td>
                         <td>{(p.date||'').slice(0,10)}</td>
                         <td><Badge>{p.status}</Badge></td>

@@ -189,7 +189,7 @@ export default function Products() {
                     width: 280, height: 260, border: "1px solid #ddd", borderRadius: 8,
                     overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center", background: "#fafafa"
                   }}>
-                    {form.image ? <img style={{ maxWidth: "100%", maxHeight: "100%" }} src={toFileUrl(form.image)} alt="preview" /> : <span style={{ color: "#999" }}>No image</span>}
+                    {form.image ? <img className="thumb" style={{ maxWidth: "100%", maxHeight: "100%" }} src={toFileUrl(form.image)} alt="preview" /> : <span style={{ color: "#999" }}>No image</span>}
                   </div>
                   <div style={{ marginTop: 8 }}>
                     <label className="btn">
