@@ -66,11 +66,69 @@ export default function Settings(){
   );
 
   const secBrand = (
-    <div className="grid-2">
-      <label><div>Brand Color</div><input className="input" value={s.brandColor} onChange={e=> on('brandColor', e.target.value)} /></label>
-      <label><div>Accent Color</div><input className="input" value={s.accentColor} onChange={e=> on('accentColor', e.target.value)} /></label>
-      <label style={{gridColumn:'1 / span 2'}}><div>Font Family</div><input className="input" value={s.fontFamily} onChange={e=> on('fontFamily', e.target.value)} /></label>
-  <div style={{gridColumn:'1 / span 2'}}><small>Future: palettes, dark/light modes, typography scale.</small></div>
+    <div style={{display:'flex', flexDirection:'column', gap:24}}>
+      <section>
+        <h4 style={{margin:'4px 0'}}>Colors</h4>
+        <div className="grid-2" style={{alignItems:'end'}}>
+          {[
+            ['backgroundColor','Background','--color-bg'],
+            ['surfaceColor','Surface','--color-surface'],
+            ['brandColor','Primary / Brand','--color-accent'],
+            ['accentColor','Accent (override)','--color-accent'],
+            ['textColor','Text','--color-text'],
+            ['textMutedColor','Text Muted','--color-text-muted'],
+            ['borderColor','Border','--color-border'],
+          ].map(([key,label,varName])=> (
+            <div key={key} style={{display:'flex', flexDirection:'column', gap:4}}>
+              <label style={{fontSize:12, fontWeight:600}}>{label}</label>
+              <div style={{display:'flex', gap:8}}>
+                <input type="color" value={s[key]||'#ffffff'} onChange={e=> on(key, e.target.value)} style={{width:46, height:40, padding:0, border:'1px solid #ccc', borderRadius:8}} />
+                <input className="input" placeholder="#hex" value={s[key]||''} onChange={e=> on(key, e.target.value)} />
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+      <section>
+        <h4 style={{margin:'4px 0'}}>Typography</h4>
+        <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))', gap:16}}>
+          {[
+            ['fontTitle','Title Font','Cinzel, serif'],
+            ['fontSubtitle','Subtitle Font','Cinzel, serif'],
+            ['fontBody','Body Font','system-ui, sans-serif'],
+            ['fontAccent','Accent Font','Cinzel, serif']
+          ].map(([k,label,ph])=> (
+            <label key={k} style={{display:'flex', flexDirection:'column', gap:4}}>
+              <span style={{fontSize:12, fontWeight:600}}>{label}</span>
+              <input className="input" value={s[k]||''} placeholder={ph} onChange={e=> on(k, e.target.value)} />
+            </label>
+          ))}
+        </div>
+        <div style={{marginTop:12}}>
+          <table style={{width:'100%', borderCollapse:'collapse', fontSize:12}}>
+            <thead>
+              <tr><th align="left">Role</th><th>Size (px)</th><th>Weight</th><th>Line Height</th><th>Preview</th></tr>
+            </thead>
+            <tbody>
+              {[
+                ['title','Title','titleSize','titleWeight','fontTitle','Title Example'],
+                ['subtitle','Subtitle','subtitleSize','subtitleWeight','fontSubtitle','Subtitle Example'],
+                ['body','Body','bodySize','bodyWeight','fontBody','Body text example paragraph'],
+                ['accent','Accent','accentSize','accentWeight','fontAccent','Accent text']
+              ].map(([id,label,sizeKey,weightKey,fontKey,preview])=> (
+                <tr key={id}>
+                  <td>{label}</td>
+                  <td><input style={{width:70}} className="input" value={s[sizeKey]||''} onChange={e=> on(sizeKey, e.target.value)} placeholder="14px" /></td>
+                  <td><input style={{width:70}} className="input" value={s[weightKey]||''} onChange={e=> on(weightKey, e.target.value)} placeholder="400" /></td>
+                  <td>{id==='body'? <input style={{width:70}} className="input" value={s.lineHeight||''} onChange={e=> on('lineHeight', e.target.value)} placeholder="1.4" /> : '-'}</td>
+                  <td style={{fontFamily:s[fontKey]||'inherit', fontSize:s[sizeKey]||'inherit', fontWeight:s[weightKey]||'inherit'}}>{preview}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <small style={{opacity:.7}}>Adjust values and click Save to apply globally. Theme variables update without reload.</small>
     </div>
   );
 

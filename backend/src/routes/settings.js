@@ -10,7 +10,10 @@ export default function settingsRouter(app) {
   const r = Router();
 
   r.get("/", async (_req, res) => {
-    const def = { brand: "LUNVYR", brandColor: "#111827", taxRateNYC: 0.08875 };
+    const def = { brand: "LUNVYR", brandColor: "#111827", taxRateNYC: 0.08875,
+      backgroundColor:'#f8fafc', surfaceColor:'#ffffff', textColor:'#111111', textMutedColor:'#4b5563', borderColor:'#e5e7eb',
+      fontTitle:'"Cinzel", serif', fontSubtitle:'"Cinzel", serif', fontBody:'system-ui, sans-serif', fontAccent:'"Cinzel", serif'
+    };
     const data = await readJson(FILE, def);
     res.json(data);
   });

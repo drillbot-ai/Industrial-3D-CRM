@@ -5,6 +5,7 @@ import App from "./App.jsx";
 import "./index.css"; // estilos
 import "./hoverPreview.js"; // hover image preview global
 import "./clickPreview.js"; // click enlarge preview global
+import "./applyTheme.js"; // dynamic theme application
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>

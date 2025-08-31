@@ -70,6 +70,32 @@ h1,h2,h3,.title {
   --muted: #6b7280;
   --border: #e5e7eb;
 }
+  /* Theme tokens (will be mutated by Settings -> Styles) */
+  :root {
+    --color-bg:#f8fafc;
+    --color-surface:#ffffff;
+    --color-border:#e5e7eb;
+    --color-accent:#e8d9b8;
+    --color-accent-contrast:#111827;
+    --color-text:#111111;
+    --color-text-muted:#4b5563;
+    --radius-sm:6px;
+    --radius-md:10px;
+    --radius-lg:16px;
+    --font-title:"Cinzel", serif;
+    --font-subtitle:"Cinzel", serif;
+    --font-body:system-ui, sans-serif;
+    --font-accent:"Cinzel", serif;
+    --title-weight:600;
+    --subtitle-weight:500;
+    --body-weight:400;
+    --accent-weight:600;
+    --title-size:28px;
+    --subtitle-size:18px;
+    --body-size:14px;
+    --accent-size:14px;
+    --line-height:1.4;
+  }
 
 html, body, #root {
   height: 100%;
