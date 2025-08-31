@@ -102,7 +102,7 @@ export default function ClientDashboard() {
       try {
         setLoading(true);
         setErr("");
-        const [clients, est, inv, ord] = await Promise.all([
+  const [clients, est, inv, ord] = await Promise.all([
           api.clients(),
           api.estimatesByClient(id),
           api.invoicesByClient(id),
@@ -112,7 +112,21 @@ export default function ClientDashboard() {
         if (!alive) return;
 
         setClient(clients.find((cl) => String(cl.id) === String(id)) || null);
-        setEstimates(est || []);
+        // Enrich estimates with computed totals (after tax) if missing or zero
+        const enrichedEst = (est||[]).map(e => {
+          const items = Array.isArray(e.items) ? e.items : [];
+            const subtotal = items.reduce((s,it)=> s + (Number(it.qty)||0)*(Number(it.price)||0),0);
+            const discountVal = e.discount?.type === 'percent'
+              ? subtotal * ((Number(e.discount?.value)||0)/100)
+              : Number(e.discount?.value||0);
+            const shipping = Number(e.shipping||0);
+            const base = Math.max(subtotal - discountVal + shipping, 0);
+            const taxRate = Number(e.taxRate||0);
+            const tax = e.applyTaxes ? base * taxRate : 0;
+            const total = base + tax;
+            return { ...e, subtotal, discountVal, shipping, tax, total };
+        });
+        setEstimates(enrichedEst);
         setInvoices(inv || []);
         setOrders(ord || []);
         // Filtrar solo los Work Orders del cliente
