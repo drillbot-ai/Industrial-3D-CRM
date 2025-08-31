@@ -399,13 +399,13 @@ export default function Settings(){
       </div>
     );
   })()}
-  <small style={{display:'block', marginTop:8, opacity:.7}}>Afecta nuevas renderizaciones. Documentos previos no se reescriben automáticamente.</small>
+  <small style={{display:'block', marginTop:8, opacity:.7}}>Affects new renders only. Existing documents are not overwritten automatically.</small>
     </div>
   );
 
   const secAdvanced = (
     <div>
-  <p>Advanced: performance flags y experimentos.</p>
+  <p>Advanced: performance flags and experiments.</p>
   {(() => {
     const adv = s.advanced || {};
     const toggle = k => updateNested('advanced', k, !adv[k]);
@@ -420,7 +420,7 @@ export default function Settings(){
         <label style={{display:'flex', gap:8, alignItems:'center'}}>
           <input type="checkbox" checked={!!adv.experimentalPdf} onChange={()=> toggle('experimentalPdf')} /> Experimental PDF Engine
         </label>
-        <small style={{opacity:.65}}>Cambiar estos flags puede requerir recargar. Experimentales pueden ser inestables.</small>
+  <small style={{opacity:.65}}>Changing these flags may require a reload. Experimental features may be unstable.</small>
       </div>
     );
   })()}
@@ -429,7 +429,7 @@ export default function Settings(){
 
   const secNotifications = (
     <div>
-  <p>Configura notificaciones y alertas de inventario.</p>
+  <p>Configure notifications and inventory alerts.</p>
   {(() => {
     const n = s.notifications || {};
     const setN = (k,v)=> updateNested('notifications', k, v);
@@ -452,7 +452,7 @@ export default function Settings(){
         <label style={{display:'flex', gap:8, alignItems:'center'}}>
           <input type="checkbox" checked={!!n.dailySummary} onChange={()=> setN('dailySummary', !n.dailySummary)} /> Daily Summary Email
         </label>
-        <small style={{gridColumn:'1/-1', opacity:.65}}>Próximo: plantillas de email, recordatorios automáticos.</small>
+  <small style={{gridColumn:'1/-1', opacity:.65}}>Coming soon: email templates, automatic reminders.</small>
       </div>
     );
   })()}
@@ -514,7 +514,7 @@ export default function Settings(){
 
   const secLocalization = (
     <div>
-  <p>Localization / Internacionalización.</p>
+  <p>Localization / Internationalization.</p>
   {(() => {
   const loc = s.localization || {};
   const setLoc = (k,v)=> updateNested('localization', k, v);
@@ -560,7 +560,7 @@ export default function Settings(){
           <span style={{fontSize:12,fontWeight:600}}>Timezone</span>
           <input className="input" placeholder="UTC" value={loc.timezone||'UTC'} onChange={e=> setLoc('timezone', e.target.value)} />
         </label>
-        <small style={{gridColumn:'1/-1', opacity:.65}}>Formatos se aplicarán en futuras pantallas (facturas, PDFs). Algunos requieren recargar.</small>
+  <small style={{gridColumn:'1/-1', opacity:.65}}>Formats will apply to future screens (invoices, PDFs). Some changes may require a reload.</small>
       </div>
     );
   })()}
