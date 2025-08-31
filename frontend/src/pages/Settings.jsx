@@ -409,6 +409,7 @@ export default function Settings(){
             <th style={{padding:'6px 8px'}}>Prefix</th>
             <th style={{padding:'6px 8px'}}>Year?</th>
             <th style={{padding:'6px 8px'}}>Pad</th>
+            <th style={{padding:'6px 8px'}}>Start At</th>
             <th style={{padding:'6px 8px'}}>Example</th>
           </tr>
         </thead>
@@ -423,13 +424,18 @@ export default function Settings(){
             const cfg = numbering[key] || {}; const y=new Date().getFullYear();
             const pad = Number(cfg.pad||3);
             const exampleSeq = String(1).padStart(pad,'0');
-            const example = (cfg.year? `${cfg.prefix||'XX'}-${y}-${exampleSeq}` : `${cfg.prefix||'XX'}-${exampleSeq}`);
+            let example;
+            if(!(cfg.prefix||'').length && !cfg.year) example = exampleSeq;
+            else if(!(cfg.prefix||'').length && cfg.year) example = `${y}-${exampleSeq}`;
+            else if((cfg.prefix||'').length && !cfg.year) example = `${(cfg.prefix||'XX')}-${exampleSeq}`;
+            else example = `${(cfg.prefix||'XX')}-${y}-${exampleSeq}`;
             return (
               <tr key={key} style={{borderTop:'1px solid #e5e7eb'}}>
                 <td style={{padding:'6px 8px'}}>{label}</td>
                 <td style={{padding:'6px 8px'}}><input className="input" style={{width:90}} value={cfg.prefix||''} onChange={e=> setNumbering(n=> ({...n, [key]:{...n[key], prefix:e.target.value}}))} placeholder="EST" /></td>
                 <td style={{padding:'6px 8px', textAlign:'center'}}><input type="checkbox" checked={!!cfg.year} onChange={e=> setNumbering(n=> ({...n, [key]:{...n[key], year:e.target.checked}}))} /></td>
                 <td style={{padding:'6px 8px'}}><input type="number" min={1} max={8} className="input" style={{width:70}} value={cfg.pad||3} onChange={e=> setNumbering(n=> ({...n, [key]:{...n[key], pad:e.target.value}}))} /></td>
+                <td style={{padding:'6px 8px'}}><input type="number" min={1} className="input" style={{width:80}} value={cfg.startAt||1} onChange={e=> setNumbering(n=> ({...n, [key]:{...n[key], startAt:e.target.value}}))} /></td>
                 <td style={{padding:'6px 8px', fontFamily:'monospace'}}>{example}</td>
               </tr>
             );

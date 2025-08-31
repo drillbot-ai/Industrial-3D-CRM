@@ -37,10 +37,14 @@ export default function estimatesRouter(arg) {
   }
 
   function formatNumber(seq, settings) {
-    const cfg = settings?.numbering?.estimates || { prefix:'EST', year:true, pad:3 };
+    const cfg = settings?.numbering?.estimates || { prefix:'EST', year:true, pad:3, startAt:1 };
     const year = new Date().getFullYear();
-    const body = String(seq).padStart(Number(cfg.pad||3), '0');
-    return cfg.year ? `${cfg.prefix}-${year}-${body}` : `${cfg.prefix}-${body}`;
+    const baseSeq = seq < Number(cfg.startAt||1) ? Number(cfg.startAt||1) : seq;
+    const body = String(baseSeq).padStart(Number(cfg.pad||3), '0');
+    if (!cfg.prefix && !cfg.year) return body;
+    if (!cfg.prefix && cfg.year) return `${year}-${body}`;
+    if (cfg.prefix && !cfg.year) return `${cfg.prefix}-${body}`;
+    return `${cfg.prefix}-${year}-${body}`;
   }
 
   function totalsOf(est) {

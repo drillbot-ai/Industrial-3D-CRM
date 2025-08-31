@@ -42,21 +42,25 @@ export default function ordersRouter(app) {
   // load settings for numbering
   let settings = {};
   try { settings = await readJson(SETTINGS_FILE, {}); } catch {}
-  const cfgWO = settings?.numbering?.workOrders || { prefix:'WO', year:true, pad:3 };
-  const cfgPU = settings?.numbering?.pickups    || { prefix:'PU', year:true, pad:3 };
+  const cfgWO = settings?.numbering?.workOrders || { prefix:'WO', year:true, pad:3, startAt:1 };
+  const cfgPU = settings?.numbering?.pickups    || { prefix:'PU', year:true, pad:3, startAt:1 };
     let order = { id: nextId(list), ...req.body };
 
     // Work Order: número, fechas
     if (order.type === "Work Order") {
       const y = now.getFullYear();
       const basePref = cfgWO.year ? `${cfgWO.prefix}-${y}-` : `${cfgWO.prefix}-`;
-      const seqs = list
+  const seqs = list
         .filter(o => o.type === "Work Order" && String(o.number || "").startsWith(basePref))
         .map(o => Number(String(o.number).split('-').pop()))
         .filter(n => Number.isFinite(n));
-      const nextSeq = (seqs.length ? Math.max(...seqs)+1 : 1);
-      const padded = String(nextSeq).padStart(Number(cfgWO.pad||3), '0');
-      order.number = cfgWO.year ? `${cfgWO.prefix}-${y}-${padded}` : `${cfgWO.prefix}-${padded}`;
+  let nextSeq = (seqs.length ? Math.max(...seqs)+1 : Number(cfgWO.startAt||1));
+  if (nextSeq < Number(cfgWO.startAt||1)) nextSeq = Number(cfgWO.startAt||1);
+  const padded = String(nextSeq).padStart(Number(cfgWO.pad||3), '0');
+  if (!cfgWO.prefix && !cfgWO.year) order.number = padded;
+  else if (!cfgWO.prefix && cfgWO.year) order.number = `${y}-${padded}`;
+  else if (cfgWO.prefix && !cfgWO.year) order.number = `${cfgWO.prefix}-${padded}`;
+  else order.number = `${cfgWO.prefix}-${y}-${padded}`;
       order.startDate = now.toISOString();
       order.dueDate = new Date(now.getTime() + 8 * 7 * 24 * 60 * 60 * 1000).toISOString(); // 8 semanas
       order.date = now.toISOString().slice(0,10);
@@ -66,13 +70,17 @@ export default function ordersRouter(app) {
     if (order.type === "Pick Up") {
       const y = now.getFullYear();
       const basePref = cfgPU.year ? `${cfgPU.prefix}-${y}-` : `${cfgPU.prefix}-`;
-      const seqs = list
+  const seqs = list
         .filter(o => o.type === "Pick Up" && String(o.number || "").startsWith(basePref))
         .map(o => Number(String(o.number).split('-').pop()))
         .filter(n => Number.isFinite(n));
-      const nextSeq = (seqs.length ? Math.max(...seqs)+1 : 1);
-      const padded = String(nextSeq).padStart(Number(cfgPU.pad||3), '0');
-      order.number = cfgPU.year ? `${cfgPU.prefix}-${y}-${padded}` : `${cfgPU.prefix}-${padded}`;
+  let nextSeq = (seqs.length ? Math.max(...seqs)+1 : Number(cfgPU.startAt||1));
+  if (nextSeq < Number(cfgPU.startAt||1)) nextSeq = Number(cfgPU.startAt||1);
+  const padded = String(nextSeq).padStart(Number(cfgPU.pad||3), '0');
+  if (!cfgPU.prefix && !cfgPU.year) order.number = padded;
+  else if (!cfgPU.prefix && cfgPU.year) order.number = `${y}-${padded}`;
+  else if (cfgPU.prefix && !cfgPU.year) order.number = `${cfgPU.prefix}-${padded}`;
+  else order.number = `${cfgPU.prefix}-${y}-${padded}`;
       order.startDate = now.toISOString();
       order.dueDate = undefined;
       order.date = now.toISOString().slice(0,10);

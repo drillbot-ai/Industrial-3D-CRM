@@ -32,7 +32,7 @@ export default function invoicesRouter(app) {
     let { number } = req.body || {};
     if (!number || number === "(auto)") {
       const settings = await loadSettings();
-      const cfg = settings?.numbering?.invoices || { prefix:'INV', year:true, pad:3 };
+      const cfg = settings?.numbering?.invoices || { prefix:'INV', year:true, pad:3, startAt:1 };
       const y = now.getFullYear();
       const seqs = list
         .filter(x => {
@@ -44,9 +44,13 @@ export default function invoicesRouter(app) {
           return Number(parts.pop());
         })
         .filter(n => Number.isFinite(n));
-      const nextSeq = (seqs.length ? Math.max(...seqs) + 1 : 1);
+      let nextSeq = (seqs.length ? Math.max(...seqs) + 1 : Number(cfg.startAt||1));
+      if (nextSeq < Number(cfg.startAt||1)) nextSeq = Number(cfg.startAt||1);
       const padded = String(nextSeq).padStart(Number(cfg.pad||3), '0');
-      number = cfg.year ? `${cfg.prefix}-${y}-${padded}` : `${cfg.prefix}-${padded}`;
+      if (!cfg.prefix && !cfg.year) number = padded;
+      else if (!cfg.prefix && cfg.year) number = `${y}-${padded}`;
+      else if (cfg.prefix && !cfg.year) number = `${cfg.prefix}-${padded}`;
+      else number = `${cfg.prefix}-${y}-${padded}`;
     }
 
     // Preparar items: si payload trae items no vacíos usar esos.

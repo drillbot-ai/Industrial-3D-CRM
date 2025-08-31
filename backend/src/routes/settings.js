@@ -15,11 +15,11 @@ export default function settingsRouter(app) {
       fontTitle:'"Cinzel", serif', fontSubtitle:'"Cinzel", serif', fontBody:'system-ui, sans-serif', fontAccent:'"Cinzel", serif',
       modules: { clients:true, contacts:true, components:true, products:true, inventory:true, estimates:true, orders:true, invoices:true, projects:true, purchases:true, ulservice:true, accounting:true, dashboard:true, files:true, settings:true },
       numbering: {
-        estimates:   { prefix:'EST', year:true, pad:3 },
-        invoices:    { prefix:'INV', year:true, pad:3 },
-        workOrders:  { prefix:'WO',  year:true, pad:3 },
-        pickups:     { prefix:'PU',  year:true, pad:3 },
-        ul:          { prefix:'UL',  year:true, pad:3 }
+        estimates:   { prefix:'EST', year:true, pad:3, startAt:1 },
+        invoices:    { prefix:'INV', year:true, pad:3, startAt:1 },
+        workOrders:  { prefix:'WO',  year:true, pad:3, startAt:1 },
+        pickups:     { prefix:'PU',  year:true, pad:3, startAt:1 },
+        ul:          { prefix:'UL',  year:true, pad:3, startAt:1 }
       }
     };
     const data = await readJson(FILE, def);
@@ -68,11 +68,18 @@ export default function settingsRouter(app) {
       Object.assign(defNum, req.body.numbering);
       for (const [k,v] of Object.entries(defNum)) {
         if (!v || typeof v !== 'object') continue;
-        const prefix = String(v.prefix||'').slice(0,10).replace(/[^A-Za-z0-9]/g,'').toUpperCase() || (k==='pickups'?'PU':k==='workOrders'?'WO':k==='ul'?'UL':k.slice(0,3).toUpperCase());
+        let rawPrefix = String(v.prefix ?? '').slice(0,10).replace(/[^A-Za-z0-9]/g,'').toUpperCase();
+        // Allow empty prefix explicitly (user wants just numeric). Only fallback if undefined and not explicitly blank.
+        if (rawPrefix === '' && v.prefix && v.prefix.length) {
+          // user entered only invalid chars -> fallback
+          rawPrefix = (k==='pickups'?'PU':k==='workOrders'?'WO':k==='ul'?'UL':k.slice(0,3).toUpperCase());
+        }
+        const prefix = rawPrefix; // may be ''
         out[k] = {
           prefix,
           year: !!v.year,
-          pad: Math.max(1, Math.min(8, Number(v.pad||3)))
+          pad: Math.max(1, Math.min(8, Number(v.pad||3))),
+          startAt: Math.max(1, Math.min(99999999, Number(v.startAt||1)))
         };
       }
       req.body.numbering = out;
