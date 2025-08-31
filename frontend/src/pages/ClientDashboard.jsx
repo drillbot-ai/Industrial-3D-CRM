@@ -126,93 +126,99 @@ export default function ClientDashboard() {
     [estimates]
   );
 
+  // Approval Rate = Work Orders / Estimates Sent (incluye sent, approved, rejected)
   const approvalRate = useMemo(() => {
-  const totalEstimates = estimates.length;
-  const totalWorkOrders = workOrders.length;
-  return totalWorkOrders > 0 ? Math.round((totalEstimates / totalWorkOrders) * 100) : 0;
-  }, [estimates]);
+    const sent = estimatesSent.length;
+    const wos = workOrders.length;
+    if (!sent) return 0;
+    return Math.round((wos / sent) * 100);
+  }, [estimatesSent, workOrders]);
 
   // Mostrar todos los invoices en la tabla
   // Calcular A/R Outstanding solo con invoices enviados o pendientes
   // Mostrar invoices del cliente y calcular A/R Outstanding correctamente
-  const invoicesClient = useMemo(
-      () => invoices.filter(i => {
+  const invoicesClient = useMemo(() => {
+    return invoices
+      .filter(i => {
         if (i.clientId) return String(i.clientId) === String(id);
         return i.clientName && client && String(i.clientName) === String(client.name);
-      }).map(i => ({
-        ...i,
-        total: i.total !== undefined ? i.total : (i.items ? i.items.reduce((s, it) => s + (Number(it.price) || 0) * (Number(it.qty) || 0), 0) : 0)
-      })),
-      [invoices, client, id]
-  );
+      })
+      .map(i => {
+        const items = Array.isArray(i.items) ? i.items : [];
+        const subtotal = items.reduce((s,it)=> s + (Number(it.qty)||0)*(Number(it.price)||0), 0);
+        const discountVal = i.discount?.type === 'percent'
+          ? subtotal * ((Number(i.discount?.value)||0)/100)
+          : Number(i.discount?.value||0);
+        const shipping = Number(i.shipping||0);
+        const base = Math.max(subtotal - discountVal + shipping, 0);
+        const taxRate = Number(i.taxRate || 0);
+        const tax = i.applyTaxes ? base * taxRate : 0;
+        const total = base + tax;
+        const payments = Array.isArray(i.payments) ? i.payments : [];
+        const paymentsTotal = payments.reduce((s,p)=> s + (Number(p.amount)||0),0);
+        const balance = Math.max(total - paymentsTotal, 0);
+        return { ...i, subtotal, discountVal, shipping, tax, total, paymentsTotal, balance };
+      });
+  }, [invoices, client, id]);
 
-  const arOutstanding = useMemo(
-    () => invoicesClient.reduce((s, i) => {
-      const status = (i.status || "").toLowerCase();
-      return status === "sent" || status === "pending" ? s + (Number(i.total) || 0) : s;
-    }, 0),
-    [invoicesClient]
-  );
+  const arOutstanding = useMemo(() =>
+    invoicesClient.reduce((s,i)=> {
+      const st = (i.status||'').toLowerCase();
+      // considerar sent, partial, overdue (y cualquier no paid con balance > 0)
+      if (['paid','void','cancelled','canceled','draft'].includes(st)) return s;
+      return s + (i.balance || 0);
+    }, 0)
+  ,[invoicesClient]);
 
   // ===== Revenue vs Paid (por mes) =====
   const revenueSeries = useMemo(() => {
-    // Agrupamos por mes de la fecha de la factura (o createdAt)
     const map = new Map();
     const pickDate = (i) => parseDate(i?.date || i?.createdAt) || new Date();
-
-    invoices.forEach((i) => {
-      const d = pickDate(i);
+    invoicesClient.forEach(inv => {
+      const d = pickDate(inv);
       const key = monthKey(d);
       const prev = map.get(key) || { month: key, total: 0, paid: 0 };
-      prev.total += Number(i.total) || 0;
-      if ((i.status || "").toLowerCase() === "paid") prev.paid += Number(i.total) || 0;
+      prev.total += Number(inv.total)||0; // facturado
+      // pagos reales recibidos (cash in) = paymentsTotal
+      prev.paid += Number(inv.paymentsTotal)||0;
       map.set(key, prev);
     });
-
-    // Si no hay datos, devolvemos 6 meses “vacíos”
     if (map.size === 0) {
       const now = new Date();
-      for (let k = 5; k >= 0; k--) {
-        const d = new Date(now.getFullYear(), now.getMonth() - k, 1);
+      for (let k=5;k>=0;k--) {
+        const d = new Date(now.getFullYear(), now.getMonth()-k, 1);
         map.set(monthKey(d), { month: monthKey(d), total: 0, paid: 0 });
       }
     }
-
     return Array.from(map.values());
-  }, [invoices]);
+  }, [invoicesClient]);
 
   // ===== AR Aging (buckets) =====
   const arBuckets = useMemo(() => {
     const now = new Date();
     const buckets = { lt30: 0, "30_60": 0, gt60: 0 };
-    invoices.forEach((i) => {
-      if ((i.status || "").toLowerCase() === "paid") return;
-      const invDate = parseDate(i?.date || i?.createdAt);
-      if (!invDate) {
-        buckets.lt30 += Number(i.total) || 0;
-        return;
-      }
+    invoicesClient.forEach(inv => {
+      const st = (inv.status||'').toLowerCase();
+      if (["paid", "void", "cancelled", "canceled", "draft"].includes(st)) return;
+      const balance = Number(inv.balance)||0;
+      if (balance <= 0) return;
+      const invDate = parseDate(inv.dueDate || inv.date || inv.createdAt) || now;
       const age = daysDiff(now, invDate);
-      const val = Number(i.total) || 0;
-      if (age <= 30) buckets.lt30 += val;
-      else if (age <= 60) buckets["30_60"] += val;
-      else buckets.gt60 += val;
+      if (age <= 30) buckets.lt30 += balance; else if (age <= 60) buckets['30_60'] += balance; else buckets.gt60 += balance;
     });
     return [
-      { bucket: "<30", amount: buckets.lt30 },
-      { bucket: "30–60", amount: buckets["30_60"] },
-      { bucket: ">60", amount: buckets.gt60 },
+      { bucket: '<30', amount: buckets.lt30 },
+      { bucket: '30–60', amount: buckets['30_60'] },
+      { bucket: '>60', amount: buckets.gt60 },
     ];
-  }, [invoices]);
+  }, [invoicesClient]);
 
   if (loading) return <div className="dp-card">Cargando datos…</div>;
   if (err) return <div className="dp-card" style={{ borderColor: "#fecaca", background: "#fff1f2" }}>Error: {err}</div>;
   if (!client) return <div className="dp-card">Cliente no encontrado</div>;
 
-  const capUsedPercent = Math.min(
-    100,
-    Math.round((openOrders.length / Math.max(1, openOrders.length + workOrders.length)) * 100)
-  );
+  // Usar el mismo porcentaje que Approval Rate para la gráfica radial
+  const capUsedPercent = approvalRate;
 
   return (
     <div className="dp-wrap">
@@ -273,7 +279,7 @@ export default function ClientDashboard() {
             </div>
           </Card>
 
-          <Card title="Load" subtitle="Orders vs Work Orders">
+          <Card title="Conversion" subtitle="Sent Estimates → Work Orders">
             <div className="dp-chart dp-chart--center">
               <ResponsiveContainer width="100%" height="100%">
                 <RadialBarChart
