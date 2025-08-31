@@ -335,6 +335,42 @@ export default function invoicesRouter(app) {
   }
 
   // ===== Endpoints HTML/PDF =====
+  // Preview HTML (static sample) for Settings templates UI – placed BEFORE :id routes to avoid clash
+  r.get("/preview/html", async (req, res) => {
+    const settings = await loadSettings();
+    const est = {
+      id: 'preview_est',
+      number: 'EST-2025-000',
+      date: new Date().toISOString().slice(0,10),
+      clientId: '',
+      clientName: 'Sample Client LLC',
+      contactName: 'Jane Client',
+      applyTaxes: true,
+      taxRate: settings.taxRateNYC || 0.08875,
+      discount: { type: 'percent', value: 5 },
+      shipping: 95,
+      deposit: { type: 'percent', value: 30 },
+      leadTime: '6-8 weeks',
+      notes: 'Derived from estimate preview.',
+      terms: 'Sample invoice terms.',
+      items: [
+        { id:'i1', type:'product', qty:1, price:1250, description:'Chandelier – 6 Light', imageUrl:'', specsSnapshot:{ material:'Brass', finish:'Polished', voltage:'120V', wattage:'6x40W', dimensions:{ w:32, h:24, d:32, unit:'in'} } },
+        { id:'i2', type:'product', qty:3, price:180, description:'Wall Sconce', specsSnapshot:{ material:'Steel', finish:'Matte Black', voltage:'120V', wattage:'60W'} }
+      ]
+    };
+    const inv = {
+      id: 0,
+      number: 'INV-2025-000',
+      estimateId: est.id,
+      date: new Date().toISOString().slice(0,10),
+      status: 'Draft',
+      items: est.items.map(it=> ({...it})),
+      payments: [ { date: new Date().toISOString().slice(0,10), amount: 500, method: 'Wire', note: 'Deposit' } ]
+    };
+    const html = await invoiceHtml(inv, est, settings);
+    res.setHeader('Content-Type','text/html');
+    res.send(html);
+  });
   async function getInvoice(req, res) {
     const id = Number(req.params.id);
     const list = await readJson(FILE, []);
@@ -351,6 +387,7 @@ export default function invoicesRouter(app) {
     res.setHeader("Content-Type", "text/html");
     res.send(html);
   });
+
 
   r.get("/:id/pdf", async (req, res) => {
     const inv = await getInvoice(req, res); if (!inv) return;

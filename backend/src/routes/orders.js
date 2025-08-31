@@ -450,6 +450,33 @@ export default function ordersRouter(app) {
   }
 
   // WORK ORDER
+  // Preview endpoints FIRST (static) to avoid :id capture
+  r.get("/preview/work/html", async (req, res) => {
+    const settings = await loadSettings();
+    const est = {
+      id: 'preview_est', number:'EST-2025-000', date:new Date().toISOString().slice(0,10), clientId:'', clientName:'Sample Client LLC', contactName:'Jane Client', leadTime:'6-8 weeks', notes:'Shop note example for fabrication details.', items:[
+        { id:'i1', type:'product', qty:2, price:0, description:'Fixture Assembly', specsSnapshot:{ material:'Brass', finish:'Antique', voltage:'120V', wattage:'60W', dimensions:{ w:18, h:22, d:18, unit:'in'} }, notes:'Patina process required.' },
+        { id:'i2', type:'product', qty:4, price:0, description:'Glass Panel', specsSnapshot:{ material:'Glass', finish:'Frosted', dimensions:{ w:6, h:8, d:0.25, unit:'in'} } }
+      ] };
+    const order = { id:0, type:'Work Order', number:'WO-2025-000', estimateId:est.id, date:new Date().toISOString().slice(0,10), startDate:new Date().toISOString(), dueDate:new Date(Date.now()+30*24*60*60*1000).toISOString() };
+    const html = await workOrderHtml(order, est, settings);
+    res.setHeader('Content-Type','text/html');
+    res.send(html);
+  });
+  r.get("/preview/pickup/html", async (req, res) => {
+    const settings = await loadSettings();
+    const est = {
+      id: 'preview_est', number:'EST-2025-000', date:new Date().toISOString().slice(0,10), clientId:'', clientName:'Sample Client LLC', contactName:'Jane Client', leadTime:'Preferred window: AM', notes:'Pickup fragile items carefully.', items:[
+        { id:'i1', type:'product', qty:1, price:0, description:'Crated Chandelier', specsSnapshot:{ material:'Brass', finish:'Patina', voltage:'120V', wattage:'60W'} },
+        { id:'i2', type:'product', qty:3, price:0, description:'Wall Sconce', specsSnapshot:{ material:'Steel', finish:'Matte Black', voltage:'120V'} }
+      ] };
+    const order = { id:0, type:'Pick Up', number:'PU-2025-000', estimateId:est.id, date:new Date().toISOString().slice(0,10), startDate:new Date().toISOString() };
+    const html = await pickupOrderHtml(order, est, settings);
+    res.setHeader('Content-Type','text/html');
+    res.send(html);
+  });
+
+  // (Original dynamic routes follow)
   r.get("/:id/work/html", async (req, res) => {
     const order = await getOrder(req, res);
     if (!order) return;
@@ -459,6 +486,37 @@ export default function ordersRouter(app) {
     const settings = await loadSettings();
     const html = await workOrderHtml(order, est, settings);
     res.setHeader("Content-Type", "text/html");
+    res.send(html);
+  });
+
+  // Preview (work order) – static sample for Settings template preview
+  r.get("/preview/work/html", async (req, res) => {
+    const settings = await loadSettings();
+    const est = {
+      id: 'preview_est',
+      number: 'EST-2025-000',
+      date: new Date().toISOString().slice(0,10),
+      clientId: '',
+      clientName: 'Sample Client LLC',
+      contactName: 'Jane Client',
+      notes: 'Shop note example for fabrication details. Ensure all dimensions verified before cutting.',
+      leadTime: '6-8 weeks',
+      items: [
+        { id:'i1', type:'product', qty:2, price:0, description:'Fixture Assembly', imageUrl:'', specsSnapshot:{ material:'Brass', finish:'Antique', voltage:'120V', wattage:'60W', dimensions:{ w:18, h:22, d:18, unit:'in'} }, notes:'Patina process required.' },
+        { id:'i2', type:'product', qty:4, price:0, description:'Glass Panel', specsSnapshot:{ material:'Glass', finish:'Frosted', dimensions:{ w:6, h:8, d:0.25, unit:'in'} }, notes:'' }
+      ]
+    };
+    const order = {
+      id: 0,
+      type: 'Work Order',
+      number: 'WO-2025-000',
+      estimateId: est.id,
+      date: new Date().toISOString().slice(0,10),
+      startDate: new Date().toISOString(),
+      dueDate: new Date(Date.now() + 30*24*60*60*1000).toISOString()
+    };
+    const html = await workOrderHtml(order, est, settings);
+    res.setHeader('Content-Type','text/html');
     res.send(html);
   });
 

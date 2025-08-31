@@ -28,6 +28,7 @@ export default function Settings(){
   const [modules, setModules] = useState({});
   const [templateVariant, setTemplateVariant] = useState(1);
   const [templateHtml, setTemplateHtml] = useState('');
+  const [templateDocType, setTemplateDocType] = useState('estimate'); // 'estimate' | 'work' | 'invoice'
   const on = (k,v)=> setS(x=> ({...x, [k]: v}));
 
   useEffect(()=>{ api.getSettings().then(r=> { if(r){ setS(x=> ({...x, ...r})); setModules(r.modules||{}); } }).finally(()=> setLoading(false)); },[]);
@@ -36,12 +37,17 @@ export default function Settings(){
     if(active !== 'templates') return;
     let cancelled = false;
     setTemplateHtml('');
-    fetch(`/api/estimates/preview/html?variant=${templateVariant}`)
+    let url = '';
+  const base = (window?.API_BASE_OVERRIDE) || (import.meta?.env?.VITE_API_BASE) || 'http://localhost:4000/api';
+  if (templateDocType === 'estimate') url = `${base}/estimates/preview/html?variant=${templateVariant}`;
+  if (templateDocType === 'invoice') url = `${base}/invoices/preview/html?variant=${templateVariant}`;
+  if (templateDocType === 'work') url = `${base}/orders/preview/work/html?variant=${templateVariant}`;
+    fetch(url)
       .then(r=> r.text())
       .then(t=> { if(!cancelled) setTemplateHtml(t); })
       .catch(()=> { if(!cancelled) setTemplateHtml('<div style="padding:16px;color:#b91c1c">Error loading preview</div>'); });
     return ()=> { cancelled = true; };
-  }, [templateVariant, active]);
+  }, [templateVariant, templateDocType, active]);
 
   function normalizeSize(v, role){
     if(!v){ return role==='title'?28: role==='subtitle'?18:14; }
@@ -271,32 +277,30 @@ export default function Settings(){
   const sampleThumb = n => <img className="thumb" src={`https://placehold.co/240x340?text=HTML+${n}`} style={{width:120, border:'1px solid #ddd', borderRadius:8}} alt={`Template ${n}`} />;
   const secTemplates = (
     <div>
-      <p>Preview and select the HTML variant for documents (currently only Estimate Variant 1).</p>
-      <div style={{display:'flex', gap:16, flexWrap:'wrap', alignItems:'flex-start'}}>
-        <div style={{flex:'1 1 280px', minWidth:280}}>
-          <div style={{display:'flex', gap:12}}>
-            {[1].map(v => (
-              <button key={v} className="btn" style={{flex:1}} onClick={()=> setTemplateVariant(v)}>Var {v}</button>
-            ))}
-          </div>
-          <div style={{marginTop:12, position:'relative', border:'1px solid #ddd', borderRadius:12, overflow:'hidden'}}>
-            {!templateHtml && <div style={{padding:24, textAlign:'center'}}>Loading preview…</div>}
-            {templateHtml && (
-              <iframe title="Estimate Preview" style={{width:'100%', height:500, border:0, background:'#fff'}} srcDoc={templateHtml} />
-            )}
-          </div>
-          <small style={{display:'block', marginTop:8}}>Preview with sample data. Used for current Estimates (Variant 1).</small>
-        </div>
-        <div style={{flex:'1 1 240px', minWidth:240}}>
-          <h4 style={{margin:'4px 0'}}>Future configuration</h4>
-          <ul style={{margin:0, paddingLeft:18, fontSize:13, lineHeight:1.5}}>
-            <li>Support for Invoice / Order templates.</li>
-            <li>Visible field selector (Bill To, Company, Specs, Notes).</li>
-            <li>Layout variants (compact / classic / minimal).</li>
-            <li>Persist preference per document type.</li>
-          </ul>
+      <p>Preview document HTML (Estimate, Work Order, Invoice). Variants coming soon.</p>
+      <div style={{display:'flex', gap:12, marginBottom:8, flexWrap:'wrap'}}>
+        {[
+          ['estimate','Estimate'],
+          ['work','Work Order'],
+          ['invoice','Invoice']
+        ].map(([id,label])=> (
+          <button key={id} className="btn" style={{background: templateDocType===id? '#1f2937':'#374151', color:'#fff'}} onClick={()=> setTemplateDocType(id)}>{label}</button>
+        ))}
+        <div style={{display:'flex', gap:8}}>
+          {[1].map(v=> (
+            <button key={v} className="btn" style={{background: templateVariant===v? '#6b7280':'#9ca3af', color:'#fff'}} onClick={()=> setTemplateVariant(v)}>Var {v}</button>
+          ))}
         </div>
       </div>
+      <div style={{border:'1px solid #ddd', borderRadius:12, overflow:'hidden', position:'relative'}}>
+        {!templateHtml && <div style={{padding:24, textAlign:'center'}}>Loading preview…</div>}
+        {templateHtml && (
+          <iframe title="Template Preview" style={{width:'100%', height:520, border:0, background:'#fff'}} srcDoc={templateHtml} />
+        )}
+      </div>
+      <small style={{display:'block', marginTop:8}}>
+        Static sample data. Saving styles updates branding in generated PDFs. More variants & field visibility controls coming.
+      </small>
     </div>
   );
 

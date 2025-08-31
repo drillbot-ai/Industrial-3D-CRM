@@ -323,6 +323,37 @@ ${style}
     res.json(await readJson(FILE, []));
   });
 
+  // Preview (static sample) HTML – MUST be before :id/html to avoid param route capturing 'preview'
+  r.get("/preview/html", async (req, res) => {
+    const settings = await loadSettings();
+    const variant = Number(req.query.variant||1);
+    const sampleEstimate = {
+      id: 'preview_est',
+      seq: 0,
+      number: 'EST-2025-000',
+      date: new Date().toISOString().slice(0,10),
+      clientId: '',
+      clientName: 'Sample Client LLC',
+      contactName: 'Jane Client',
+      status: 'Draft',
+      applyTaxes: true,
+      taxRate: settings.taxRateNYC || 0.08875,
+      discount: { type: 'percent', value: 5 },
+      shipping: 120,
+      deposit: { type: 'percent', value: 30 },
+      leadTime: '6-8 weeks',
+      validityWeeks: 4,
+      notes: 'Custom brass fixture with antique finish. Includes installation hardware.',
+      terms: 'This estimate is valid for 30 days.',
+      items: [
+        { id:'i1', type:'product', qty:2, price:850, description:'Pendant Fixture – Large', imageUrl:'', specsSnapshot:{ material:'Brass', finish:'Antique', voltage:'120V', wattage:'60W', dimensions:{ w:20, h:28, d:20, unit:'in' } }, notes:'Include extra downrod.' },
+        { id:'i2', type:'custom', qty:4, price:180, description:'Custom Glass Shade', specsSnapshot:{ material:'Glass', finish:'Frosted', dimensions:{ w:6, h:6, d:6, unit:'in' } }, notes:'' }
+      ]
+    };
+    res.setHeader('Content-Type','text/html');
+    res.send(await html(sampleEstimate, settings, { DATA }));
+  });
+
   r.post("/", async (req, res) => {
     const list = await readJson(FILE, []);
     // Si el body trae un id válido, úsalo; si no, genera uno único
@@ -373,6 +404,7 @@ ${style}
     res.setHeader("Content-Type", "text/html");
     res.send(await html(est, settings, { DATA }));
   });
+
 
   // Endpoint para PDF de estimate
   r.get("/:id/pdf", async (req, res) => {
