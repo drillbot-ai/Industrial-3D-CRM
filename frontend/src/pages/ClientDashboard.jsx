@@ -117,8 +117,12 @@ export default function ClientDashboard() {
     [workOrders, client, id]
   );
 
+  // Contar como "sent" los enviados, aprobados o rechazados (cualquiera fue enviado en algún momento)
   const estimatesSent = useMemo(
-    () => estimates.filter((e) => (e.status || "").toLowerCase() === "sent"),
+    () => estimates.filter((e) => {
+      const st = (e.status || "").toLowerCase();
+      return st === "sent" || st === "approved" || st === "rejected";
+    }),
     [estimates]
   );
 
