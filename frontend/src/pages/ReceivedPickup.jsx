@@ -4,21 +4,11 @@ import './estimates.css';
 
 function Thumb({ src, size=50 }) {
   if(!src) return <div style={{width:size, height:size, background:'#f3f4f6', border:'1px solid #e5e7eb', borderRadius:8}}/>;
-  const isBlob = /^(blob:|data:|https?:\/\/)/i.test(src);
-  const finalSrc = isBlob ? src : toFileUrl(src);
-  return (
-    <div className="rp-thumb-wrap" style={{position:'relative', display:'inline-block'}}>
-      <img className="rp-thumb" src={finalSrc} alt="" style={{width:size, height:size, objectFit:'cover', borderRadius:8, border:'1px solid #e5e7eb', display:'block'}} />
-      <div className="rp-thumb-pop" style={{position:'absolute', zIndex:20, top:-6, left:'100%', marginLeft:8, padding:4, background:'#fff', border:'1px solid #e5e7eb', borderRadius:8, boxShadow:'0 4px 16px rgba(0,0,0,.15)', display:'none'}}>
-        <img src={finalSrc} alt="preview" style={{maxWidth:260, maxHeight:260, objectFit:'contain', display:'block', borderRadius:6}} />
-      </div>
-    </div>
-  );
+  return <img src={toFileUrl(src)} alt="" style={{width:size, height:size, objectFit:'cover', borderRadius:8, border:'1px solid #e5e7eb'}} />;
 }
 
 export default function ReceivedPickup(){
   const [records, setRecords] = useState([]);
-  const [hover, setHover] = useState(null); // { url, x, y }
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [edit, setEdit] = useState(null);
@@ -93,62 +83,50 @@ export default function ReceivedPickup(){
 
   return (
     <div className="card">
-  <style>{`.rp-thumb-wrap:hover .rp-thumb-pop{display:block}
-  .rp-thumb-wrap:hover .rp-thumb{outline:2px solid #2563eb;}
-  .rp-thumb-pop::after{content:'';position:absolute;top:14px;left:-8px;width:8px;height:8px;background:#fff;border-left:1px solid #e5e7eb;border-top:1px solid #e5e7eb;transform:rotate(45deg);}`}</style>
       <div className="row">
         <h2 style={{margin:0, flex:1}}>Received / Pickup Log</h2>
         <input className="input" placeholder="Search..." style={{maxWidth:260}} value={query} onChange={e=> setQuery(e.target.value)} />
         <button className="btn primary" onClick={openNew}>+ New</button>
       </div>
-      <div style={{marginTop:12, position:'relative'}}>
+      <div style={{marginTop:12}}>
         <table className="table">
           <thead>
             <tr>
-              <th style={{width:60}}>Photo</th>
+              <th style={{width:70}}>Photo</th>
               <th style={{width:80}}>ID</th>
-              <th style={{width:110}}>Type</th>
+              <th style={{width:90}}>Type</th>
               <th style={{width:110}}>Date</th>
               <th>Reference</th>
               <th>From / To</th>
               <th>Contact</th>
               <th>Location</th>
-              <th style={{width:70}}>Items</th>
+              <th style={{width:70, textAlign:'right'}}>Items</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
-            {filtered.map(r=> (
-              <tr key={r.id} onClick={()=> openEdit(r)} style={{cursor:'pointer'}}>
-                <td>{(() => { const first = (r.items||[]).find(i=> i.imageUrl); if(!first) return <div style={{width:42,height:42,background:'#f3f4f6',border:'1px solid #e5e7eb',borderRadius:6}}/>; const url = toFileUrl(first.imageUrl); return (
-                  <div style={{width:42,height:42,position:'relative'}}
-                    onMouseEnter={e=> setHover({url, x:e.clientX+12, y:e.clientY+12})}
-                    onMouseLeave={()=> setHover(null)}
-                  >
-                    <img src={url} alt="thumb" style={{width:'100%',height:'100%',objectFit:'cover',borderRadius:6,border:'1px solid #e5e7eb'}} />
-                  </div>
-                ); })()}</td>
-                <td>{r.id}</td>
-                <td>{r.type}</td>
-                <td>{(r.date||'').slice(0,10)}</td>
-                <td>{r.reference||'—'}</td>
-                <td>{r.fromTo||'—'}</td>
-                <td>{r.contact||'—'}</td>
-                <td>{r.location||'—'}</td>
-                <td style={{textAlign:'right'}}>{r.items?.length||0}</td>
-                <td>
-                  <button className="btn small danger" onClick={e=> { e.stopPropagation(); onDelete(r.id); }}>Del</button>
-                </td>
-              </tr>
-            ))}
-            {!filtered.length && <tr><td colSpan={9} style={{textAlign:'center', padding:20}}>No records</td></tr>}
+            {filtered.map(r=> {
+              const firstImg = r.items?.find(it=> it.imageUrl)?.imageUrl;
+              return (
+                <tr key={r.id} onClick={()=> openEdit(r)} style={{cursor:'pointer'}}>
+                  <td>{firstImg ? <Thumb src={firstImg} size={46} /> : <div style={{width:46,height:46,border:'1px solid #e5e7eb',borderRadius:6,background:'#f3f4f6'}}/>}</td>
+                  <td>{r.id}</td>
+                  <td>{r.type}</td>
+                  <td>{(r.date||'').slice(0,10)}</td>
+                  <td>{r.reference||'—'}</td>
+                  <td>{r.fromTo||'—'}</td>
+                  <td>{r.contact||'—'}</td>
+                  <td>{r.location||'—'}</td>
+                  <td style={{textAlign:'right'}}>{r.items?.length||0}</td>
+                  <td>
+                    <button className="btn small danger" onClick={e=> { e.stopPropagation(); onDelete(r.id); }}>Del</button>
+                  </td>
+                </tr>
+              );
+            })}
+            {!filtered.length && <tr><td colSpan={10} style={{textAlign:'center', padding:20}}>No records</td></tr>}
           </tbody>
         </table>
-        {hover && hover.url && (
-          <div style={{position:'fixed', left:hover.x, top:hover.y, pointerEvents:'none', zIndex:9999, background:'#fff', border:'1px solid #e5e7eb', borderRadius:8, padding:6, boxShadow:'0 4px 18px rgba(0,0,0,.15)'}}>
-            <img src={hover.url} alt="preview" style={{maxWidth:240, maxHeight:240, display:'block', borderRadius:6}} />
-          </div>
-        )}
       </div>
 
       {open && <div className="modal-backdrop" onClick={()=> setOpen(false)}>
