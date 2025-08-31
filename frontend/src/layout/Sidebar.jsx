@@ -7,6 +7,11 @@ export default function Sidebar(){
     import("../api").then(({ api }) => {
       api.getSettings().then(s => setBrand(s?.company || "LUNVYR"));
     });
+    const h = () => {
+      import("../api").then(({ api }) => api.getSettings().then(s => setBrand(s?.company || "LUNVYR")));
+    };
+    window.addEventListener('settings:changed', h);
+    return () => window.removeEventListener('settings:changed', h);
   }, []);
   const Item = ({to,children})=>(
     <NavLink to={to} className={({isActive})=> 'navitem'+(isActive?' active':'')}>
