@@ -18,6 +18,13 @@ export default function settingsRouter(app) {
     const data = await readJson(FILE, def);
     // ensure all default module keys exist (merge)
     data.modules = { ...def.modules, ...(data.modules||{}) };
+    // ensure backup defaults
+    data.backup = {
+      auto: false,
+      intervalMinutes: 60,
+      retention: { maxBackups: 30, maxDays: 90, maxTotalSizeMB: 1024 },
+      ...(data.backup||{})
+    };
     res.json(data);
   });
 
@@ -29,6 +36,20 @@ export default function settingsRouter(app) {
       const sanitized = {};
       Object.keys(incomingModules).forEach(k => { sanitized[k] = !!incomingModules[k]; });
       req.body.modules = sanitized;
+    }
+    // sanitize backup config
+    let backup = req.body.backup;
+    if (backup && typeof backup === 'object') {
+      backup = {
+        auto: !!backup.auto,
+        intervalMinutes: Math.max(5, Math.min(24*60, Number(backup.intervalMinutes||60))),
+        retention: {
+          maxBackups: Math.max(0, Number(backup.retention?.maxBackups||30)),
+          maxDays: Math.max(0, Number(backup.retention?.maxDays||90)),
+          maxTotalSizeMB: Math.max(0, Number(backup.retention?.maxTotalSizeMB||1024))
+        }
+      };
+      req.body.backup = backup;
     }
     const next = { ...prev, ...req.body };
     await writeJson(FILE, next);

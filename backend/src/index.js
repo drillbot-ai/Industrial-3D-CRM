@@ -1,5 +1,5 @@
 // backend/src/index.js
-import { startAutoBackup } from "./backup.js";
+import { initAutoBackup, reconfigureAutoBackup } from "./backup.js";
 import express from "express";
 import cors from "cors";
 import multer from "multer";
@@ -81,7 +81,8 @@ app.use("/api/projects",   projectsRouter(app));
 app.use("/api/purchases",  purchasesRouter({ DATA_DIR }));
 app.use("/api/accounting", accountingRouter({ DATA_DIR }));
 app.use("/api/dashboard",  dashboardRouter({ DATA_DIR }));
-app.use("/api/settings",   settingsRouter(app));
+// Attach settings router but intercept PUT to trigger backup reconfigure
+app.use("/api/settings", (req,res,next)=> settingsRouter(app)(req,res,next));
 app.use("/api/admin",      adminRouter(app));
 app.use("/api/ulservice", ulserviceRouter);
 
@@ -159,7 +160,23 @@ app.post("/api/admin/reset", async (_req, res) => {
 
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 
+// Provide settings access function for backup module
+const settingsFilePath = path.join(DATA_DIR, 'settings.json');
+async function loadSettingsFile(){
+  try { const raw = await readJson(settingsFilePath, {}); return raw; } catch { return {}; }
+}
+initAutoBackup(loadSettingsFile);
+
+// Monkey-patch response for settings PUT to trigger reconfigure (simple approach)
+const originalSettingsRouter = settingsRouter(app);
+app._router.stack = app._router.stack.filter(l=> !(l?.route?.path === '/' && l?.name?.includes('settings')));
+app.use('/api/settings', (req,res,next)=> originalSettingsRouter(req,res, async (err)=> {
+  if (!err && req.method === 'PUT') {
+    setTimeout(()=> reconfigureAutoBackup().catch(console.error), 50);
+  }
+  next(err);
+}));
+
 app.listen(PORT, () => {
   console.log(`Backend running on http://localhost:${PORT}`);
-  startAutoBackup();
 });

@@ -163,6 +163,7 @@ export const api = {
   adminBackups: () => http('GET','/admin/backups'),
   adminBackupNow: () => http('POST','/admin/backup-now'),
   adminRestore: (folder) => http('POST','/admin/restore', { folder }),
+  adminDeleteBackup: (folder) => http('DELETE', `/admin/backups/${folder}`),
   adminReset: () => http('POST','/admin/reset'),
 };
 

@@ -25,7 +25,7 @@ export default function adminRouter(app){
         }
       }
       folders.sort((a,b)=> b.mtime - a.mtime);
-      res.json({ backups: folders });
+      res.json({ backups: folders, backupRoot: BACKUP_DIR });
     } catch (e) {
       res.status(500).json({ error: e.message });
     }
@@ -63,6 +63,20 @@ export default function adminRouter(app){
       ];
       for (const f of files) await writeJson(path.join(DATA_DIR, f), []);
       await writeJson(path.join(DATA_DIR, 'settings.json'), {});
+      res.json({ ok:true });
+    } catch(e){ res.status(500).json({ error: e.message }); }
+  });
+
+  // Delete backup folder
+  r.delete('/backups/:folder', async (req, res) => {
+    try {
+      const folder = req.params.folder;
+      if(!folder) return res.status(400).json({ error:'Missing folder'});
+      const target = path.join(BACKUP_DIR, folder);
+      if(!target.startsWith(BACKUP_DIR)) return res.status(400).json({ error:'Invalid path'});
+      const exists = await fs.pathExists(target);
+      if(!exists) return res.status(404).json({ error:'Backup not found'});
+      await fs.remove(target);
       res.json({ ok:true });
     } catch(e){ res.status(500).json({ error: e.message }); }
   });

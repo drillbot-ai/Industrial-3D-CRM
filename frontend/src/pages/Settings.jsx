@@ -11,6 +11,7 @@ export default function Settings(){
   const [active, setActive] = useState('company');
   const [backups, setBackups] = useState([]);
   const [loadingBackups, setLoadingBackups] = useState(false);
+  const [backupConfig, setBackupConfig] = useState({ auto:false, intervalMinutes:60, retention:{ maxBackups:30, maxDays:90, maxTotalSizeMB:1024 } });
   const [s, setS] = useState({
     company: "LUNVYR",
     brandColor: "#111827",
@@ -31,7 +32,7 @@ export default function Settings(){
   const [templateDocType, setTemplateDocType] = useState('estimate'); // 'estimate' | 'work' | 'invoice'
   const on = (k,v)=> setS(x=> ({...x, [k]: v}));
 
-  useEffect(()=>{ api.getSettings().then(r=> { if(r){ setS(x=> ({...x, ...r})); setModules(r.modules||{}); } }).finally(()=> setLoading(false)); },[]);
+  useEffect(()=>{ api.getSettings().then(r=> { if(r){ setS(x=> ({...x, ...r})); setModules(r.modules||{}); if(r.backup) setBackupConfig(r.backup); } }).finally(()=> setLoading(false)); },[]);
   // Load template preview when variant changes or when templates tab active
   useEffect(()=>{
     if(active !== 'templates') return;
@@ -65,10 +66,10 @@ export default function Settings(){
     setSaving(true);
     try {
   // Optimistic broadcast so UI (Sidebar) updates immediately
-  const draft = { ...s, modules };
+  const draft = { ...s, modules, backup: backupConfig };
   window.__APP_SETTINGS = draft;
   window.dispatchEvent(new CustomEvent('settings:changed', { detail: { settings: draft, optimistic:true }}));
-  await api.saveSettings({ ...s, modules });
+  await api.saveSettings({ ...s, modules, backup: backupConfig });
   // Re-fetch fresh settings (in case backend normalizes) then broadcast with payload overriding optimistic one
   const fresh = await api.getSettings();
   setModules(fresh.modules||{});
@@ -99,14 +100,26 @@ export default function Settings(){
     }
   }
 
+  const [backupRoot, setBackupRoot] = useState('');
   async function loadBackups(){
     setLoadingBackups(true);
-    try { const r = await api.adminBackups(); setBackups(r.backups||[]); }
+    try { const r = await api.adminBackups(); setBackups(r.backups||[]); setBackupRoot(r.backupRoot||''); }
     catch(e){ console.warn(e); }
     finally { setLoadingBackups(false); }
   }
+  function humanDate(name){
+    // name pattern: backup-2025-08-30T20-55-39-634Z
+    const iso = name.replace(/^backup-/, '').replace(/-/g, ':').replace(/T(.*)Z$/,'T$1Z').replace(/:(\d{3})Z$/,'.$1Z').replace(/:(\d{3}):/,'-$1:');
+    // simpler: just extract date/time parts we already have
+    const parts = name.replace(/^backup-/,'').split('T');
+    if(parts.length===2){
+      return parts[0]+' '+parts[1].replace(/-/g,':').replace(/Z$/,'');
+    }
+    return name;
+  }
   async function backupNow(){ if(!confirm('Create backup now?')) return; await api.adminBackupNow(); await loadBackups(); }
   async function restore(folder){ if(!confirm('Restore backup '+folder+' ? This will overwrite current data.')) return; await api.adminRestore(folder); alert('Restored. Reloading…'); location.reload(); }
+  async function deleteBackup(folder){ if(!confirm('Delete backup '+folder+' ?')) return; await api.adminDeleteBackup(folder); await loadBackups(); }
   async function hardReset(){ if(!confirm('FULL RESET? You will lose ALL data. Continue?')) return; await api.adminReset(); alert('Reset complete. Reloading…'); location.reload(); }
 
   if(loading) return <div className="card">Loading…</div>;
@@ -238,26 +251,57 @@ export default function Settings(){
 
   const secBackup = (
     <div>
-      <div className="row" style={{gap:8, marginBottom:12}}>
+      <h4 style={{marginTop:0}}>Backup Configuration</h4>
+      <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))', gap:12, marginBottom:16}}>
+        <label style={{display:'flex', gap:6, alignItems:'center'}}>
+          <input type="checkbox" checked={backupConfig.auto} onChange={e=> setBackupConfig(c=> ({...c, auto:e.target.checked}))} /> Auto Backup
+        </label>
+        <label style={{display:'flex', flexDirection:'column', gap:4}}>
+          <span style={{fontSize:12,fontWeight:600}}>Interval (minutes)</span>
+          <input className="input" type="number" min={5} value={backupConfig.intervalMinutes} disabled={!backupConfig.auto} onChange={e=> setBackupConfig(c=> ({...c, intervalMinutes: e.target.value}))} />
+        </label>
+        <label style={{display:'flex', flexDirection:'column', gap:4}}>
+          <span style={{fontSize:12,fontWeight:600}}>Max Backups</span>
+          <input className="input" type="number" min={0} value={backupConfig.retention.maxBackups} onChange={e=> setBackupConfig(c=> ({...c, retention:{...c.retention, maxBackups: e.target.value}}))} />
+        </label>
+        <label style={{display:'flex', flexDirection:'column', gap:4}}>
+          <span style={{fontSize:12,fontWeight:600}}>Max Days</span>
+          <input className="input" type="number" min={0} value={backupConfig.retention.maxDays} onChange={e=> setBackupConfig(c=> ({...c, retention:{...c.retention, maxDays: e.target.value}}))} />
+        </label>
+        <label style={{display:'flex', flexDirection:'column', gap:4}}>
+          <span style={{fontSize:12,fontWeight:600}}>Max Total Size (MB)</span>
+          <input className="input" type="number" min={0} value={backupConfig.retention.maxTotalSizeMB} onChange={e=> setBackupConfig(c=> ({...c, retention:{...c.retention, maxTotalSizeMB: e.target.value}}))} />
+        </label>
+      </div>
+      <div style={{fontSize:12, marginBottom:12, lineHeight:1.4}}>
+        Retention removes oldest backups exceeding any limit. Set 0 to disable a specific limit (e.g. keep size unlimited but cap by count).
+      </div>
+  <div className="row" style={{gap:8, marginBottom:12}}>
         <button className="btn" onClick={backupNow}>Backup Now</button>
         <button className="btn" onClick={loadBackups}>Refresh</button>
         <button className="btn danger" onClick={hardReset}>Hard Reset</button>
       </div>
+  {backupRoot && <div style={{fontSize:12, marginBottom:12}}>Backup folder: <code>{backupRoot}</code> <button className="btn" style={{padding:'2px 8px', fontSize:12}} onClick={()=> navigator.clipboard.writeText(backupRoot)}>Copy</button></div>}
       {loadingBackups ? <div>Loading backups…</div> : (
-        <table style={{width:'100%', borderCollapse:'collapse'}}>
-          <thead><tr><th align="left">Folder</th><th>Files</th><th></th></tr></thead>
+        <table style={{width:'100%', borderCollapse:'collapse', fontSize:13}}>
+          <thead><tr style={{background:'#f3f4f6'}}><th align="left" style={{padding:'6px 8px'}}>Folder</th><th style={{padding:'6px 8px'}}>Files</th><th style={{padding:'6px 8px'}}>Created</th><th style={{padding:'6px 8px'}}>Actions</th></tr></thead>
           <tbody>
             {backups.map(b=> (
-              <tr key={b.name}>
-                <td>{b.name}</td>
-                <td style={{textAlign:'center'}}>{b.fileCount}</td>
-                <td><button className="btn" onClick={()=> restore(b.name)}>Restore</button></td>
+              <tr key={b.name} style={{borderTop:'1px solid #e5e7eb'}}>
+                <td style={{padding:'6px 8px'}}>{b.name}</td>
+                <td style={{padding:'6px 8px', textAlign:'center'}}>{b.fileCount}</td>
+                <td style={{padding:'6px 8px'}}>{humanDate(b.name)}</td>
+                <td style={{padding:'6px 8px', textAlign:'right', display:'flex', gap:6, justifyContent:'flex-end'}}>
+                  <button className="btn" onClick={()=> restore(b.name)}>Restore</button>
+                  <button className="btn danger" onClick={()=> deleteBackup(b.name)}>Delete</button>
+                </td>
               </tr>
             ))}
-            {!backups.length && <tr><td colSpan={3}><i>No backups yet</i></td></tr>}
+            {!backups.length && <tr><td colSpan={4} style={{padding:'8px 8px'}}><i>No backups yet</i></td></tr>}
           </tbody>
         </table>
       )}
+      <small style={{display:'block', marginTop:12, opacity:.75}}>Best practice: schedule daily or weekly backups, and keep a remote/off-site copy for disaster recovery.</small>
     </div>
   );
 
