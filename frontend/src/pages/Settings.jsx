@@ -16,11 +16,23 @@ export default function Settings(){
     email:"", phone:"", website:"",
     addressLine1:"", addressLine2:"", city:"", state:"", zip:"", country:"",
     logoUrl:"",
-    fontFamily: 'system-ui, sans-serif'
+  fontFamily: 'system-ui, sans-serif',
+  fontTitle: '"Cinzel", serif',
+  fontSubtitle: '"Cinzel", serif',
+  fontBody: 'system-ui, sans-serif',
+  fontAccent: '"Cinzel", serif'
   });
   const on = (k,v)=> setS(x=> ({...x, [k]: v}));
 
   useEffect(()=>{ api.getSettings().then(r=> r && setS(x=> ({...x, ...r}))).finally(()=> setLoading(false)); },[]);
+
+  function normalizeSize(v, role){
+    if(!v){ return role==='title'?28: role==='subtitle'?18:14; }
+    const n = parseFloat(String(v).replace(/px/i,''));
+    if(isNaN(n)) return v; return n + 'px';
+  }
+  function defaultWeight(role){ return role==='title'?600: role==='subtitle'?500: role==='accent'?600:400; }
+  function normalizeLine(v){ if(!v) return 1.4; const n=parseFloat(v); return isNaN(n)?1.4:n; }
 
   function sectionButton(id,label){
     return <button key={id} className={"btn settings-tab" + (active===id?" active":"")} onClick={()=> { setActive(id); if(id==='backup') loadBackups(); }}>{label}</button>;
@@ -91,19 +103,57 @@ export default function Settings(){
       </section>
       <section>
         <h4 style={{margin:'4px 0'}}>Typography</h4>
-        <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))', gap:16}}>
-          {[
-            ['fontTitle','Title Font','Cinzel, serif'],
-            ['fontSubtitle','Subtitle Font','Cinzel, serif'],
-            ['fontBody','Body Font','system-ui, sans-serif'],
-            ['fontAccent','Accent Font','Cinzel, serif']
-          ].map(([k,label,ph])=> (
-            <label key={k} style={{display:'flex', flexDirection:'column', gap:4}}>
+        {(() => {
+          const fontOptions = [
+            { label:'Cinzel (Elegant Serif)', value:'"Cinzel", serif', sample:'CINZEL Sample', google:'Cinzel:wght@400;500;600;700' },
+            { label:'Merriweather (Serif)', value:'"Merriweather", serif', sample:'Merriweather Sample', google:'Merriweather:wght@300;400;700' },
+            { label:'Playfair Display (Serif)', value:'"Playfair Display", serif', sample:'Playfair Display', google:'Playfair+Display:wght@400;500;600;700' },
+            { label:'Libre Baskerville (Serif)', value:'"Libre Baskerville", serif', sample:'Libre Baskerville', google:'Libre+Baskerville:wght@400;700' },
+            { label:'Cormorant Garamond (Serif)', value:'"Cormorant Garamond", serif', sample:'Cormorant Garamond', google:'Cormorant+Garamond:wght@400;500;600;700' },
+            { label:'Inter (Modern Sans)', value:'Inter, system-ui, sans-serif', sample:'Inter Sample Text', google:'Inter:wght@300;400;500;600;700' },
+            { label:'Roboto (Sans)', value:'Roboto, system-ui, sans-serif', sample:'Roboto Sample Text', google:'Roboto:wght@300;400;500;700' },
+            { label:'Lato (Sans)', value:'Lato, system-ui, sans-serif', sample:'Lato Sample Text', google:'Lato:wght@300;400;700' },
+            { label:'Source Sans 3', value:'"Source Sans 3", system-ui, sans-serif', sample:'Source Sans 3', google:'Source+Sans+3:wght@300;400;600;700' },
+            { label:'Montserrat (Geometric)', value:'Montserrat, system-ui, sans-serif', sample:'Montserrat Sample', google:'Montserrat:wght@400;500;600;700' },
+            { label:'Poppins (Rounded)', value:'Poppins, system-ui, sans-serif', sample:'Poppins Sample', google:'Poppins:wght@400;500;600;700' },
+            { label:'Raleway (Light Sans)', value:'Raleway, system-ui, sans-serif', sample:'Raleway Sample', google:'Raleway:wght@300;400;500;600;700' },
+            { label:'Nunito (Rounded)', value:'Nunito, system-ui, sans-serif', sample:'Nunito Sample', google:'Nunito:wght@300;400;600;700' },
+            { label:'Open Sans', value:'"Open Sans", system-ui, sans-serif', sample:'Open Sans Sample', google:'Open+Sans:wght@300;400;600;700' },
+            { label:'Georgia (Classic Serif)', value:'Georgia, serif', sample:'Georgia Sample', google:null },
+            { label:'Times New Roman', value:'"Times New Roman", serif', sample:'Times Sample', google:null }
+          ];
+          // dynamic font loader
+          const loadFonts = (vals) => {
+            const need = fontOptions.filter(o=> o.google && vals.some(v=> v && v.includes(o.value.split(',')[0].replace(/"/g,''))));
+            if(!need.length) return;
+            const id = 'dynamic-fonts-link';
+            let link = document.getElementById(id);
+            const families = [...new Set(need.map(n=> n.google))];
+            const href = 'https://fonts.googleapis.com/css2?' + families.map(f=> 'family='+f).join('&') + '&display=swap';
+            if(link){ link.href = href; } else { link = document.createElement('link'); link.id=id; link.rel='stylesheet'; link.href=href; document.head.appendChild(link); }
+          };
+          loadFonts([s.fontTitle, s.fontSubtitle, s.fontBody, s.fontAccent].filter(Boolean));
+          const fontSelect = (stateKey, label) => (
+            <label key={stateKey} style={{display:'flex', flexDirection:'column', gap:4}}>
               <span style={{fontSize:12, fontWeight:600}}>{label}</span>
-              <input className="input" value={s[k]||''} placeholder={ph} onChange={e=> on(k, e.target.value)} />
+              <select className="input" value={s[stateKey]||''} onChange={e=> on(stateKey, e.target.value)}>
+                <option value="">(default)</option>
+                {fontOptions.map(o=> <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+              <div style={{fontFamily:s[stateKey]||'inherit', fontSize:14, padding:'4px 6px', background:'#f3f4f6', borderRadius:6}}>
+                {(fontOptions.find(o=> o.value === (s[stateKey]||'')) || fontOptions[0]).sample}
+              </div>
             </label>
-          ))}
-        </div>
+          );
+          return (
+            <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(240px,1fr))', gap:16}}>
+              {fontSelect('fontTitle','Title Font')}
+              {fontSelect('fontSubtitle','Subtitle Font')}
+              {fontSelect('fontBody','Body Font')}
+              {fontSelect('fontAccent','Accent Font')}
+            </div>
+          );
+        })()}
         <div style={{marginTop:12}}>
           <table style={{width:'100%', borderCollapse:'collapse', fontSize:12}}>
             <thead>
@@ -111,17 +161,17 @@ export default function Settings(){
             </thead>
             <tbody>
               {[
-                ['title','Title','titleSize','titleWeight','fontTitle','Title Example'],
-                ['subtitle','Subtitle','subtitleSize','subtitleWeight','fontSubtitle','Subtitle Example'],
-                ['body','Body','bodySize','bodyWeight','fontBody','Body text example paragraph'],
-                ['accent','Accent','accentSize','accentWeight','fontAccent','Accent text']
+                ['title','Title','titleSize','titleWeight','fontTitle','The Grand Title'],
+                ['subtitle','Subtitle','subtitleSize','subtitleWeight','fontSubtitle','Subtitle Example Heading'],
+                ['body','Body','bodySize','bodyWeight','fontBody','Body text preview. Adjust sizes, weights and fonts above.'],
+                ['accent','Accent','accentSize','accentWeight','fontAccent','ACCENT PREVIEW TEXT']
               ].map(([id,label,sizeKey,weightKey,fontKey,preview])=> (
                 <tr key={id}>
                   <td>{label}</td>
                   <td><input style={{width:70}} className="input" value={s[sizeKey]||''} onChange={e=> on(sizeKey, e.target.value)} placeholder="14px" /></td>
                   <td><input style={{width:70}} className="input" value={s[weightKey]||''} onChange={e=> on(weightKey, e.target.value)} placeholder="400" /></td>
                   <td>{id==='body'? <input style={{width:70}} className="input" value={s.lineHeight||''} onChange={e=> on('lineHeight', e.target.value)} placeholder="1.4" /> : '-'}</td>
-                  <td style={{fontFamily:s[fontKey]||'inherit', fontSize:s[sizeKey]||'inherit', fontWeight:s[weightKey]||'inherit'}}>{preview}</td>
+                  <td style={{fontFamily:s[fontKey]||'inherit', fontSize: normalizeSize(s[sizeKey], id), fontWeight:s[weightKey]|| defaultWeight(id), lineHeight: id==='body' ? normalizeLine(s.lineHeight) : 1.2}}>{preview}</td>
                 </tr>
               ))}
             </tbody>
