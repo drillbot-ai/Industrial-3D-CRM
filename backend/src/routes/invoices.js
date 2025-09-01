@@ -76,6 +76,9 @@ export default function invoicesRouter(app) {
       ...rest,
       items,
       number,
+  sidemark: req.body.sidemark || "",
+  po: req.body.po || "",
+  createdBy: req.body.createdBy || "",
     };
 
     list.push(inv);
@@ -89,7 +92,9 @@ export default function invoicesRouter(app) {
     const i = list.findIndex(x => x.id === id);
     if (i === -1) return res.status(404).end();
     // permitir actualizar items y payments
-    list[i] = { ...list[i], ...req.body, id };
+  const patch = { ...req.body };
+  ["sidemark","po","createdBy"].forEach(k=> { if(patch[k]===undefined) delete patch[k]; });
+  list[i] = { ...list[i], ...patch, id };
     await writeJson(FILE, list);
     res.json(list[i]);
   });
@@ -207,6 +212,8 @@ export default function invoicesRouter(app) {
       client.phone || "",
       client.email || "",
       client.website || "",
+      inv.sidemark ? `Sidemark: ${inv.sidemark}` : "",
+      inv.po ? `PO: ${inv.po}` : "",
     ].filter(l => l && String(l).trim().length > 0);
     const billTo = billToLines.map((l,i)=> i===0 ? `<strong>${l}</strong>` : l).join('<br>');
 
@@ -267,7 +274,8 @@ export default function invoicesRouter(app) {
       </div>
       <div class="meta">
         <div class="doc-title">INVOICE</div>
-        ${inv.number ? `<div style="margin-top:4px">No. <span class="badge">${inv.number}</span></div>` : ""}
+  ${inv.number ? `<div style="margin-top:4px">No. <span class="badge">${inv.number}</span></div>` : ""}
+  ${inv.po ? `<div style=\"margin-top:2px\">PO: <strong>${inv.po}</strong></div>` : ""}
         ${est.number ? `<div class="muted" style="margin-top:2px">From Estimate <span class="badge">${est.number}</span></div>` : ""}
         <div style="margin-top:6px">Date: <strong>${(inv.date || "").slice(0,10)}</strong></div>
         <div style="margin-top:6px">Status: <strong>${inv.status || "Draft"}</strong></div>

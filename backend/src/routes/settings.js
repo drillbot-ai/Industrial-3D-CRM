@@ -14,6 +14,7 @@ export default function settingsRouter(app) {
       backgroundColor:'#f8fafc', surfaceColor:'#ffffff', textColor:'#111111', textMutedColor:'#4b5563', borderColor:'#e5e7eb',
       fontTitle:'"Cinzel", serif', fontSubtitle:'"Cinzel", serif', fontBody:'system-ui, sans-serif', fontAccent:'"Cinzel", serif',
   modules: { clients:true, contacts:true, components:true, products:true, inventory:true, estimates:true, orders:true, invoices:true, projects:true, purchases:true, ulservice:true, accounting:true, receivedpickup:true, dashboard:true, files:true, settings:true },
+  security: { users: [] },
       numbering: {
         estimates:   { prefix:'EST', year:true, pad:3, startAt:1 },
         invoices:    { prefix:'INV', year:true, pad:3, startAt:1 },
@@ -55,6 +56,7 @@ export default function settingsRouter(app) {
     // ensure all default module keys exist (merge)
     data.modules = { ...def.modules, ...(data.modules||{}) };
     data.numbering = { ...def.numbering, ...(data.numbering||{}) };
+  data.security = { users: Array.isArray(data.security?.users) ? data.security.users : [] };
   data.notifications = { ...def.notifications, ...(data.notifications||{}) };
   data.dataRendering = { ...def.dataRendering, ...(data.dataRendering||{}) };
   data.localization = { ...def.localization, ...(data.localization||{}) };
@@ -164,6 +166,17 @@ export default function settingsRouter(app) {
       };
     }
     const next = { ...prev, ...req.body };
+    // sanitize security users list (basic: {id,name,role})
+    if (next.security && typeof next.security === 'object') {
+      const users = Array.isArray(next.security.users) ? next.security.users : [];
+      next.security = {
+        users: users.map(u => ({
+          id: String(u.id || u.name || '').slice(0,50),
+          name: String(u.name || '').slice(0,120),
+          role: String(u.role || '').slice(0,40)
+        })).filter(u => u.id && u.name)
+      };
+    }
     await writeJson(FILE, next);
     res.json(next);
   });

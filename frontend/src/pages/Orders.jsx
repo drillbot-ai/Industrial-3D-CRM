@@ -21,6 +21,7 @@ export default function Orders() {
   const [orders, setOrders] = useState([]);
   const [estimates, setEstimates] = useState([]);
   const [query, setQuery] = useState("");
+  const [settings, setSettings] = useState(null);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [edit, setEdit] = useState(null);
@@ -41,15 +42,19 @@ export default function Orders() {
       dueDate: "",
       status: "Open",
       title: "",
+  sidemark: "",
+  po: "",
+  createdBy: "",
       ...data,
     };
   }
   const [form, setForm] = useState(makeForm());
 
   async function reload() {
-    const [ords, ests] = await Promise.all([api.orders(), api.estimates()]);
+    const [ords, ests, st] = await Promise.all([api.orders(), api.estimates(), api.getSettings?.() || api.settings()]);
     setOrders(ords || []);
     setEstimates(ests || []);
+    setSettings(st || null);
   }
   useEffect(() => {
     reload().catch(console.error);
@@ -119,6 +124,9 @@ export default function Orders() {
         dueDate: form.dueDate || null,
         status: form.status,
         title: form.title,
+        sidemark: form.sidemark || "",
+        po: form.po || "",
+        createdBy: form.createdBy || "",
       };
       if (edit?.id) await api.updOrder(edit.id, payload);
       else await api.addOrder(payload);
@@ -175,6 +183,9 @@ export default function Orders() {
               <th>Client</th>
               <th>Type</th>
               <th>Status</th>
+              <th>Sidemark</th>
+              <th>PO</th>
+              <th>Created By</th>
               <th className="nowrap">Actions</th>
               <th></th>
             </tr>
@@ -188,6 +199,9 @@ export default function Orders() {
                 <td onClick={() => openEdit(r)}>{r.clientName || "—"}</td>
                 <td onClick={() => openEdit(r)}>{r.type || "—"}</td>
                 <td onClick={() => openEdit(r)}>{r.status || "—"}</td>
+                <td onClick={() => openEdit(r)}>{r.sidemark || "—"}</td>
+                <td onClick={() => openEdit(r)}>{r.po || "—"}</td>
+                <td onClick={() => openEdit(r)}>{r.createdBy || "—"}</td>
                 <td className="nowrap" style={{display:'flex',gap:4}}>
                   <button className="btn small" title="View" onClick={(e)=>{e.stopPropagation();openPreview(r);}}>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -203,7 +217,7 @@ export default function Orders() {
             ); })}
             {!filtered.length && (
               <tr>
-                <td colSpan={8} style={{ textAlign: "center", padding: 20 }}>
+                <td colSpan={12} style={{ textAlign: "center", padding: 20 }}>
                   No orders
                 </td>
               </tr>
@@ -328,6 +342,26 @@ export default function Orders() {
                     onChange={onChange}
                     placeholder="Optional title/notes"
                   />
+                </label>
+                <label>
+                  <div>Sidemark</div>
+                  <input className="input" name="sidemark" value={form.sidemark} onChange={onChange} />
+                </label>
+                <label>
+                  <div>PO</div>
+                  <input className="input" name="po" value={form.po} onChange={onChange} />
+                </label>
+                <label>
+                  <div>Created By</div>
+                  <select className="input" name="createdBy" value={form.createdBy} onChange={onChange}>
+                    <option value="">— select —</option>
+                    {Array.isArray(settings?.security?.users) && settings.security.users.map(u => (
+                      <option key={u.id} value={u.name}>{u.name}{u.role?` (${u.role})`:''}</option>
+                    ))}
+                    {form.createdBy && !(settings?.security?.users||[]).some(u=>u.name===form.createdBy) && (
+                      <option value={form.createdBy}>{form.createdBy} (legacy)</option>
+                    )}
+                  </select>
                 </label>
               </div>
             </div>

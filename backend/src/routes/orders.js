@@ -88,7 +88,11 @@ export default function ordersRouter(app) {
       order.date = now.toISOString().slice(0,10);
     }
 
-    list.push(order);
+  // attach optional metadata
+  order.sidemark = req.body.sidemark || order.sidemark || "";
+  order.po = req.body.po || order.po || "";
+  order.createdBy = req.body.createdBy || order.createdBy || "";
+  list.push(order);
     await writeJson(FILE, list);
     res.json(order);
   });
@@ -98,7 +102,9 @@ export default function ordersRouter(app) {
     const list = await readJson(FILE, []);
     const i = list.findIndex(x => x.id === id);
     if (i === -1) return res.status(404).end();
-    list[i] = { ...list[i], ...req.body, id };
+  const patch = { ...req.body };
+  ["sidemark","po","createdBy"].forEach(k=> { if(patch[k]===undefined) delete patch[k]; });
+  list[i] = { ...list[i], ...patch, id };
     await writeJson(FILE, list);
     res.json(list[i]);
   });
@@ -230,6 +236,8 @@ export default function ordersRouter(app) {
       client.phone || "",
       client.email || "",
       client.website || "",
+      order.sidemark ? `Sidemark: ${order.sidemark}` : "",
+      order.po ? `PO: ${order.po}` : "",
     ].filter(l => l && String(l).trim());
     const billTo = billToLines.map((l,i)=> i===0 ? `<strong>${l}</strong>` : l).join('<br>');
     const itemsRows = (estimate.items || []).map(it => `
@@ -268,7 +276,8 @@ export default function ordersRouter(app) {
       </div>
       <div class="meta">
         <div class="doc-title">Work Order</div>
-        ${order.number ? `<div style="margin-top:4px">Order <span class="badge">${order.number}</span></div>` : ""}
+  ${order.number ? `<div style="margin-top:4px">Order <span class="badge">${order.number}</span></div>` : ""}
+  ${order.po ? `<div style="margin-top:2px">PO: <strong>${order.po}</strong></div>` : ""}
         ${estimate.number ? `<div class="muted" style="margin-top:2px">From Estimate <span class="badge">${estimate.number}</span></div>` : ""}
         <div style="margin-top:6px">Created: <strong>${(order.date || "").slice(0,10)}</strong></div>
       </div>
@@ -351,6 +360,8 @@ export default function ordersRouter(app) {
       client.phone || "",
       client.email || "",
       client.website || "",
+      order.sidemark ? `Sidemark: ${order.sidemark}` : "",
+      order.po ? `PO: ${order.po}` : "",
     ].filter(l => l && String(l).trim());
     const pickFrom = pickLines.map((l,i)=> i===0 ? `<strong>${l}</strong>` : l).join('<br>');
     const itemsRows = (estimate.items || []).map(it => `
@@ -387,7 +398,8 @@ export default function ordersRouter(app) {
       </div>
       <div class="meta">
         <div class="doc-title">Pick Up Order</div>
-        ${order.number ? `<div style="margin-top:4px">Order <span class="badge">${order.number}</span></div>` : ""}
+  ${order.number ? `<div style="margin-top:4px">Order <span class="badge">${order.number}</span></div>` : ""}
+  ${order.po ? `<div style="margin-top:2px">PO: <strong>${order.po}</strong></div>` : ""}
         ${estimate.number ? `<div class="muted" style="margin-top:2px">From Estimate <span class="badge">${estimate.number}</span></div>` : ""}
         <div style="margin-top:6px">Date: <strong>${(order.date || "").slice(0,10)}</strong></div>
       </div>

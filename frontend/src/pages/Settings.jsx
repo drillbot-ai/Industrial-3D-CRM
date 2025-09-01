@@ -461,7 +461,54 @@ export default function Settings(){
 
   const secSecurity = (
     <div>
-  <p>Security & Access (placeholder). Multi-user / role management planned.</p>
+  <p>Security & Access. Simple user list (no auth yet). Use for Created By attribution.</p>
+  {(() => {
+    const users = (s.security && Array.isArray(s.security.users)) ? s.security.users : [];
+    function addUser(){
+      const name = prompt('User name?'); if(!name) return;
+      const role = prompt('Role? (e.g. admin, sales, prod)') || '';
+      const id = name.toLowerCase().replace(/[^a-z0-9]+/g,'_').slice(0,40) || Date.now().toString(36);
+      on('security', { users: [...users, { id, name, role }] });
+    }
+    function editUser(u){
+      const name = prompt('Name', u.name); if(!name) return;
+      const role = prompt('Role', u.role||'') || '';
+      on('security', { users: users.map(x=> x.id===u.id? { ...x, name, role }: x) });
+    }
+    function delUser(u){ if(!confirm('Delete user '+u.name+' ?')) return; on('security', { users: users.filter(x=> x.id!==u.id) }); }
+    return (
+      <div>
+        <div className="row" style={{gap:8, flexWrap:'wrap'}}>
+          <button className="btn" onClick={addUser}>+ Add User</button>
+          <small style={{opacity:.7}}>Save settings to persist changes.</small>
+        </div>
+        <table style={{width:'100%', borderCollapse:'collapse', marginTop:12, fontSize:13}}>
+          <thead>
+            <tr style={{background:'#f3f4f6'}}>
+              <th align="left" style={{padding:'6px 8px'}}>ID</th>
+              <th align="left" style={{padding:'6px 8px'}}>Name</th>
+              <th align="left" style={{padding:'6px 8px'}}>Role</th>
+              <th style={{padding:'6px 8px'}}>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {users.map(u=> (
+              <tr key={u.id} style={{borderTop:'1px solid #e5e7eb'}}>
+                <td style={{padding:'6px 8px', fontFamily:'monospace'}}>{u.id}</td>
+                <td style={{padding:'6px 8px'}}>{u.name}</td>
+                <td style={{padding:'6px 8px'}}>{u.role||'—'}</td>
+                <td style={{padding:'6px 8px', textAlign:'right', display:'flex', gap:6, justifyContent:'flex-end'}}>
+                  <button className="btn" onClick={()=> editUser(u)}>Edit</button>
+                  <button className="btn danger" onClick={()=> delUser(u)}>Delete</button>
+                </td>
+              </tr>
+            ))}
+            {!users.length && <tr><td colSpan={4} style={{padding:'8px 8px'}}><i>No users</i></td></tr>}
+          </tbody>
+        </table>
+      </div>
+    );
+  })()}
     </div>
   );
 

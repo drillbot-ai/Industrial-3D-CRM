@@ -147,6 +147,8 @@ export default function estimatesRouter(arg) {
       clientInfo.phone || "",
       clientInfo.email || "",
       clientInfo.website || "",
+      estimate.sidemark ? `Sidemark: ${estimate.sidemark}` : "",
+      estimate.po ? `PO: ${estimate.po}` : "",
     ].filter(l => l && String(l).trim().length > 0);
     const billTo = billToLines.map((l, i) => i === 0 ? `<strong>${l}</strong>` : l).join("<br>");
 
@@ -252,6 +254,7 @@ ${style}
         <div style="font-size:1.5em;font-weight:700;font-family:'Cinzel',serif;">Estimate</div>
         <div style="margin-top:2px;font-size:1.1em;">${estimate.number ? `<span class="badge">${estimate.number}</span>` : ""}</div>
         <div style="margin-top:8px;">Date: <strong>${estimate.date || ""}</strong></div>
+        ${estimate.po ? `<div style="margin-top:4px">PO: <strong>${estimate.po}</strong></div>` : ""}
       </div>
     </header>
 
@@ -383,6 +386,9 @@ ${style}
       contactId: req.body.contactId || "",
       contactName: req.body.contactName || "",
   status: req.body.status || "Draft", // Nuevo campo de estado
+  sidemark: req.body.sidemark || "",
+  po: req.body.po || "",
+  createdBy: req.body.createdBy || "",
       applyTaxes: !!req.body.applyTaxes,
       taxRate: Number(req.body.taxRate || 0),
       discount: req.body.discount || { type: "amount", value: 0 },
@@ -452,6 +458,8 @@ ${style}
     // Actualiza el estimate con los datos recibidos
   const incoming = { ...req.body };
   if (incoming.status === undefined) delete incoming.status; // mantener status previo si no viene
+  // preserve existing metadata if fields omitted
+  ["sidemark","po","createdBy"].forEach(k=> { if (incoming[k] === undefined) delete incoming[k]; });
   // Permitir almacenar referencias a workOrderId e invoiceId si se envían
   // (no hacer nada especial; simplemente se sobrescriben si vienen)
   list[idx] = { ...list[idx], ...incoming, id: list[idx].id, seq: list[idx].seq, number: list[idx].number };

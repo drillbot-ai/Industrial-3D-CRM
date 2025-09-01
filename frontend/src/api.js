@@ -71,6 +71,29 @@ export const api = {
   settings: () => http("GET", "/settings"),
   getSettings: () => http("GET", "/settings"), // alias legacy usado en algunos módulos
   saveSettings: (data) => http("PUT", "/settings", data),
+  /* ---- Security Users (stored inside settings.security.users) convenience (fetch/save entire settings) ---- */
+  securityUsers: async () => (await http("GET","/settings")).security?.users || [],
+  addSecurityUser: async (user) => {
+    const s = await http("GET","/settings");
+    const list = Array.isArray(s.security?.users) ? s.security.users : [];
+    const id = user.id || user.name?.toLowerCase().replace(/[^a-z0-9]+/g,'_').slice(0,40) || Date.now().toString(36);
+    const next = { ...s, security:{ users: [...list, { id, name:user.name||id, role:user.role||'' }] } };
+    await http("PUT","/settings", next);
+    return next.security.users;
+  },
+  updSecurityUser: async (id, patch) => {
+    const s = await http("GET","/settings");
+    const list = Array.isArray(s.security?.users) ? s.security.users : [];
+    const nextList = list.map(u=> String(u.id)===String(id)? { ...u, ...patch, id:u.id }: u);
+    const next = { ...s, security:{ users: nextList } };
+    await http("PUT","/settings", next); return next.security.users;
+  },
+  delSecurityUser: async (id) => {
+    const s = await http("GET","/settings");
+    const list = Array.isArray(s.security?.users) ? s.security.users : [];
+    const next = { ...s, security:{ users: list.filter(u=> String(u.id)!==String(id)) } };
+    await http("PUT","/settings", next); return next.security.users;
+  },
 
   /* ---- Clients ---- */
   clients: () => http("GET", "/clients"),

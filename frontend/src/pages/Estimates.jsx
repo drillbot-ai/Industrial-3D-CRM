@@ -239,6 +239,7 @@ export default function Estimates() {
   const [contacts, setContacts] = useState([]);
   const [products, setProducts] = useState([]);
   const [settings, setSettings] = useState(null);
+  const securityUsers = useMemo(()=> Array.isArray(settings?.security?.users)? settings.security.users: [], [settings]);
 
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -268,6 +269,9 @@ export default function Estimates() {
     validityWeeks: 3,
     terms: "",
     notes: "",
+  sidemark: "",
+  po: "",
+  createdBy: "",
     items: [
       {
         id: uid(), type: "custom", description: "", qty: 1, price: 0, productId: null, imageUrl: "",
@@ -380,6 +384,9 @@ export default function Estimates() {
   workOrderId: r.workOrderId || null,
   invoiceId: r.invoiceId || null,
   status: r.status || "Draft",
+  sidemark: r.sidemark || "",
+  po: r.po || "",
+  createdBy: r.createdBy || "",
       applyTaxes: !!r.applyTaxes,
       taxRate: r.taxRate ?? DEFAULT_TAX,
       discount: r.discount || {type:"amount", value:0},
@@ -389,6 +396,9 @@ export default function Estimates() {
       validityWeeks: r.validityWeeks || 3,
       terms: r.terms || "",
       notes: r.notes || "",
+  sidemark: r.sidemark || "",
+  po: r.po || "",
+  createdBy: r.createdBy || "",
       items: (r.items || []).map(x => ({ ...x, id: x.id || uid() }))
     });
     setOpen(true);
@@ -437,6 +447,9 @@ export default function Estimates() {
             validityWeeks: newEstimate.validityWeeks || 3,
             terms: newEstimate.terms || "",
             notes: newEstimate.notes || "",
+                  sidemark: newEstimate.sidemark || "",
+                  po: newEstimate.po || "",
+                  createdBy: newEstimate.createdBy || "",
             items: (newEstimate.items || []).map(x => ({ ...x, id: x.id || uid() }))
           });
           setOpen(true);
@@ -662,6 +675,19 @@ export default function Estimates() {
                   <select className="input" value={form.contactId} onChange={(e)=>setField("contactId", e.target.value)}>
                     <option value="">— select contact —</option>
                     {contacts.filter(ct=>ct.clientId===form.clientId).map(ct => <option key={ct.id} value={ct.id}>{ct.name}</option>)}
+                  </select>
+                </div>
+                  <div>
+                    <input className="input" placeholder="Sidemark" value={form.sidemark||''} onChange={e=>setField('sidemark', e.target.value)} />
+                  </div>
+                  <div>
+                    <input className="input" placeholder="PO" value={form.po||''} onChange={e=>setField('po', e.target.value)} />
+                  </div>
+                <div>
+                  <select className="input" value={form.createdBy||''} onChange={e=>setField('createdBy', e.target.value)}>
+                    <option value="">— created by —</option>
+                    {securityUsers.map(u=> <option key={u.id} value={u.name}>{u.name}{u.role?` (${u.role})`:''}</option>)}
+                    {form.createdBy && !securityUsers.some(u=>u.name===form.createdBy) && <option value={form.createdBy}>{form.createdBy} (legacy)</option>}
                   </select>
                 </div>
               </div>
