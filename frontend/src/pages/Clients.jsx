@@ -235,106 +235,106 @@ export default function Clients() {
 
   return (
     <div className="page">
-      <div className="row between">
-        <h2>Clients</h2>
-        <div className="row">
-          <input
-            className="input"
-            placeholder="Search..."
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
-          <button
-            className="btn primary"
-            onClick={() => {
-              setEdit(null);
-              setOpen(true);
-            }}
-          >
-            Add
-          </button>
+      <div className="card" style={{display:'flex',flexDirection:'column',gap:12}}>
+        <div className="row between" style={{alignItems:'center'}}>
+          <h2 style={{margin:0}}>Clients</h2>
+          <div className="row">
+            <input
+              className="input"
+              placeholder="Search..."
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+            <button
+              className="btn primary"
+              onClick={() => {
+                setEdit(null);
+                setOpen(true);
+              }}
+            >
+              Add
+            </button>
+          </div>
         </div>
-      </div>
-
-      <table className="table">
-        <thead>
-          <tr>
-            <th>NAME</th>
-            <th>COMPANY</th>
-            <th>EMAIL</th>
-            <th>CITY, STATE</th>
-            <th>RESALE</th>
-            <th>ACTIONS</th>
-          </tr>
-        </thead>
-        <tbody>
-          {filtered.length ? (
-            filtered.map((r) => (
-              <tr
-                key={r.id}
-                style={{ cursor: "pointer" }}
-                onClick={(e) => {
-                  // Evitar navegación si se hace click en un botón dentro de la celda de acciones
-                  if (
-                    e.target.closest("button") ||
-                    e.target.closest("a")
-                  ) return;
-                  navigate(`/clientdashboard/${r.id}`);
-                }}
-              >
-                <td>{r.name}</td>
-                <td>{r.company}</td>
-                <td>{r.email}</td>
-                <td>
-                  {r.city}, {r.state}
-                </td>
-                <td>{r?.resale?.taxExempt ? "Yes" : "No"}</td>
-                <td className="row" style={{ gap: 4 }}>
-                  <button
-                    className="btn small"
-                    title="Edit"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setEdit(r);
-                      setOpen(true);
-                    }}
-                  >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
-                  </button>
-                  <button
-                    className="btn small danger"
-                    title="Delete"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      remove(r.id);
-                    }}
-                  >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M5 6l1 14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-14"/></svg>
-                  </button>
-                  {r?.resale?.certificateUrl && (
+        <table className="table" style={{margin:0}}>
+          <thead>
+            <tr>
+              <th>NAME</th>
+              <th>COMPANY</th>
+              <th>EMAIL</th>
+              <th>CITY, STATE</th>
+              <th>RESALE</th>
+              <th>ACTIONS</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.length ? (
+              filtered.map((r) => (
+                <tr
+                  key={r.id}
+                  style={{ cursor: "pointer" }}
+                  onClick={(e) => {
+                    if (
+                      e.target.closest("button") ||
+                      e.target.closest("a")
+                    ) return;
+                    navigate(`/clientdashboard/${r.id}`);
+                  }}
+                >
+                  <td>{r.name}</td>
+                  <td>{r.company}</td>
+                  <td>{r.email}</td>
+                  <td>
+                    {r.city}, {r.state}
+                  </td>
+                  <td>{r?.resale?.taxExempt ? "Yes" : "No"}</td>
+                  <td className="row" style={{ gap: 4 }}>
                     <button
                       className="btn small"
-                      title="View certificate"
+                      title="Edit"
                       onClick={(e) => {
                         e.stopPropagation();
-                        window.open(toFileUrl(r.resale.certificateUrl), '_blank','noopener');
+                        setEdit(r);
+                        setOpen(true);
                       }}
                     >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
                     </button>
-                  )}
+                    <button
+                      className="btn small danger"
+                      title="Delete"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        remove(r.id);
+                      }}
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M5 6l1 14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-14"/></svg>
+                    </button>
+                    {r?.resale?.certificateUrl && (
+                      <button
+                        className="btn small"
+                        title="View certificate"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          window.open(toFileUrl(r.resale.certificateUrl), '_blank','noopener');
+                        }}
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))
+            ) : (
+              <tr>
+                <td colSpan={6} style={{ color: "#6b7280" }}>
+                  No clients
                 </td>
               </tr>
-            ))
-          ) : (
-            <tr>
-              <td colSpan={6} style={{ color: "#6b7280" }}>
-                No clients
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
+            )}
+          </tbody>
+        </table>
+      </div>
 
       <ClientModal
         open={open}

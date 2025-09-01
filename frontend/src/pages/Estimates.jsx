@@ -555,22 +555,22 @@ export default function Estimates() {
 
   return (
     <div className="page">
-      <div className="row between">
-        <h2>Estimates</h2>
-        <div className="row" style={{gap:8}}>
-          <input className="input" placeholder="Search..." value={q} onChange={(e)=>setQ(e.target.value)} />
-          <select className="input" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)} style={{width:160}}>
-            <option value="">All statuses</option>
-            <option value="Draft">Draft</option>
-            <option value="Sent">Sent</option>
-            <option value="Approved">Approved</option>
-            <option value="Rejected">Rejected</option>
-          </select>
-          <button className="btn primary" onClick={openNew}>+ New estimate</button>
+      <div className="card" style={{display:'flex',flexDirection:'column',gap:12,padding:'16px 16px 0'}}>
+        <div className="row between" style={{alignItems:'center'}}>
+          <h2 style={{margin:0}}>Estimates</h2>
+          <div className="row" style={{gap:8}}>
+            <input className="input" placeholder="Search..." value={q} onChange={(e)=>setQ(e.target.value)} />
+            <select className="input" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)} style={{width:160}}>
+              <option value="">All statuses</option>
+              <option value="Draft">Draft</option>
+              <option value="Sent">Sent</option>
+              <option value="Approved">Approved</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+            <button className="btn primary" onClick={openNew}>+ New estimate</button>
+          </div>
         </div>
-      </div>
-
-      <table className="table">
+        <table className="table" style={{margin:0}}>
         <thead>
           <tr>
             <th className="col-thumb">Photo</th>
@@ -619,7 +619,8 @@ export default function Estimates() {
             );
           }) : <tr><td colSpan={8} style={{color:"#6b7280"}}>No estimates</td></tr>}
         </tbody>
-      </table>
+        </table>
+      </div>
 
       {open && (
         <div className="modal-backdrop" onClick={()=>setOpen(false)}>
