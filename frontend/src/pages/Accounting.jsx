@@ -161,6 +161,22 @@ export default function Accounting() {
     return { taxable, taxCollected, nonTaxable, discounts, shipping };
   }, [invoicesInYear]);
 
+  // Purchases by category (for selected year)
+  const purchasesInYear = useMemo(()=> purchases.filter(p=> !year || String(p.date||'').startsWith(year)), [purchases, year]);
+  const purchaseCategorySummary = useMemo(()=> {
+    const agg = {};
+    purchasesInYear.forEach(p=>{
+      const cat = (p.category||'other').toLowerCase();
+      agg[cat] = (agg[cat]||0) + (Number(p.total)||0);
+    });
+    const order = ['parts','services','tools','equipment','shipping','taxes','other'];
+    const rows = [];
+    order.forEach(c=> { if(agg[c]) rows.push({ category:c, total: agg[c] }); });
+    Object.keys(agg).sort().forEach(c=> { if(!order.includes(c)) rows.push({ category:c, total: agg[c] }); });
+    const total = rows.reduce((s,r)=> s + r.total, 0);
+    return { rows, total };
+  }, [purchasesInYear]);
+
   async function exportTaxCsv(){
     try {
       const base = import.meta.env?.VITE_API_BASE || 'http://localhost:4000/api';
@@ -266,6 +282,23 @@ export default function Accounting() {
                 <div style={{fontWeight:600}}>${fmt(taxMetrics.shipping)}</div>
               </div>
             </div>
+            {purchaseCategorySummary.rows.length > 0 && (
+              <div style={{marginTop:20}}>
+                <div style={{fontWeight:600, marginBottom:6}}>Purchases by Category</div>
+                <div style={{display:'flex', flexWrap:'wrap', gap:24}}>
+                  {purchaseCategorySummary.rows.map(r=> (
+                    <div key={r.category} style={{minWidth:140}}>
+                      <div style={{fontSize:12,color:'#6b7280', textTransform:'capitalize'}}>{r.category}</div>
+                      <div style={{fontWeight:600}}>${fmt(r.total)}</div>
+                    </div>
+                  ))}
+                  <div style={{minWidth:140}}>
+                    <div style={{fontSize:12,color:'#6b7280'}}>Purchases Total</div>
+                    <div style={{fontWeight:600}}>${fmt(purchaseCategorySummary.total)}</div>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* CHARTS ROW 1 */}
