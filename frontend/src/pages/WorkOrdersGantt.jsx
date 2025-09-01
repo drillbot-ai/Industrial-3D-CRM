@@ -138,9 +138,9 @@ export default function WorkOrdersGantt({ tasks = [], onChangeTask }) {
     <div className="gantt-wrap" ref={wrapRef}>
       <div className="gantt-toolbar">
         <div className="gantt-legend">
-          <span className="legend-box" style={{ background: "var(--accent)" }} /> Progress
-          <span className="legend-box legend-handle" /> Drag edges to resize
-          <span className="legend-box legend-progress" /> Drag inside to set %
+          <span className="legend-box" style={{ background: 'var(--accent,#111827)', border:'1px solid #e5e7eb' }} /> Progress
+          <span className="legend-box" style={{ background:'#A7F3D0', border:'1px solid #059669' }} /> Drag edges to resize
+          <span className="legend-box" style={{ background:'#D1FAE5', border:'1px solid #6ee7b7' }} /> Drag inside to set %
         </div>
         <div className="gantt-controls">
           <label>Zoom</label>

@@ -56,7 +56,7 @@ export default function Sidebar(){
     on('ulservice') && <Item key="ulservice" to="/ulservice">UL Service</Item>,
     on('accounting') && <Item key="accounting" to="/accounting">Accounting</Item>,
     on('receivedpickup') && <Item key="receivedpickup" to="/receivedpickup">Received/Pickup</Item>,
-    on('files') && <Item key="files" to="/files">Files</Item>,
+  on('samples') && <Item key="samples" to="/samples">Samples</Item>,
     on('settings') && <Item key="settings" to="/settings">Settings</Item>
   ].filter(Boolean); })()}
       </nav>

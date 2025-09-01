@@ -154,7 +154,7 @@ export default function Settings(){
   const secCompany = (
     <div className="grid-2">
       <label><div>Company</div><input className="input" value={s.company} onChange={e=> on('company', e.target.value)} /></label>
-      <label><div>Logo URL</div><input className="input" placeholder="/files/logo.png" value={s.logoUrl} onChange={e=> on('logoUrl', e.target.value)} /></label>
+  <label><div>Logo URL</div><input className="input" placeholder="/uploads/logo.png" value={s.logoUrl} onChange={e=> on('logoUrl', e.target.value)} /></label>
       <label><div>Email</div><input className="input" value={s.email} onChange={e=> on('email', e.target.value)} /></label>
       <label><div>Phone</div><input className="input" value={s.phone} onChange={e=> on('phone', e.target.value)} /></label>
       <label><div>Website</div><input className="input" value={s.website} onChange={e=> on('website', e.target.value)} /></label>
@@ -337,7 +337,7 @@ export default function Settings(){
     <div>
   <p>Enable / disable modules. Sidebar and routes will hide after saving.</p>
       <div className="grid-2" style={{maxWidth:520}}>
-  {['dashboard','clients','contacts','components','products','inventory','estimates','orders','invoices','projects','purchases','ulservice','accounting','receivedpickup','files','settings'].map(m=> (
+  {['dashboard','clients','contacts','components','products','inventory','estimates','orders','invoices','projects','purchases','ulservice','accounting','receivedpickup','samples','settings'].map(m=> (
           <label key={m} style={{display:'flex', gap:6, alignItems:'center'}}>
             <input type="checkbox" checked={!!modules[m]} onChange={()=> setModules(x=> ({...x, [m]: !x[m]}))} /> {m}
           </label>

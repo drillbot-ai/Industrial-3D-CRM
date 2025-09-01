@@ -8,3 +8,8 @@ QUICK FIX (Windows):
 If you must stay on Node 22:
 - Install "Microsoft C++ Build Tools" with "Desktop development with C++" + Windows 10/11 SDK.
 - Then run start.bat again.
+
+Recent internal changes:
+ - Added Recharts-based Funnel & Estimate Status charts (branch v3).
+ - Added WorkOrdersTimelinePro (interactive timeline with resize & reorder Alt+Drag) replacing legacy WorkOrdersGantt.
+ - Backend orders now include a 'priority' field (auto-increment on create) persisted in orders.json; used for timeline row order.

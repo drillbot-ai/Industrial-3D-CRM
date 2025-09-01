@@ -44,6 +44,7 @@ const PAGES = {
   Settings: lazyPage("Settings.jsx", "Settings"),
   ULService: lazyPage("ULService.jsx", "UL Service"),
   ReceivedPickup: lazyPage("ReceivedPickup.jsx", "Received / Pickup"),
+  Samples: lazyPage("Samples.jsx", "Samples"),
 };
 
 // Item del sidebar
@@ -100,7 +101,7 @@ function Layout({ children }) {
           {enabled('ulservice') && <NavItem to="/ulservice">UL Service</NavItem>}
           {enabled('accounting') && <NavItem to="/accounting">Accounting</NavItem>}
           {enabled('receivedpickup') && <NavItem to="/receivedpickup">Received/Pickup</NavItem>}
-          {enabled('files') && <NavItem to="/files">Files</NavItem>}
+          {enabled('samples') && <NavItem to="/samples">Samples</NavItem>}
           {enabled('settings') && <NavItem to="/settings">Settings</NavItem>}
         </nav>
       </aside>
@@ -130,6 +131,7 @@ export default function App() {
           <Route path="/purchases" element={<Guard mod="purchases" comp={<PAGES.Purchases />} />} />
           <Route path="/accounting" element={<Guard mod="accounting" comp={<PAGES.Accounting />} />} />
           <Route path="/settings" element={<Guard mod="settings" comp={<PAGES.Settings />} />} />
+          <Route path="/samples" element={<Guard mod="samples" comp={<PAGES.Samples />} />} />
           <Route path="/ulservice" element={<Guard mod="ulservice" comp={<PAGES.ULService />} />} />
           <Route path="/receivedpickup" element={<Guard mod="receivedpickup" comp={<PAGES.ReceivedPickup />} />} />
           <Route path="/clientdashboard/:id" element={<Guard mod="clients" comp={React.createElement(lazyPage("ClientDashboard.jsx", "Client Dashboard"))} />} />

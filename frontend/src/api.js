@@ -65,6 +65,8 @@ export const estimateHtmlUrl = (id, mode) =>
    API
    ========================= */
 export const api = {
+  /* ---- File Upload helper (proxy) ---- */
+  uploadFile: (file) => uploadFile(file),
   /* ---- Settings ---- */
   settings: () => http("GET", "/settings"),
   getSettings: () => http("GET", "/settings"), // alias legacy usado en algunos módulos

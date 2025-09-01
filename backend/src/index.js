@@ -24,6 +24,7 @@ import accountingRouter from "./routes/accounting.js";
 import dashboardRouter from "./routes/dashboard.js";
 import settingsRouter from "./routes/settings.js";
 import adminRouter from "./routes/admin.js";
+import samplesRouter from "./routes/samples.js";
 import puppeteer from "puppeteer";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -83,6 +84,7 @@ app.use("/api/purchases",  purchasesRouter({ DATA_DIR }));
 app.use("/api/receivedpickup", receivedPickupRouter({ DATA_DIR }));
 app.use("/api/accounting", accountingRouter({ DATA_DIR }));
 app.use("/api/dashboard",  dashboardRouter({ DATA_DIR }));
+app.use("/api/samples",    samplesRouter({ DATA_DIR }));
 // Attach settings router but intercept PUT to trigger backup reconfigure
 app.use("/api/settings", (req,res,next)=> settingsRouter(app)(req,res,next));
 app.use("/api/admin",      adminRouter(app));

@@ -44,7 +44,9 @@ export default function ordersRouter(app) {
   try { settings = await readJson(SETTINGS_FILE, {}); } catch {}
   const cfgWO = settings?.numbering?.workOrders || { prefix:'WO', year:true, pad:3, startAt:1 };
   const cfgPU = settings?.numbering?.pickups    || { prefix:'PU', year:true, pad:3, startAt:1 };
-    let order = { id: nextId(list), ...req.body };
+  // priority: si no se manda, asigna siguiente disponible al final
+  const maxPriority = list.reduce((m,o)=> Math.max(m, Number(o.priority)||0), 0);
+  let order = { id: nextId(list), priority: (req.body.priority ?? (maxPriority + 1)), ...req.body };
 
     // Work Order: número, fechas
     if (order.type === "Work Order") {

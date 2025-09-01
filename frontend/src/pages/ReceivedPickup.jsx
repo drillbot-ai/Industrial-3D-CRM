@@ -4,7 +4,8 @@ import './estimates.css';
 
 function Thumb({ src, size=50 }) {
   if(!src) return <div style={{width:size, height:size, background:'#f3f4f6', border:'1px solid #e5e7eb', borderRadius:8}}/>;
-  return <img src={toFileUrl(src)} alt="" style={{width:size, height:size, objectFit:'cover', borderRadius:8, border:'1px solid #e5e7eb'}} />;
+  // Add className thumb to integrate with global hoverPreview & clickPreview scripts.
+  return <img className="thumb" src={toFileUrl(src)} alt="" style={{width:size, height:size, objectFit:'cover', borderRadius:8, border:'1px solid #e5e7eb'}} />;
 }
 
 export default function ReceivedPickup(){
@@ -108,7 +109,7 @@ export default function ReceivedPickup(){
             {filtered.map(r=> {
               const firstImg = r.items?.find(it=> it.imageUrl)?.imageUrl;
               return (
-                <tr key={r.id} onClick={()=> openEdit(r)} style={{cursor:'pointer'}}>
+                <tr key={r.id} onClick={(e)=> { if(e.target && e.target.closest && e.target.closest('img.thumb')) return; openEdit(r); }} style={{cursor:'pointer'}}>
                   <td>{firstImg ? <Thumb src={firstImg} size={46} /> : <div style={{width:46,height:46,border:'1px solid #e5e7eb',borderRadius:6,background:'#f3f4f6'}}/>}</td>
                   <td>{r.id}</td>
                   <td>{r.type}</td>
@@ -181,7 +182,7 @@ export default function ReceivedPickup(){
                 <div key={i} style={{width:140}}>
                   <div style={{position:'relative'}}>
                     <div style={{width:140, height:100, background:'#f5f5f5', border:'1px solid #ddd', borderRadius:8, display:'flex', alignItems:'center', justifyContent:'center', overflow:'hidden'}}>
-                      {p.url? <img src={toFileUrl(p.url)} alt="" style={{maxWidth:'100%', maxHeight:'100%'}}/> : <span style={{fontSize:12, color:'#888'}}>No image</span>}
+                      {p.url? <img className="thumb" src={toFileUrl(p.url)} alt="" style={{maxWidth:'100%', maxHeight:'100%'}}/> : <span style={{fontSize:12, color:'#888'}}>No image</span>}
                     </div>
                     <input type="file" accept="image/*" style={{marginTop:4}} onChange={e=> { const f=e.target.files?.[0]; if(f) uploadPhoto(i,f); }} />
                   </div>
