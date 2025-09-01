@@ -1,43 +1,193 @@
 import React,{useEffect,useMemo,useState} from "react";
-import { api } from "../api";
+import { api, toFileUrl } from "../api";
+
+// Projects view now groups Estimates + related Work Orders + Invoices by Sidemark (or by explicit linkage)
 export default function Projects(){
-  const [rows,setRows]=useState([]); const [q,setQ]=useState("");
-  const [open,setOpen]=useState(false); const [saving,setSaving]=useState(false); const [edit,setEdit]=useState(null);
-  const [form,setForm]=useState({name:"",clientName:"",status:"Active",notes:""});
-  async function reload(){ setRows(await api.projects()); }
+  const [estimates,setEstimates]=useState([]);
+  const [orders,setOrders]=useState([]);
+  const [invoices,setInvoices]=useState([]);
+  const [q,setQ]=useState("");
+  const [clientFilter,setClientFilter]=useState("ALL");
+  const [loading,setLoading]=useState(false);
+  // Preview modal state
+  const [previewHtml,setPreviewHtml]=useState("");
+  const [previewTitle,setPreviewTitle]=useState("");
+  const [previewLoading,setPreviewLoading]=useState(false);
+  const [previewOpen,setPreviewOpen]=useState(false);
+  const [previewMeta,setPreviewMeta]=useState(null); // {type,id}
+
+  async function reload(){
+    try{ setLoading(true);
+      const [es, os, ins] = await Promise.all([
+        api.estimates(), api.orders(), api.invoices()
+      ]);
+      setEstimates(es||[]); setOrders(os||[]); setInvoices(ins||[]);
+    }catch(e){ console.error(e); }
+    finally{ setLoading(false); }
+  }
   useEffect(()=>{ reload().catch(console.error); },[]);
-  const filtered=useMemo(()=>{ const s=q.toLowerCase(); if(!s) return rows;
-    return rows.filter(r=>[r.name,r.clientName,r.status].some(x=>String(x||"").toLowerCase().includes(s))); },[rows,q]);
-  function openNew(){ setEdit(null); setForm({name:"",clientName:"",status:"Active",notes:""}); setOpen(true); }
-  function openEdit(r){ setEdit(r); setForm({...r}); setOpen(true); }
-  const onChange=e=>setForm(s=>({...s,[e.target.name]:e.target.value}));
-  async function onSave(){ try{ setSaving(true);
-    if(edit?.id) await api.updProject(edit.id,form); else await api.addProject(form);
-    await reload(); setOpen(false);
-  }catch(e){ alert(e.message);}finally{ setSaving(false);} }
-  return <div className="card"><div className="row">
-    <h2 style={{flex:1,margin:0}}>Projects</h2><input className="input" placeholder="Search..." value={q} onChange={e=>setQ(e.target.value)} style={{maxWidth:260}}/><button className="btn primary" onClick={openNew}>Add</button></div>
-    <div style={{marginTop:12}}><table className="table"><thead><tr><th>Name</th><th>Client</th><th>Status</th><th>Actions</th></tr></thead>
-      <tbody>{filtered.map(r=>(<tr key={r.id} style={{cursor:"pointer"}} onClick={()=>openEdit(r)}>
-        <td>{r.name}</td>
-        <td>{r.clientName}</td>
-        <td>{r.status}</td>
-        <td style={{display:'flex',gap:4}} onClick={e=>e.stopPropagation()}>
-          <button className="btn small" title="Edit" onClick={()=>openEdit(r)}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
-          </button>
-        </td>
-      </tr>))}
-        {!filtered.length && <tr><td colSpan="4" style={{textAlign:"center",padding:20}}>No projects</td></tr>}</tbody></table></div>
-    {open && <div className="modal-backdrop" onClick={()=>setOpen(false)}><div className="modal" onClick={e=>e.stopPropagation()}>
-      <div className="modal-head"><strong>{edit?"Edit":"New"} project</strong><button className="btn" onClick={()=>setOpen(false)}>Close</button></div>
-      <div className="modal-body"><div className="grid-2">
-        <label><div>Name</div><input className="input" name="name" value={form.name} onChange={onChange}/></label>
-        <label><div>Client</div><input className="input" name="clientName" value={form.clientName} onChange={onChange}/></label>
-        <label style={{gridColumn:"1 / span 2"}}><div>Status</div><input className="input" name="status" value={form.status} onChange={onChange}/></label>
-        <label style={{gridColumn:"1 / span 2"}}><div>Notes</div><input className="input" name="notes" value={form.notes} onChange={onChange}/></label>
-      </div></div>
-      <div className="modal-foot"><button className="btn" onClick={()=>setOpen(false)}>Cancel</button><button className="btn primary" disabled={saving} onClick={onSave}>{saving?"Saving...":"Save"}</button></div>
-    </div></div>}
-  </div>;
+
+  // Build groups keyed by sidemark (fallback to estimate id if no sidemark)
+  const groups = useMemo(()=>{
+    const map = new Map();
+    estimates.forEach(est=>{
+      const key = (est.sidemark && est.sidemark.trim()) ? est.sidemark.trim() : `EST-${est.id}`;
+      if(!map.has(key)) map.set(key,{ sidemark: est.sidemark||'', estimates:[], orders:[], invoices:[] });
+      map.get(key).estimates.push(est);
+    });
+    // attach orders by estimateId or matching sidemark
+    orders.forEach(o=>{
+      // find estimate first by id
+      let est = estimates.find(e=> String(e.id) === String(o.estimateId));
+      let key;
+      if(est) key = (est.sidemark && est.sidemark.trim()) ? est.sidemark.trim() : `EST-${est.id}`;
+      else key = (o.sidemark && o.sidemark.trim()) ? o.sidemark.trim() : null;
+      if(!key) return;
+      if(!map.has(key)) map.set(key,{ sidemark: key, estimates:[], orders:[], invoices:[] });
+      map.get(key).orders.push(o);
+    });
+    invoices.forEach(inv=>{
+      let est = estimates.find(e=> String(e.id) === String(inv.estimateId));
+      let key;
+      if(est) key = (est.sidemark && est.sidemark.trim()) ? est.sidemark.trim() : `EST-${est.id}`;
+      else key = (inv.sidemark && inv.sidemark.trim()) ? inv.sidemark.trim() : null;
+      if(!key) return;
+      if(!map.has(key)) map.set(key,{ sidemark: key, estimates:[], orders:[], invoices:[] });
+      map.get(key).invoices.push(inv);
+    });
+    return Array.from(map.values()).sort((a,b)=> a.sidemark.localeCompare(b.sidemark));
+  },[estimates,orders,invoices]);
+
+  const clientOptions = useMemo(()=>{
+    const set = new Set();
+    estimates.forEach(e=>{ if(e.clientName) set.add(e.clientName); });
+    invoices.forEach(i=>{ if(i.clientName) set.add(i.clientName); });
+    orders.forEach(o=>{ if(o.clientName) set.add(o.clientName); });
+    return Array.from(set).sort();
+  },[estimates,orders,invoices]);
+
+  const filtered = useMemo(()=>{
+    const s = q.trim().toLowerCase();
+    return groups.filter(g=>{
+      const clientName = g.estimates[0]?.clientName || g.invoices[0]?.clientName || g.orders[0]?.clientName || '';
+      if(clientFilter !== 'ALL' && clientName !== clientFilter) return false;
+      if(!s) return true;
+      return g.sidemark.toLowerCase().includes(s) ||
+        clientName.toLowerCase().includes(s) ||
+        g.estimates.some(e=> String(e.number||'').toLowerCase().includes(s)) ||
+        g.invoices.some(inv=> String(inv.number||'').toLowerCase().includes(s));
+    });
+  },[groups,q,clientFilter]);
+
+  async function openHtml(docType, record){
+    try {
+      setPreviewLoading(true); setPreviewOpen(true); setPreviewHtml(""); setPreviewTitle(`${docType.toUpperCase()} ${record.number||record.id}`); setPreviewMeta({docType,id:record.id});
+      const base= import.meta.env?.VITE_API_BASE || 'http://localhost:4000/api';
+      let url;
+      if(docType==='estimate') url=`${base}/estimates/${record.id}/html`;
+      else if(docType==='invoice') url=`${base}/invoices/${record.id}/html`;
+      else if(docType==='order') url=`${base}/orders/${record.id}/${record.type==='Pick Up'?'pickup':'work'}/html`;
+      else return;
+      const res = await fetch(url); const html = await res.text(); setPreviewHtml(html);
+    } catch(e){ setPreviewHtml(`<div style='padding:16px;color:#b91c1c'>Error: ${e.message}</div>`); }
+    finally { setPreviewLoading(false); }
+  }
+
+  return (
+    <div className="card" style={{display:'flex',flexDirection:'column'}}>
+      <div className="row" style={{flexWrap:'wrap',gap:8}}>
+        <h2 style={{flex:1,minWidth:200,margin:0}}>Projects (por Sidemark)</h2>
+        <input className="input" placeholder="Buscar sidemark / número / cliente" value={q} onChange={e=>setQ(e.target.value)} style={{maxWidth:260}} />
+        <select className="input" value={clientFilter} onChange={e=>setClientFilter(e.target.value)} style={{maxWidth:200}}>
+          <option value="ALL">Todos los clientes</option>
+          {clientOptions.map(c=> <option key={c} value={c}>{c}</option>)}
+        </select>
+        <button className="btn" onClick={()=>reload()}>Recargar</button>
+      </div>
+      {loading && <div style={{padding:8,fontSize:12,color:'#666'}}>Loading…</div>}
+      <div style={{marginTop:12, display:'flex', flexDirection:'column', gap:12}}>
+        {filtered.map(g=>{
+          const est = g.estimates[0]; // primary
+          const img = est?.items?.[0]?.imageUrl || '';
+          const clientName = est?.clientName || g.invoices[0]?.clientName || g.orders[0]?.clientName || '';
+          return (
+            <div key={g.sidemark || 'no-sidemark-'+(est?.id||Math.random())} className="card" style={{border:'1px solid #e5e7eb',padding:12, borderRadius:10}}>
+              <div className="row" style={{alignItems:'center', gap:12}}>
+                <div style={{width:72,height:72,border:'1px solid #ddd',borderRadius:8,display:'flex',alignItems:'center',justifyContent:'center',overflow:'hidden',background:'#fafafa'}}>
+                  {img ? <img alt="" src={toFileUrl(img)} style={{maxWidth:'100%',maxHeight:'100%',objectFit:'cover'}} /> : <span style={{fontSize:12,color:'#999'}}>No image</span>}
+                </div>
+                <div style={{flex:1,minWidth:200}}>
+                  <div style={{fontWeight:600,fontSize:16}}>{g.sidemark || '(Sin sidemark)'} {clientName && <span style={{color:'#555',fontWeight:400}}>— {clientName}</span>}</div>
+                  <div style={{fontSize:12,color:'#666',marginTop:2}}>
+                    {g.estimates.length} estimate(s), {g.orders.length} order(s), {g.invoices.length} invoice(s)
+                  </div>
+                </div>
+              </div>
+              <div style={{marginTop:10, display:'grid', gap:12, gridTemplateColumns:'repeat(auto-fit,minmax(260px,1fr))'}}>
+                <div>
+                  <div style={{fontSize:12, fontWeight:600, textTransform:'uppercase',marginBottom:4}}>Estimates</div>
+                  {g.estimates.map(e=> <div key={e.id} style={{fontSize:13, padding:'4px 0', borderBottom:'1px solid #f0f0f0',display:'flex',justifyContent:'space-between',alignItems:'center',gap:6}}>
+                    <div><strong>{e.number||e.id}</strong> <span style={{color:'#666'}}>{e.status||'Draft'}</span></div>
+                    <div style={{display:'flex',gap:4}}>
+                      <button className="btn small" title="Ver HTML" aria-label="Ver HTML" onClick={()=>openHtml('estimate',e)} style={{display:'flex',alignItems:'center',justifyContent:'center',width:30}}>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z"/><circle cx="12" cy="12" r="3"/></svg>
+                      </button>
+                    </div>
+                  </div>)}
+                  {!g.estimates.length && <div style={{fontSize:12,color:'#999'}}>None</div>}
+                </div>
+                <div>
+                  <div style={{fontSize:12, fontWeight:600, textTransform:'uppercase',marginBottom:4}}>Orders</div>
+                  {g.orders.map(o=> <div key={o.id} style={{fontSize:13, padding:'4px 0', borderBottom:'1px solid #f0f0f0',display:'flex',justifyContent:'space-between',alignItems:'center',gap:6}}>
+                    <div><strong>{o.number||o.id}</strong> <span style={{color:'#666'}}>{o.type}</span></div>
+                    <div style={{display:'flex',gap:4}}>
+                      <button className="btn small" title="Ver HTML" aria-label="Ver HTML" onClick={()=>openHtml('order',o)} style={{display:'flex',alignItems:'center',justifyContent:'center',width:30}}>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z"/><circle cx="12" cy="12" r="3"/></svg>
+                      </button>
+                    </div>
+                  </div>)}
+                  {!g.orders.length && <div style={{fontSize:12,color:'#999'}}>None</div>}
+                </div>
+                <div>
+                  <div style={{fontSize:12, fontWeight:600, textTransform:'uppercase',marginBottom:4}}>Invoices</div>
+                  {g.invoices.map(inv=> <div key={inv.id} style={{fontSize:13, padding:'4px 0', borderBottom:'1px solid #f0f0f0',display:'flex',justifyContent:'space-between',alignItems:'center',gap:6}}>
+                    <div><strong>{inv.number||inv.id}</strong> <span style={{color:'#666'}}>{inv.status||'Draft'}</span></div>
+                    <div style={{display:'flex',gap:4}}>
+                      <button className="btn small" title="Ver HTML" aria-label="Ver HTML" onClick={()=>openHtml('invoice',inv)} style={{display:'flex',alignItems:'center',justifyContent:'center',width:30}}>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z"/><circle cx="12" cy="12" r="3"/></svg>
+                      </button>
+                    </div>
+                  </div>)}
+                  {!g.invoices.length && <div style={{fontSize:12,color:'#999'}}>None</div>}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+        {!filtered.length && !loading && <div style={{textAlign:'center',padding:40,color:'#777'}}>No groups</div>}
+      </div>
+      {previewOpen && <div className="modal-backdrop" style={{padding:0}} onClick={()=>setPreviewOpen(false)}>
+        <div className="modal" style={{width:'min(1200px,100vw)',height:'100vh',maxHeight:'100vh',borderRadius:0,display:'flex',flexDirection:'column'}} onClick={e=>e.stopPropagation()}>
+          <div className="modal-head" style={{gap:8,flexWrap:'wrap',alignItems:'center'}}>
+            <strong style={{flex:1}}>{previewTitle}</strong>
+            <div style={{display:'flex',gap:6}}>
+              <button className="btn small" style={{width:36,display:'flex',alignItems:'center',justifyContent:'center'}} title="Descargar HTML" aria-label="Descargar HTML" disabled={previewLoading || !previewHtml} onClick={()=>{ if(!previewHtml) return; const blob=new Blob([previewHtml],{type:'text/html'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=(previewTitle||'document').replace(/\s+/g,'_')+'.html'; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(url);a.remove();},200); }}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              </button>
+              <button className="btn small" style={{width:36,display:'flex',alignItems:'center',justifyContent:'center'}} title="Exportar Word" aria-label="Exportar Word" disabled={previewLoading || !previewHtml} onClick={()=>{ if(!previewHtml)return; const blob=new Blob([`<!DOCTYPE html><html><head><meta charset='utf-8'></head><body>${previewHtml}</body></html>`],{type:'application/msword'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=(previewTitle||'document').replace(/\s+/g,'_')+'.doc'; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(url);a.remove();},100); }}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h7l2 2h7v14H4z"/><path d="M14 12h-4"/><path d="M16 16H8"/><path d="M12 8H8"/></svg>
+              </button>
+              <button className="btn small" style={{width:36,display:'flex',alignItems:'center',justifyContent:'center'}} title="Cerrar" aria-label="Cerrar" onClick={()=>setPreviewOpen(false)}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
+          </div>
+          <div className="modal-body" style={{overflow:'auto',background:'#fafafa',flex:1}}>
+            {previewLoading && <div style={{padding:20,fontSize:14}}>Cargando HTML…</div>}
+            {!previewLoading && <iframe title="preview" style={{width:'100%',height:'100%',border:0,background:'#fff'}} srcDoc={previewHtml}></iframe>}
+          </div>
+        </div>
+      </div>}
+    </div>
+  );
 }
