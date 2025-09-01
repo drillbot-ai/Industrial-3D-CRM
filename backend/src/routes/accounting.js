@@ -29,9 +29,27 @@ export default function accountingRouter({ DATA_DIR }) {
     try {
       const purchases = await getPurchases();
       const invoices = await getInvoices();
+      function invoiceAmount(inv){
+        try {
+          const items = inv.items || [];
+          const subtotal = items.reduce((s,it)=> s + (Number(it.qty)||0)*(Number(it.price)||0), 0);
+          let discount = 0;
+            if (inv.discount) {
+              const dt = inv.discount.type; const dv = Number(inv.discount.value)||0;
+              discount = dt === 'percent' ? subtotal * (dv/100) : dv;
+            }
+          const shipping = Number(inv.shipping)||0;
+          const base = Math.max(subtotal - discount + shipping, 0);
+          const tax = inv.applyTaxes ? base * (Number(inv.taxRate)||0) : 0;
+          return base + tax;
+        } catch { return Number(inv.total)||0; }
+      }
       // Compute totals
       const purchasesTotal = purchases.reduce((s, p) => s + (Number(p.total) || 0), 0);
-      const salesTotal = invoices.reduce((s, inv) => s + (Number(inv.total) || 0), 0);
+      const salesTotal = invoices.reduce((s, inv) => {
+        const amt = Number(inv.total);
+        return s + (isNaN(amt) || amt === 0 ? invoiceAmount(inv) : amt);
+      }, 0);
       const expensesTotal = purchasesTotal; // currently purchases constitute expenses
       const netIncome = salesTotal - expensesTotal;
       // Monthly breakdown
@@ -45,10 +63,57 @@ export default function accountingRouter({ DATA_DIR }) {
       for (const inv of invoices) {
         const key = monthKey(inv.date);
         if (!byMonth[key]) byMonth[key] = { purchases: 0, sales: 0, expenses: 0 };
-        byMonth[key].sales += Number(inv.total) || 0;
+        const amt = Number(inv.total);
+        byMonth[key].sales += (isNaN(amt) || amt === 0 ? invoiceAmount(inv) : amt);
       }
       res.json({ purchasesTotal, salesTotal, expensesTotal, netIncome, byMonth });
     } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+  
+  // Export tax report (CSV)
+  router.get('/tax-export', async (req, res) => {
+    try {
+      const year = req.query.year;
+      const invoices = await getInvoices();
+      function invoiceAmount(inv){
+        try {
+          const items = inv.items || [];
+          const subtotal = items.reduce((s,it)=> s + (Number(it.qty)||0)*(Number(it.price)||0), 0);
+          let discount = 0;
+          if (inv.discount) {
+            const dt = inv.discount.type; const dv = Number(inv.discount.value)||0;
+            discount = dt === 'percent' ? subtotal * (dv/100) : dv;
+          }
+          const shipping = Number(inv.shipping)||0;
+          const base = Math.max(subtotal - discount + shipping, 0);
+          const tax = inv.applyTaxes ? base * (Number(inv.taxRate)||0) : 0;
+          return { total: base + tax, subtotal, discount, shipping, tax, taxableBase: inv.applyTaxes ? base : 0 };
+        } catch { return { total: Number(inv.total)||0, subtotal:0, discount:0, shipping:0, tax:0, taxableBase:0 }; }
+      }
+      const rows = [];
+      for (const inv of invoices) {
+        if (year && !String(inv.date||'').startsWith(year)) continue;
+        const calc = invoiceAmount(inv);
+        rows.push({
+          number: inv.number || inv.id,
+          date: inv.date || '',
+          taxable_base: calc.taxableBase.toFixed(2),
+          tax_collected: calc.tax.toFixed(2),
+            tax_rate: (inv.applyTaxes ? (Number(inv.taxRate)||0) : 0).toFixed(5),
+          discount: calc.discount.toFixed(2),
+          shipping: calc.shipping.toFixed(2),
+          total: calc.total.toFixed(2),
+          apply_taxes: inv.applyTaxes ? 'YES':'NO'
+        });
+      }
+      let csv = 'invoice_number,date,taxable_base,tax_collected,tax_rate,discount,shipping,total,apply_taxes\n';
+      csv += rows.map(r => [r.number,r.date,r.taxable_base,r.tax_collected,r.tax_rate,r.discount,r.shipping,r.total,r.apply_taxes].join(',')).join('\n');
+      res.setHeader('Content-Type','text/csv');
+      res.setHeader('Content-Disposition',`attachment; filename="tax-report${year?'-'+year:''}.csv"`);
+      res.send(csv);
+    } catch(e){
       res.status(500).json({ error: e.message });
     }
   });
