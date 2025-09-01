@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { api } from "../api";
+import { api, uploadFile, toFileUrl } from "../api";
 
 /**
  * Purchases page
@@ -22,9 +22,12 @@ export default function Purchases() {
     componentId: "",
     componentName: "",
     quantity: 1,
-    unitPrice: 0,
+  unitPrice: 0,
     vendor: "",
     notes: "",
+    purchaseLink: "",
+    invoiceFile: "", // path returned by backend
+  category: "parts",
   });
 
   async function reload() {
@@ -51,9 +54,12 @@ export default function Purchases() {
       componentId: "",
       componentName: "",
       quantity: 1,
-      unitPrice: 0,
+  unitPrice: 0,
       vendor: "",
       notes: "",
+      purchaseLink: "",
+      invoiceFile: "",
+  category: "parts",
     });
     setOpen(true);
   }
@@ -64,9 +70,12 @@ export default function Purchases() {
       componentId: p.componentId || "",
       componentName: p.componentName || "",
       quantity: p.quantity || 1,
-      unitPrice: p.unitPrice || 0,
+  unitPrice: p.unitPrice || 0,
       vendor: p.vendor || "",
       notes: p.notes || "",
+      purchaseLink: p.purchaseLink || "",
+      invoiceFile: p.invoiceFile || "",
+  category: p.category || "parts",
     });
     setOpen(true);
   }
@@ -85,8 +94,11 @@ export default function Purchases() {
           : form.componentName,
         quantity: Number(form.quantity) || 0,
         unitPrice: Number(form.unitPrice) || 0,
-        vendor: form.vendor,
+  vendor: form.vendor,
         notes: form.notes,
+        purchaseLink: form.purchaseLink,
+        invoiceFile: form.invoiceFile,
+  category: form.category || 'parts',
       };
       if (edit?.id) await api.updPurchase(edit.id, payload);
       else await api.addPurchase(payload);
@@ -125,39 +137,55 @@ export default function Purchases() {
               <th>ID</th>
               <th>Date</th>
               <th>Component</th>
-              <th>Qty</th>
-              <th>Unit Price</th>
-              <th>Total</th>
+              <th style={{textAlign:'right'}}>Qty</th>
+              <th style={{textAlign:'right'}}>Unit</th>
+              <th style={{textAlign:'right'}}>Total</th>
               <th>Vendor</th>
+              <th>Cat</th>
+              <th>Link</th>
+              <th>Invoice</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
-            {filtered.map((p) => (
-              <tr key={p.id} onClick={() => openEdit(p)} style={{ cursor: "pointer" }}>
-                <td>{p.id}</td>
-                <td>{p.date?.slice(0, 10)}</td>
-                <td>{p.componentName || p.componentId || "—"}</td>
-                <td style={{ textAlign: "right" }}>{p.quantity}</td>
-                <td style={{ textAlign: "right" }}>${(Number(p.unitPrice) || 0).toFixed(2)}</td>
-                <td style={{ textAlign: "right" }}>${(Number(p.total) || 0).toFixed(2)}</td>
-                <td>{p.vendor || "—"}</td>
-                <td>
-                  <button
-                    className="btn small danger"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onDelete(p.id);
-                    }}
-                  >
-                    Del
-                  </button>
-                </td>
-              </tr>
-            ))}
+            {filtered.map((p) => {
+              const isImg = p.invoiceFile && /\.(png|jpe?g|gif|webp)$/i.test(p.invoiceFile);
+              const isPdf = p.invoiceFile && /\.pdf$/i.test(p.invoiceFile);
+              return (
+                <tr key={p.id} onClick={(e)=> { if(e.target && e.target.closest && e.target.closest('a,button,img')) return; openEdit(p); }} style={{ cursor: "pointer" }}>
+                  <td>{p.id}</td>
+                  <td>{p.date?.slice(0, 10)}</td>
+                  <td>{p.componentName || p.componentId || "—"}</td>
+                  <td style={{ textAlign: "right" }}>{p.quantity}</td>
+                  <td style={{ textAlign: "right" }}>${(Number(p.unitPrice) || 0).toFixed(2)}</td>
+                  <td style={{ textAlign: "right" }}>${(Number(p.total) || 0).toFixed(2)}</td>
+                  <td>{p.vendor || "—"}</td>
+                  <td>{p.category||'—'}</td>
+                  <td>{p.purchaseLink ? <a href={p.purchaseLink} target="_blank" rel="noreferrer" onClick={e=> e.stopPropagation()} style={{color:'#2563eb'}}>Link</a> : '—'}</td>
+                  <td>
+                    {p.invoiceFile ? (
+                      isImg ? <img className="thumb" src={toFileUrl(p.invoiceFile)} alt="invoice" style={{width:38,height:38,objectFit:'cover',borderRadius:6,border:'1px solid #eee'}} onClick={e=> e.stopPropagation()} /> : (
+                        <a href={toFileUrl(p.invoiceFile)} target="_blank" rel="noreferrer" onClick={e=> e.stopPropagation()} style={{fontSize:12}}>PDF</a>
+                      )
+                    ) : '—'}
+                  </td>
+                  <td>
+                    <button
+                      className="btn small danger"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDelete(p.id);
+                      }}
+                    >
+                      Del
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
             {!filtered.length && (
               <tr>
-                <td colSpan={8} style={{ textAlign: "center", padding: 20 }}>
+                <td colSpan={11} style={{ textAlign: "center", padding: 20 }}>
                   No purchases
                 </td>
               </tr>
@@ -175,7 +203,7 @@ export default function Purchases() {
               </button>
             </div>
             <div className="modal-body">
-              <div className="grid-2">
+              <div className="grid-2" style={{alignItems:'flex-start'}}>
                 <label>
                   <div>Date</div>
                   <input
@@ -245,6 +273,18 @@ export default function Purchases() {
                   />
                 </label>
                 <label>
+                  <div>Category</div>
+                  <select name="category" className="input" value={form.category} onChange={onChange}>
+                    <option value="parts">Parts</option>
+                    <option value="services">Services</option>
+                    <option value="tools">Tools</option>
+                    <option value="equipment">Equipment</option>
+                    <option value="shipping">Shipping</option>
+                    <option value="taxes">Taxes</option>
+                    <option value="other">Other</option>
+                  </select>
+                </label>
+                <label>
                   <div>Notes</div>
                   <input
                     className="input"
@@ -252,6 +292,28 @@ export default function Purchases() {
                     value={form.notes}
                     onChange={onChange}
                   />
+                </label>
+                <label>
+                  <div>Purchase Link (URL)</div>
+                  <input
+                    className="input"
+                    name="purchaseLink"
+                    placeholder="https://..."
+                    value={form.purchaseLink}
+                    onChange={onChange}
+                  />
+                </label>
+                <label style={{gridColumn:'1/-1'}}>
+                  <div>Invoice File (image or PDF)</div>
+                  <div style={{display:'flex', gap:12, alignItems:'center'}}>
+                    {form.invoiceFile ? (
+                      /\.(png|jpe?g|gif|webp)$/i.test(form.invoiceFile) ? <img className="thumb" src={toFileUrl(form.invoiceFile)} alt="invoice" style={{width:80,height:80,objectFit:'cover',borderRadius:8,border:'1px solid #eee'}} /> : <a href={toFileUrl(form.invoiceFile)} target="_blank" rel="noreferrer" style={{fontSize:13}}>Open invoice</a>
+                    ) : <div style={{width:80,height:80,background:'#f3f4f6',border:'1px solid #e5e7eb',borderRadius:8,display:'flex',alignItems:'center',justifyContent:'center',fontSize:12,color:'#999'}}>No file</div>}
+                    <div>
+                      <input type="file" accept="image/*,.pdf" onChange={async e=> { const f=e.target.files?.[0]; if(!f) return; try { const up = await uploadFile(f); setForm(s=> ({...s, invoiceFile: up.path||up.url||''})); } catch(err){ alert('Upload failed'); } }} />
+                      {form.invoiceFile && <button type="button" className="btn small" style={{marginTop:4}} onClick={()=> setForm(s=> ({...s, invoiceFile:""}))}>Remove</button>}
+                    </div>
+                  </div>
                 </label>
               </div>
             </div>

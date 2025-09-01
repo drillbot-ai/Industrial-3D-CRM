@@ -35,7 +35,7 @@ export default function purchasesRouter({ DATA_DIR }) {
       const id = nextId(list);
       const purchase = {
         id,
-        componentId: payload.componentId || null,
+  componentId: payload.componentId || null,
         componentName: payload.componentName || "",
         quantity: Number(payload.quantity) || 0,
         unitPrice: Number(payload.unitPrice) || 0,
@@ -43,6 +43,10 @@ export default function purchasesRouter({ DATA_DIR }) {
         vendor: payload.vendor || "",
         date: payload.date || new Date().toISOString(),
         notes: payload.notes || "",
+  category: payload.category || "parts", // default category for tax grouping
+        // New optional fields: uploaded invoice file path and external purchase link
+        invoiceFile: payload.invoiceFile || "",
+        purchaseLink: payload.purchaseLink || "",
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
@@ -61,9 +65,9 @@ export default function purchasesRouter({ DATA_DIR }) {
       const idx = list.findIndex((x) => x.id === id);
       if (idx === -1) return res.status(404).json({ error: "Not found" });
       const p = req.body || {};
-      const updated = {
+  const updated = {
         ...list[idx],
-        ...p,
+  ...p,
         id,
         total: (Number(p.quantity ?? list[idx].quantity) || 0) * (Number(p.unitPrice ?? list[idx].unitPrice) || 0),
         updatedAt: new Date().toISOString(),
