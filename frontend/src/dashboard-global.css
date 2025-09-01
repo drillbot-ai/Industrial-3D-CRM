@@ -1,0 +1,46 @@
+/* Global dashboard + gantt critical styles (se mantienen siempre cargados) */
+:root {
+	/* Colores base (copiados de dashboard.css para que persistan tras navegación) */
+	--ink:#111827;
+	--muted:#6B7280;
+	--line:#e5e7eb;
+	--paper:#ffffff;
+	--soft:#f9fafb;
+	/* Accent antiguo + compatibilidad con tema dinámico */
+	--accent:#111827; /* usado por código existente */
+	/* Variables explícitas para barras Funnel / Status (aseguran color aunque tema aún no cargue) */
+	--funnel-bar:#B2956D;
+	--status-bar:#374151;
+}
+/* Si el tema dinámico define --color-accent lo reflejamos en --accent para compatibilidad */
+@layer base {
+	:root { color-scheme: light; }
+}
+/* Funnel & Status bars + Gantt shared styles */
+.funnel .funnel-row{ display:grid; grid-template-columns: 1fr auto; align-items:center; gap:8px; margin-bottom:6px; }
+.funnel-label{ font-size:12px; }
+.funnel-count{ font-size:12px; color:var(--muted,#6B7280); }
+.funnel-bar{ height:6px; background:#F3F4F6; border-radius:4px; overflow:hidden; grid-column:1/-1; }
+.funnel-fill{ height:100%; background:#B2956D; }
+.status-list .status-row{ display:grid; grid-template-columns: 1fr auto; gap:8px; align-items:center; margin-bottom:6px; }
+.status-label{ font-size:12px; }
+.status-count{ font-size:12px; color:var(--muted,#6B7280); }
+.status-bar{ height:6px; background:#F3F4F6; border-radius:4px; overflow:hidden; grid-column:1/-1; }
+.status-fill{ height:100%; background:#374151; }
+.gantt-wrap{ display:flex; flex-direction:column; gap:10px; }
+.gantt-toolbar{ display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.gantt-legend{ display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted,#6B7280); }
+.legend-box{ width:16px; height:10px; border:1px solid #e5e7eb; background:#E5E7EB; display:inline-block; border-radius:3px; }
+.legend-handle{ background:#A7F3D0; }
+.legend-progress{ background:#D1FAE5; }
+.gantt-controls{ display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted,#6B7280); }
+.gantt-scroller{ overflow:auto; border:1px dashed #f0f0f0; border-radius:8px; }
+.gantt-month{ font-size:12px; fill: var(--muted,#6B7280); }
+.gantt-dayline{ stroke:#F3F4F6; }
+.gantt-daylabel{ font-size:10px; fill:#9CA3AF; }
+.gantt-label{ font-size:12px; fill:#111827; }
+.gantt-lane{ fill:#FBFBFC; }
+.gantt-progress{ fill: var(--color-accent,var(--accent,#111827)); opacity:.25; }
+.gantt-progress-thumb{ fill:#111827; opacity:.2; cursor:ew-resize; }
+.gantt-handle{ fill:#10B981; opacity:.45; cursor:ew-resize; }
+.gantt-tip{ font-size:10px; fill:#6B7280; }

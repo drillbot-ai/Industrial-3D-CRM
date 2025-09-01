@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from "react";
+import { useLocation } from 'react-router-dom';
 import WorkOrdersGantt from "./WorkOrdersGantt";
 import { api } from "../api";
-import SimpleChart from "../components/SimpleChart";
+import SimpleChart from "../components/SimpleChart"; // se mantiene para Revenue line
+import { FunnelChart, EstimateStatusChart, PurchasesBarMini, RevenueBarMini } from "../components/FunnelStatusCharts";
 import "./dashboard.css";
 
 // Utility to format numbers with commas
@@ -12,6 +14,7 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [settings, setSettings] = useState(null);
+  const location = useLocation();
   useEffect(() => {
     let mounted = true;
     (async () => {
@@ -23,7 +26,7 @@ export default function Dashboard() {
       finally { if(mounted) setLoading(false); }
     })();
     return ()=> { mounted=false; };
-  }, []);
+  }, [location.key]);
   if (loading) return <div className="card">Loading…</div>;
   if (err) return <div className="card">Error: {err}</div>;
   const counts = data?.counts || {}; const totals = data?.totals || {}; const balances = data?.balances || {};
@@ -31,6 +34,9 @@ export default function Dashboard() {
   const monthly = data?.monthly || {}; const funnel = data?.funnel || {}; const estimateStatus = data?.estimateStatus || {};
   const topClients = data?.topClients || []; const topItems = data?.topItems || [];
   const ordersAging = data?.ordersAging || []; const recent = data?.recent || [];
+  // Keys para forzar re-mount tras navegación y asegurar pintura de barras
+  const funnelKey = Object.values(funnel).join('-');
+  const statusKey = Object.entries(estimateStatus).map(([k,v])=>k+':'+v).join('|');
   return (
     <div style={{ display:'flex', flexDirection:'column', gap:16 }}>
       <section className="card" style={{display:'flex',flexDirection:'column',gap:12}}>
@@ -52,22 +58,22 @@ export default function Dashboard() {
       <section style={{display:'grid', gap:16, gridTemplateColumns:'minmax(0,1fr) minmax(0,1fr)', alignItems:'stretch'}}>
         <div className="card" style={{display:'flex',flexDirection:'column',gap:8}}>
           <Header small>Revenue (6 mo)</Header>
-          <SimpleChart data={monthly.revenue||[]} height={160} type='line' />
+          <RevenueBarMini data={monthly.revenue||[]} />
         </div>
         <div className="card" style={{display:'flex',flexDirection:'column',gap:8}}>
           <Header small>Purchases (6 mo)</Header>
-          <SimpleChart data={monthly.purchases||[]} height={160} type='bar' />
+          <PurchasesBarMini data={monthly.purchases||[]} />
         </div>
       </section>
 
       <section style={{display:'grid', gap:16, gridTemplateColumns:'repeat(auto-fit,minmax(250px,1fr))'}}>
         <div className="card" style={{display:'flex',flexDirection:'column',gap:8}}>
           <Header small>Funnel</Header>
-          <Funnel data={funnel} />
+          <FunnelChart key={funnelKey} data={funnel} />
         </div>
         <div className="card" style={{display:'flex',flexDirection:'column',gap:8}}>
           <Header small>Estimate Status</Header>
-          <StatusList data={estimateStatus} />
+          <EstimateStatusChart key={statusKey} data={estimateStatus} />
         </div>
         <div className="card" style={{display:'flex',flexDirection:'column',gap:8}}>
           <Header small>Top Clients</Header>
@@ -116,7 +122,7 @@ export default function Dashboard() {
       <section className="card" style={{display:'flex',flexDirection:'column',gap:12}}>
         <Header small>Work Orders Timeline</Header>
         {/* Pasamos tasks convirtiendo fechas string -> Date para el Gantt */}
-        <WorkOrdersGantt tasks={(data?.tasks||[]).map(t=>({
+  <WorkOrdersGantt key={(data?.tasks||[]).map(t=>t.id).join('-')} tasks={(data?.tasks||[]).map(t=>({
           ...t,
           startDate: t.startDate ? new Date(t.startDate) : new Date(),
           endDate: t.endDate ? new Date(t.endDate) : new Date(Date.now()+7*86400000),
@@ -135,48 +141,6 @@ function StatCard({ title, value }) { return (
 
 function Header({ children, small }) { return <h3 style={{margin:0,fontSize: small?14:18, letterSpacing:'.04em', textTransform:'uppercase', color:'#111827'}}>{children}</h3>; }
 
-function Funnel({ data }) {
-  const steps = [
-    { key:'estimates', label:'Estimates' },
-    { key:'approved', label:'Approved' },
-    { key:'orders', label:'Orders' },
-    { key:'invoices', label:'Invoices' },
-    { key:'paid', label:'Paid' },
-  ];
-  const max = Math.max(...steps.map(s=> data[s.key]||0),1);
-  return (
-    <div style={{display:'flex',flexDirection:'column',gap:6}}>
-      {steps.map(s=>{
-        const v = data[s.key]||0; const pct = (v/max)*100;
-        return <div key={s.key} style={{display:'flex',flexDirection:'column',gap:2}}>
-          <div style={{display:'flex',justifyContent:'space-between',fontSize:11}}><span>{s.label}</span><span>{v}</span></div>
-          <div style={{height:6, background:'#F3F4F6', borderRadius:4, overflow:'hidden'}}>
-            <div style={{width:`${pct}%`, background:'#B2956D', height:'100%'}} />
-          </div>
-        </div>;
-      })}
-    </div>
-  );
-}
-
-function StatusList({ data }) {
-  const entries = Object.entries(data).sort((a,b)=> b[1]-a[1]);
-  const total = entries.reduce((s,[,v])=> s+v,0)||1;
-  return (
-    <div style={{display:'flex',flexDirection:'column',gap:6}}>
-      {entries.map(([k,v])=> {
-        const pct = (v/total)*100;
-        return <div key={k} style={{display:'flex',flexDirection:'column',gap:2}}>
-          <div style={{display:'flex',justifyContent:'space-between',fontSize:11}}><span>{k}</span><span>{v}</span></div>
-          <div style={{height:6, background:'#F3F4F6', borderRadius:4, overflow:'hidden'}}>
-            <div style={{width:`${pct}%`, background:'#374151', height:'100%'}} />
-          </div>
-        </div>;
-      })}
-      {!entries.length && <div style={{fontSize:12,color:'#6B7280'}}>No data</div>}
-    </div>
-  );
-}
 
 function MiniList({ rows, getLabel, getValue }) {
   if(!rows.length) return <div style={{fontSize:12,color:'#6B7280'}}>No data</div>;
@@ -189,3 +153,4 @@ function MiniList({ rows, getLabel, getValue }) {
     </ul>
   );
 }
+
