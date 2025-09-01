@@ -18,6 +18,7 @@ import ordersRouter from "./routes/orders.js";
 import invoicesRouter from "./routes/invoices.js";
 import projectsRouter from "./routes/projects.js";
 import purchasesRouter from "./routes/purchases.js";
+import externalQuotesRouter from "./routes/externalquotes.js";
 import receivedPickupRouter from "./routes/receivedpickup.js";
 import ulserviceRouter from "./routes/ulservice.js";
 import accountingRouter from "./routes/accounting.js";
@@ -81,6 +82,7 @@ app.use("/api/orders",     ordersRouter(app));
 app.use("/api/invoices",   invoicesRouter(app));
 app.use("/api/projects",   projectsRouter(app));
 app.use("/api/purchases",  purchasesRouter({ DATA_DIR }));
+app.use("/api/externalquotes", externalQuotesRouter(app));
 app.use("/api/receivedpickup", receivedPickupRouter({ DATA_DIR }));
 app.use("/api/accounting", accountingRouter({ DATA_DIR }));
 app.use("/api/dashboard",  dashboardRouter({ DATA_DIR }));
@@ -158,7 +160,8 @@ app.post("/api/admin/reset", async (_req, res) => {
     company: { name:"", legalName:"", email:"", phone:"", website:"", address:"", city:"", state:"", zip:"", logoUrl:"", notes:"" },
     terms: { estimate:"", invoice:"", order:"" },
     tax: { defaultRate: 0.08875 },
-    banking: { accountName:"", accountNumber:"", routingNumber:"", swift:"", iban:"" },
+  banking: { accountName:"", accountNumber:"", routingNumber:"", swift:"", iban:"" },
+  modules: { externalquotes: true },
   });
   res.json({ ok: true });
 });

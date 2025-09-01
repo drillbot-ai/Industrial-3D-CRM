@@ -39,6 +39,7 @@ const PAGES = {
   Orders: lazyPage("Orders.jsx", "Orders"),
   Invoices: lazyPage("Invoices.jsx", "Invoices"),
   Projects: lazyPage("Projects.jsx", "Projects"),
+  ExternalQuotes: lazyPage("ExternalQuotes.jsx", "External Quotes"),
   Purchases: lazyPage("Purchases.jsx", "Purchases"),
   Accounting: lazyPage("Accounting.jsx", "Accounting"),
   Settings: lazyPage("Settings.jsx", "Settings"),
@@ -97,6 +98,7 @@ function Layout({ children }) {
           {enabled('orders') && <NavItem to="/orders">Orders</NavItem>}
           {enabled('invoices') && <NavItem to="/invoices">Invoices</NavItem>}
           {enabled('projects') && <NavItem to="/projects">Projects</NavItem>}
+          {enabled('externalquotes') && <NavItem to="/externalquotes">External Quotes</NavItem>}
           {enabled('purchases') && <NavItem to="/purchases">Purchases</NavItem>}
           {enabled('ulservice') && <NavItem to="/ulservice">UL Service</NavItem>}
           {enabled('accounting') && <NavItem to="/accounting">Accounting</NavItem>}
@@ -128,6 +130,7 @@ export default function App() {
           <Route path="/orders" element={<Guard mod="orders" comp={<PAGES.Orders />} />} />
           <Route path="/invoices" element={<Guard mod="invoices" comp={<PAGES.Invoices />} />} />
           <Route path="/projects" element={<Guard mod="projects" comp={<PAGES.Projects />} />} />
+          <Route path="/externalquotes" element={<Guard mod="externalquotes" comp={<PAGES.ExternalQuotes />} />} />
           <Route path="/purchases" element={<Guard mod="purchases" comp={<PAGES.Purchases />} />} />
           <Route path="/accounting" element={<Guard mod="accounting" comp={<PAGES.Accounting />} />} />
           <Route path="/settings" element={<Guard mod="settings" comp={<PAGES.Settings />} />} />
