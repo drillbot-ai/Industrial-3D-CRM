@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useLocation } from 'react-router-dom';
-import WorkOrdersGantt from "./WorkOrdersGantt";
+import WorkOrdersTimelinePro from "../components/WorkOrdersTimelinePro";
 import { api } from "../api";
 import SimpleChart from "../components/SimpleChart"; // se mantiene para Revenue line
 import { FunnelChart, EstimateStatusChart, PurchasesBarMini, RevenueBarMini } from "../components/FunnelStatusCharts";
@@ -39,7 +39,7 @@ export default function Dashboard() {
   const statusKey = Object.entries(estimateStatus).map(([k,v])=>k+':'+v).join('|');
   return (
     <div style={{ display:'flex', flexDirection:'column', gap:16 }}>
-      <section className="card" style={{display:'flex',flexDirection:'column',gap:12}}>
+  <section className="card" style={{display:'flex',flexDirection:'column',gap:12}}>
         <div className="row between" style={{ alignItems:'baseline' }}>
           <h2 style={{margin:0}}>Dashboard</h2>
           <div style={{fontSize:12,color:'#6B7280'}}>Updated {new Date().toLocaleTimeString()}</div>
@@ -120,13 +120,15 @@ export default function Dashboard() {
       </section>
 
       <section className="card" style={{display:'flex',flexDirection:'column',gap:12}}>
-        <Header small>Work Orders Timeline</Header>
-        {/* Pasamos tasks convirtiendo fechas string -> Date para el Gantt */}
-  <WorkOrdersGantt key={(data?.tasks||[]).map(t=>t.id).join('-')} tasks={(data?.tasks||[]).map(t=>({
-          ...t,
-          startDate: t.startDate ? new Date(t.startDate) : new Date(),
-          endDate: t.endDate ? new Date(t.endDate) : new Date(Date.now()+7*86400000),
-        }))} />
+        <Header small>Work Orders Timeline (Pro)</Header>
+        <WorkOrdersTimelinePro
+          key={(data?.tasks||[]).map(t=>t.id).join('-')}
+          tasks={(data?.tasks||[]).map(t=> ({
+            ...t,
+            startDate: t.startDate ? new Date(t.startDate) : new Date(),
+            endDate: t.endDate ? new Date(t.endDate) : new Date(Date.now()+7*86400000),
+          }))}
+        />
       </section>
     </div>
   );
