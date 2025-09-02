@@ -25,6 +25,8 @@ Name: modeClient; Description: "Install as Client"; GroupDescription: "Installat
 [Files]
 ; Asegúrate que la carpeta ..\release existe y contiene 'start-server.bat' y la carpeta runtime\node con node.exe
 Source: "..\release\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion; Excludes: "data\backups*;*.log"
+; Incluye start-server.bat explícitamente por si .gitignore lo omitía durante build
+Source: "..\release\start-server.bat"; DestDir: "{app}"; Flags: ignoreversion overwritereadonly
 ; Config templates
 Source: "config_server.json"; DestDir: "{app}"; DestName: "config.json"; Tasks: modeServer; Flags: ignoreversion
 Source: "config_client.json"; DestDir: "{app}"; DestName: "config.json"; Tasks: modeClient; Flags: ignoreversion
@@ -35,10 +37,11 @@ Name: "{app}\data\backups"
 Name: "{app}\data\uploads"
 
 [Icons]
-Name: "{group}\CRM"; Filename: "{cmd}"; Parameters: "/c start-server.bat"; WorkingDir: "{app}"; IconFilename: "{sys}\shell32.dll"; IconIndex: 2
-Name: "{commondesktop}\CRM"; Filename: "{cmd}"; Parameters: "/c start-server.bat"; WorkingDir: "{app}"; Tasks: modeClient or modeServer; IconFilename: "{sys}\shell32.dll"; IconIndex: 2
+; /k mantiene la ventana abierta para ver logs; el usuario puede cerrarla manualmente
+Name: "{group}\CRM"; Filename: "{cmd}"; Parameters: "/k start-server.bat"; WorkingDir: "{app}"; IconFilename: "{sys}\shell32.dll"; IconIndex: 2
+Name: "{commondesktop}\CRM"; Filename: "{cmd}"; Parameters: "/k start-server.bat"; WorkingDir: "{app}"; Tasks: modeClient or modeServer; IconFilename: "{sys}\shell32.dll"; IconIndex: 2
 
 [Run]
-Filename: "{cmd}"; Parameters: "/c start-server.bat"; WorkingDir: "{app}"; Description: "Launch CRM"; Flags: nowait postinstall skipifsilent
+Filename: "{cmd}"; Parameters: "/k start-server.bat"; WorkingDir: "{app}"; Description: "Launch CRM"; Flags: postinstall skipifsilent
 
 ; End portable variant

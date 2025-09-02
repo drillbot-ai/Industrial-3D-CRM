@@ -45,10 +45,12 @@ Name: "{app}\\data\\uploads"
 [Icons]
 Name: "{group}\\CRM"; Filename: "{cmd}"; Parameters: "/c {#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{sys}\\shell32.dll"; IconIndex: 2
 Name: "{commondesktop}\\CRM"; Filename: "{cmd}"; Parameters: "/c {#MyAppExeName}"; WorkingDir: "{app}"; Tasks: modeClient or modeServer; IconFilename: "{sys}\\shell32.dll"; IconIndex: 2
-
+; /k mantiene la consola abierta para ver logs
+Name: "{group}\CRM"; Filename: "{cmd}"; Parameters: "/k {#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{sys}\shell32.dll"; IconIndex: 2
+Name: "{commondesktop}\CRM"; Filename: "{cmd}"; Parameters: "/k {#MyAppExeName}"; WorkingDir: "{app}"; Tasks: modeClient or modeServer; IconFilename: "{sys}\shell32.dll"; IconIndex: 2
 [Run]
 Filename: "{cmd}"; Parameters: "/c {#MyAppExeName}"; WorkingDir: "{app}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
-
+Filename: "{cmd}"; Parameters: "/k {#MyAppExeName}"; WorkingDir: "{app}"; Description: "Launch {#MyAppName}"; Flags: postinstall skipifsilent
 [Code]
 var
   DataDirPage: TInputDirWizardPage;
