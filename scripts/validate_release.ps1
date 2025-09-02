@@ -17,7 +17,8 @@
 #>
 param(
   [switch]$Portable,
-  [switch]$VerboseList
+  [switch]$VerboseList,
+  [switch]$RequireChromium
 )
 
 Set-StrictMode -Version Latest
@@ -71,7 +72,8 @@ $chromiumExe = Get-ChildItem -ErrorAction SilentlyContinue -Path (Join-Path $rel
 if($chromiumExe){
   $findings += Info("Chromium encontrado: $($chromiumExe.FullName)")
 } else {
-  $findings += Warn('Chromium de Puppeteer no localizado; primer PDF puede tardar descargando.')
+  if($RequireChromium){ $findings += Fail('FALTA Chromium; ejecute: node scripts/prewarm_chromium.mjs') }
+  else { $findings += Warn('Chromium de Puppeteer no localizado; primer PDF puede tardar descargando.') }
 }
 
 # Modo (si existe config.json)
