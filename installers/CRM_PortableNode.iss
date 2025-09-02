@@ -4,7 +4,7 @@
 AppId={{9E9F5D54-1F8A-4E8F-AB73-3F7E4A0E55A2}}
 AppName=CRM
 AppVersion=1.0.0
-AppPublisher=
+AppPublisher=Your Company Name
 DefaultDirName={autopf}\CRMApp
 DefaultGroupName=CRM
 DisableProgramGroupPage=yes
@@ -13,6 +13,9 @@ OutputBaseFilename=CRMSetup_PortableNode
 Compression=lzma
 SolidCompression=yes
 WizardStyle=modern
+; --- Code Signing (opcional) ---
+;SignTool=sign /fd sha256 /f "certs\\code_signing.pfx" /p $q$ENV(SIGN_PFX_PASS)$q /tr http://timestamp.digicert.com /td sha256 $f
+;SignedUninstaller=yes
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"

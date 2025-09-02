@@ -3,7 +3,7 @@
 
 #define MyAppName "CRM"
 #define MyAppVersion "1.0.0"
-#define MyAppPublisher ""
+#define MyAppPublisher "Your Company Name"
 #define MyAppExeName "start-server.bat"
 ; Ahora empaquetamos la carpeta release completa (incluye public, src, node_modules, server.cjs, start-server.bat)
 ; Si añades node portable colócalo dentro de release\runtime\node antes de compilar.
@@ -22,6 +22,14 @@ OutputBaseFilename=CRMSetup
 Compression=lzma
 SolidCompression=yes
 WizardStyle=modern
+; --- Code Signing (opcional) ---
+; Descomenta y ajusta para firmar automáticamente tras compilar.
+; Requisitos: tener signtool.exe (Windows SDK) y un certificado (.pfx) válido.
+; 1) Coloca tu certificado: certs\code_signing.pfx
+; 2) Establece variable de entorno SIGN_PFX_PASS con la contraseña (o reemplaza /p ...)
+; 3) Quita el punto y coma de la línea SignTool.
+;SignTool=sign /fd sha256 /f "certs\\code_signing.pfx" /p $q$ENV(SIGN_PFX_PASS)$q /tr http://timestamp.digicert.com /td sha256 $f
+;SignedUninstaller=yes
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
