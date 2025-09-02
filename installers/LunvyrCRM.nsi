@@ -1,13 +1,13 @@
-; NSIS Script for Lunvyr CRM (Server / Client Mode)
+; NSIS Script for CRM (Server / Client Mode)
 ; Requires NSIS 3+
 
-!define APPNAME "Lunvyr CRM"
+!define APPNAME "CRM"
 !define APPVER "1.0.0"
-!define EXE_NAME "lunvyr-crm.exe"
-!define EXE_SOURCE "..\dist_exe\lunvyr-crm.exe"
+!define EXE_NAME "crm-app.exe"
+!define EXE_SOURCE "..\dist_exe\crm-app.exe"
 
-OutFile "LunvyrCRMSetup.exe"
-InstallDir "$PROGRAMFILES\LunvyrCRM"
+OutFile "CRMSetup.exe"
+InstallDir "$PROGRAMFILES\CRMApp"
 RequestExecutionLevel admin
 Name "${APPNAME}"
 
@@ -29,7 +29,7 @@ Section "Core Files" SEC01
 SectionEnd
 
 Section "Start Menu Shortcut" SEC02
-  CreateShortCut "$SMPROGRAMS\Lunvyr CRM.lnk" "$INSTDIR\${EXE_NAME}" "" "$INSTDIR\${EXE_NAME}" 0
+  CreateShortCut "$SMPROGRAMS\CRM.lnk" "$INSTDIR\${EXE_NAME}" "" "$INSTDIR\${EXE_NAME}" 0
 SectionEnd
 
 ; ----- Mode selection page -----

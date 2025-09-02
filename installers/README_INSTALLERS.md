@@ -1,79 +1,82 @@
 # Installers (Server / Client Mode)
 
-This folder contains two example installer scripts:
+Two example installer scripts (you can rename them to remove brand traces):
 
-1. `LunvyrCRM.iss`  (Inno Setup) – single installer offering Server or Client mode.
-2. `LunvyrCRM.nsi`  (NSIS) – alternative script with similar behavior.
+1. `LunvyrCRM.iss`  (Inno Setup) – choose Server or Client mode (rename to `CRM.iss` if white‑labeling).
+2. `LunvyrCRM.nsi`  (NSIS) – alternative script (rename to `CRM.nsi`).
 
-Both generate a `config.json` at install time:
+Both create a `config.json` at install time.
 
-Server config:
+Server config example:
 ```json
-{ "mode": "server", "port": 4000, "host": "0.0.0.0", "dataDir": "C:/LunvyrData" }
+{ "mode": "server", "port": 4000, "host": "0.0.0.0", "dataDir": "C:/CRMData" }
 ```
-Client config:
+Client config example:
 ```json
 { "mode": "client", "serverUrl": "http://SERVER_OR_IP:4000" }
 ```
 
 ## Prerequisites
 
-Build the executable first (or use Node runtime):
+Build the executable (or run with Node directly):
 
 ```powershell
 npm run build:release
 npm i -D pkg
-npx pkg release/package.json --targets node18-win-x64 --output dist_exe/lunvyr-crm.exe
+npx pkg release/package.json --targets node18-win-x64 --output dist_exe/crm-app.exe
 ```
 
 You will have:
 ```
-dist_exe/lunvyr-crm.exe
+dist_exe/crm-app.exe
 release/config.server.template.json
 release/config.client.template.json
 ```
 
 ## Inno Setup Usage
 
-1. Install Inno Setup (https://jrsoftware.org/isinfo.php).
-2. Open `LunvyrCRM.iss`.
-3. Adjust the constant `SourceExePath` if needed (points to built exe).
-4. Compile → produces `Output/LunvyrCRMSetup.exe`.
+1. Install Inno Setup.
+2. Open `LunvyrCRM.iss` (rename to `CRM.iss` if desired).
+3. Adjust `SourceExePath` if needed.
+4. Compile → output `Output/CRMSetup.exe`.
 
-During installation user selects:
-* Install as Server OR Client.
-* (Server) picks Data Directory.
-* (Client) enters Server URL.
-
-Installer writes `config.json` accordingly.
+Wizard steps:
+- Pick Server or Client.
+- Server: choose Data Directory.
+- Client: enter Server URL.
 
 ## NSIS Usage
 
-1. Install NSIS (https://nsis.sourceforge.io/Download).
-2. Open `LunvyrCRM.nsi` in MakeNSISW.
-3. Adjust the `!define EXE_SOURCE` path if needed.
-4. Compile → `LunvyrCRMSetup.exe`.
+1. Install NSIS 3+.
+2. Open `LunvyrCRM.nsi` (or renamed `CRM.nsi`).
+3. Adjust `!define EXE_SOURCE` if path differs.
+4. Compile → `CRMSetup.exe`.
 
-NSIS script shows pages for Mode selection, Data dir / Server URL.
+Pages: Mode selection → (Server) data dir → (Client) server URL.
 
 ## Post-Install
 
-Server: Creates Start Menu shortcut launching the exe (working dir = install dir). Data directory can be external (UNC or drive path).
+Server: shortcut launches executable; serves on configured port; data stored under chosen directory.
 
-Client: Shortcut launches exe; exe reads `config.json` (mode client) and opens browser to server URL.
+Client: shortcut launches executable in client mode; it opens browser pointing to configured server URL.
+
+Edit `config.json` to switch modes manually (change `mode` and either `dataDir` or `serverUrl`).
 
 ## Updating
 
-To upgrade: stop server, run new installer (Server mode) pointing to SAME existing data directory; config.json preserved unless you choose to overwrite.
+Rebuild exe, compile new installer, run in Server mode targeting SAME data directory (it keeps existing data). For client machines just reinstall over previous directory.
 
 ## Silent Install (Inno Setup)
 
+```powershell
+CRMSetup.exe /VERYSILENT /TASKS="modeServer" /DIR="C:\CRMApp" /LOG=install.log
 ```
-LunvyrCRMSetup.exe /VERYSILENT /TASKS="modeServer" /DIR="C:\\LunvyrCRM" /LOG=install.log
-```
-Then drop a prepared `config.json` in place or use a post-install script.
+
+Then (optional) drop a pre-generated `config.json` before first launch.
 
 ## Notes
-* If distributing only client, you can strip server-only files to reduce size.
-* For code signing integrate signtool in the installer script (Inno: `SignTool=` directive).
-* For future DB migration you won’t need installer changes (config schema stable).
+
+- Rename scripts / output filenames to align with your branding.
+- Add code signing via `SignTool=` (Inno) or `/SIGNTOOL` (NSIS with plugins) if required.
+- To slim a pure client installer you can omit server public assets.
+- Future DB migration should not affect installer (config schema stable).

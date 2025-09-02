@@ -1,24 +1,24 @@
-; Inno Setup Script for Lunvyr CRM (Server / Client Mode)
+; Inno Setup Script for CRM (Server / Client Mode)
 ; Build with Inno Setup Compiler
 
-#define MyAppName "Lunvyr CRM"
+#define MyAppName "CRM"
 #define MyAppVersion "1.0.0"
-#define MyAppPublisher "Lunvyr"
-#define MyAppExeName "lunvyr-crm.exe"
+#define MyAppPublisher ""
+#define MyAppExeName "crm-app.exe"
 ; Adjust path to compiled exe (relative or absolute)
-; Example assumes you ran pkg and have dist_exe\lunvyr-crm.exe
-#define SourceExePath "..\\dist_exe\\lunvyr-crm.exe"
+; Example assumes you ran pkg and have dist_exe\crm-app.exe
+#define SourceExePath "..\\dist_exe\\crm-app.exe"
 
 [Setup]
 AppId={{5F7D145F-3C69-4F0D-9D01-8F6F8F0AB0A6}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
-DefaultDirName={pf}\\LunvyrCRM
-DefaultGroupName=Lunvyr CRM
+DefaultDirName={pf}\\CRMApp
+DefaultGroupName=CRM
 DisableProgramGroupPage=yes
 OutputDir=Output
-OutputBaseFilename=LunvyrCRMSetup
+OutputBaseFilename=CRMSetup
 Compression=lzma
 SolidCompression=yes
 WizardStyle=modern
@@ -36,8 +36,8 @@ Source: "{#SourceExePath}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\\release\\src\\public\\*"; DestDir: "{app}\\public"; Flags: recursesubdirs ignoreversion
 
 [Icons]
-Name: "{group}\\Lunvyr CRM"; Filename: "{app}\\{#MyAppExeName}"; WorkingDir: "{app}"
-Name: "{commondesktop}\\Lunvyr CRM"; Filename: "{app}\\{#MyAppExeName}"; Tasks: modeClient or modeServer
+Name: "{group}\\CRM"; Filename: "{app}\\{#MyAppExeName}"; WorkingDir: "{app}"
+Name: "{commondesktop}\\CRM"; Filename: "{app}\\{#MyAppExeName}"; Tasks: modeClient or modeServer
 
 [Run]
 Filename: "{app}\\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent

@@ -13,7 +13,7 @@
  *
  * Para crear un .exe se sugiere instalar global o dev dep: pkg
  *    npm i -D pkg
- * Luego:  npx pkg release/package.json --targets node18-win-x64 --output dist_exe/lunvyr-crm
+ * Luego:  npx pkg release/package.json --targets node18-win-x64 --output dist_exe/crm-app
  */
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -38,7 +38,7 @@ function run(cmd, cwd=root){
 }
 
 (async ()=>{
-  console.log('== Build release Lunvyr CRM ==');
+  console.log('== Build release CRM ==');
   // 1. Build frontend
   run('npm install', frontendDir);
   run('npm run build', frontendDir);
@@ -74,10 +74,10 @@ function run(cmd, cwd=root){
   // 4. package.json minimal para runtime
   const backendPkg = JSON.parse(fs.readFileSync(path.join(backendDir,'package.json'),'utf8'));
   const runtimePkg = {
-    name: 'lunvyr-crm-runtime',
+    name: 'crm-runtime',
     version: backendPkg.version,
     type: 'module',
-    bin: { 'lunvyr-crm': 'server.js' },
+  bin: { 'crm-app': 'server.js' },
     dependencies: backendPkg.dependencies,
     pkg: {
       assets: [
@@ -100,5 +100,5 @@ function run(cmd, cwd=root){
   console.log('\n[build] Release listo en ./release');
   console.log('Para empaquetar en .exe (requiere pkg):');
   console.log('  npm i -D pkg');
-  console.log('  npx pkg release/package.json --targets node18-win-x64 --output dist_exe/lunvyr-crm');
+  console.log('  npx pkg release/package.json --targets node18-win-x64 --output dist_exe/crm-app');
 })();

@@ -1,6 +1,19 @@
 {
+  "name": "crm-monorepo",
+  "private": true,
+  "version": "0.4.0",
+  "description": "Orchestration scripts for building the CRM (frontend + backend)",
+  "scripts": {
+  "build:release": "node build_release.mjs",
+  "build:release:api": "node build_release.mjs --api-base=%VITE_API_BASE%",
+  "package:exe": "npm run build:release && npx pkg release/package.json --targets node18-win-x64 --output dist_exe/crm-app && node copy_chromium.mjs"
+  },
   "dependencies": {
+    "fs-extra": "^11.3.1",
     "html2pdf.js": "^0.11.2",
     "recharts": "^3.1.2"
+  },
+  "devDependencies": {
+    "pkg": "^5.8.1"
   }
 }
