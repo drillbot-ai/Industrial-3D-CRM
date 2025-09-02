@@ -6,7 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import Cropper from 'cropperjs';
 import 'cropperjs/dist/cropper.css';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { api, estimateHtmlUrl, estimatePdfUrl, toFileUrl, uploadFile } from "../api"; // api.addOrder usado para crear Work Order
+import { api, estimateHtmlUrl, estimatePdfUrl, toFileUrl, uploadFile } from "../api"; // api.addOrder used to create Work Order
 import "./estimates.css";
 
 const uid = () => (crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -65,7 +65,7 @@ function ItemImage({ value, onChange }) {
   }
 
   return (<>
-    <div className="imgbox" tabIndex={0} ref={boxRef} title="Click, pega (Ctrl+V), arrastra o suelta imagen">
+  <div className="imgbox" tabIndex={0} ref={boxRef} title="Click, paste (Ctrl+V), drag or drop image">
   {value ? <img src={toFileUrl(value)} alt="" style={{cursor:'pointer'}} onClick={recropExisting} /> : <div className="ph">Drop / Paste / Click</div>}
       <div className="imgactions">
         <button className="btn small" onClick={()=>inputRef.current?.click()}>Upload</button>
@@ -81,7 +81,7 @@ function ItemImage({ value, onChange }) {
             <img ref={cropperRef} src={cropModal.src} onLoad={initCropper} alt="crop" style={{maxWidth:'100%'}} />
           </div>
           <div className="modal-foot" style={{display:'flex', justifyContent:'space-between'}}>
-            <div style={{fontSize:12,color:'#6b7280'}}>Ajusta el recorte y presiona Apply</div>
+            <div style={{fontSize:12,color:'#6b7280'}}>Adjust the crop and press Apply</div>
             <div className="row" style={{gap:8}}>
               <button className="btn" onClick={()=>setCropModal(null)}>Cancel</button>
               <button className="btn primary" onClick={applyCrop}>Apply</button>
@@ -99,7 +99,7 @@ function ItemRow({ it, i, products, onUpdate, onRemove }) {
 
   function onPickProduct(e) {
     const id = e.target.value;
-    // asegurar comparación flexible (número vs string)
+  // ensure flexible comparison (number vs string)
     const p = products.find(x => String(x.id) === String(id));
     if (!p) {
       set("productId", null);
@@ -140,9 +140,16 @@ function ItemRow({ it, i, products, onUpdate, onRemove }) {
         </div>
         <div style={{flex:1}}>
           <div className="row">
-            <select className="input" value={it.type} onChange={(e)=>set("type", e.target.value)}>
+            <select className="input" value={it.type} onChange={(e)=>{
+              const val = e.target.value;
+              if (val === 'lampshade' && !it.specsSnapshot?.lsShape) {
+                set("specsSnapshot", { ...(it.specsSnapshot||{}), lsShape: 'drum' });
+              }
+              set("type", val);
+            }}>
               <option value="product">product</option>
               <option value="custom">custom</option>
+              <option value="lampshade">lampshade</option>
             </select>
 
             {isProduct ? (
@@ -165,7 +172,7 @@ function ItemRow({ it, i, products, onUpdate, onRemove }) {
             <input className="input" placeholder="Notes" value={it.notes || ""} onChange={(e)=>set("notes", e.target.value)} />
           </div>
 
-          {showSpecs && (
+          {showSpecs && it.type !== 'lampshade' && (
             <div className="estimates-modal specsgrid">
               <label><span>Material</span>
                 <input className="input" value={it.specsSnapshot?.material||""} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, material:e.target.value}})} />
@@ -225,6 +232,79 @@ function ItemRow({ it, i, products, onUpdate, onRemove }) {
               </label>
             </div>
           )}
+          {showSpecs && it.type === 'lampshade' && (
+            <div className="estimates-modal specsgrid">
+              <label><span>Shape</span>
+                <select className="input" value={it.specsSnapshot?.lsShape||'drum'} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, lsShape:e.target.value}})}>
+                  <option value="drum">Drum</option>
+                  <option value="taper">Taper</option>
+                  <option value="oval">Oval</option>
+                  <option value="square">Square</option>
+                  <option value="rectangular">Rectangular</option>
+                  <option value="custom">Custom</option>
+                </select>
+              </label>
+              {(() => {
+                const sp = it.specsSnapshot||{}; const sh = sp.lsShape||'drum';
+                if (sh === 'drum') return (
+                  <>
+                    <label><span>Diameter</span><input className="input" value={sp.lsDimDiameter||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimDiameter:e.target.value}})} /></label>
+                    <label><span>Height</span><input className="input" value={sp.lsDimHeight||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimHeight:e.target.value}})} /></label>
+                  </>
+                );
+                if (sh === 'taper') return (
+                  <>
+                    <label><span>Top</span><input className="input" value={sp.lsDimTop||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimTop:e.target.value}})} /></label>
+                    <label><span>Bottom</span><input className="input" value={sp.lsDimBottom||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimBottom:e.target.value}})} /></label>
+                    <label><span>Height</span><input className="input" value={sp.lsDimHeight||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimHeight:e.target.value}})} /></label>
+                  </>
+                );
+                if (sh === 'oval') return (
+                  <>
+                    <label><span>Side 1 Top</span><input className="input" value={sp.lsDimSide1Top||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimSide1Top:e.target.value}})} /></label>
+                    <label><span>Side 2 Top</span><input className="input" value={sp.lsDimSide2Top||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimSide2Top:e.target.value}})} /></label>
+                    <label><span>Side 1 Bottom</span><input className="input" value={sp.lsDimSide1Bottom||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimSide1Bottom:e.target.value}})} /></label>
+                    <label><span>Side 2 Bottom</span><input className="input" value={sp.lsDimSide2Bottom||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimSide2Bottom:e.target.value}})} /></label>
+                    <label><span>Height</span><input className="input" value={sp.lsDimHeight||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimHeight:e.target.value}})} /></label>
+                  </>
+                );
+                if (sh === 'square' || sh === 'rectangular') return (
+                  <>
+                    <label><span>Side A</span><input className="input" value={sp.lsDimSideA||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimSideA:e.target.value}})} /></label>
+                    <label><span>Side B</span><input className="input" value={sp.lsDimSideB||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimSideB:e.target.value}})} /></label>
+                    <label><span>Height</span><input className="input" value={sp.lsDimHeight||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimHeight:e.target.value}})} /></label>
+                  </>
+                );
+                if (sh === 'custom') return (
+                  <label style={{gridColumn:'span 3'}}><span>Custom Dimensions</span><input className="input" value={sp.lsDimCustom||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimCustom:e.target.value}})} /></label>
+                );
+                return null;
+              })()}
+              <label><span>Sink</span><input className="input" value={(it.specsSnapshot||{}).lsSink||''} onChange={e=>onUpdate({...it, specsSnapshot:{...(it.specsSnapshot||{}), lsSink:e.target.value}})} /></label>
+              <label><span>Material</span>
+                <select className="input" value={it.specsSnapshot?.lsMaterial||''} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, lsMaterial:e.target.value}})}>
+                  <option value="">—</option>
+                  <option value="Paper">Paper</option>
+                  <option value="Linen">Linen</option>
+                  <option value="Silk">Silk</option>
+                  <option value="Parchment">Parchment</option>
+                  <option value="Custom">Custom</option>
+                </select>
+              </label>
+              <label><span>Trim</span><input className="input" value={it.specsSnapshot?.lsTrim||''} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, lsTrim:e.target.value}})} /></label>
+              <label><span>Shade Mechanism</span>
+                <select className="input" value={it.specsSnapshot?.lsMechanism||''} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, lsMechanism:e.target.value}})}>
+                  <option value="">—</option>
+                  <option value="Harp">Harp</option>
+                  <option value="Small Euro Fitter">Small Euro Fitter</option>
+                  <option value="Medium Euro Fitter">Medium Euro Fitter</option>
+                  <option value="Large Euro Fitter">Large Euro Fitter</option>
+                </select>
+              </label>
+              <label><span>Spider Finish</span><input className="input" value={it.specsSnapshot?.lsSpiderFinish||''} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, lsSpiderFinish:e.target.value}})} /></label>
+              <label><span>Diffuser</span><input className="input" value={it.specsSnapshot?.lsDiffuser||''} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, lsDiffuser:e.target.value}})} /></label>
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -246,7 +326,7 @@ export default function Estimates() {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [edit, setEdit] = useState(null);
-  // Preview modal (unificado con ClientDashboard)
+  // Unified preview modal (shared logic with ClientDashboard)
   const [previewHtml, setPreviewHtml] = useState("");
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewTitle, setPreviewTitle] = useState("");
@@ -286,7 +366,7 @@ export default function Estimates() {
       const [es, cs, cts, ps, st] = await Promise.all([
         api.estimates(), api.clients(), api.contacts(), api.products(), api.settings()
       ]);
-      // Enriquecer estimates si faltan clientName/contactName
+  // Enrich estimates if clientName/contactName missing
       const enriched = es.map(e => ({
         ...e,
         clientName: e.clientName || cs.find(c=>String(c.id)===String(e.clientId))?.name || "",
@@ -295,7 +375,7 @@ export default function Estimates() {
       }));
       setRows(enriched); setClients(cs); setContacts(cts); setProducts(ps); setSettings(st);
       if (st?.tax?.defaultRate) setForm(s=>({ ...s, taxRate: st.tax.defaultRate }));
-      // Abrir modal si viene ?openEstimate=ID
+  // Open modal if ?openEstimate=ID present
       const openId = searchParams.get('openEstimate');
       if (openId) {
         const found = enriched.find(e => String(e.id) === String(openId));
@@ -396,9 +476,6 @@ export default function Estimates() {
       validityWeeks: r.validityWeeks || 3,
       terms: r.terms || "",
       notes: r.notes || "",
-  sidemark: r.sidemark || "",
-  po: r.po || "",
-  createdBy: r.createdBy || "",
       items: (r.items || []).map(x => ({ ...x, id: x.id || uid() }))
     });
     setOpen(true);
@@ -409,7 +486,7 @@ export default function Estimates() {
       setSaving(true);
       const payload = {
         ...form,
-        number: undefined, // el backend asigna al guardar
+  number: undefined, // backend assigns when saving
         clientName: clients.find(c=>c.id===form.clientId)?.name || "",
   contactName: contacts.find(ct=>ct.id===form.contactId)?.name || "",
   status: form.status || "Draft"
@@ -468,8 +545,8 @@ export default function Estimates() {
   async function createWorkOrderFromEstimate(est) {
     try {
       if (!est?.id) return alert('No estimate ID');
-      if (est.workOrderId) return alert('Work Order ya vinculado');
-      // Construir payload básico para order
+  if (est.workOrderId) return alert('Work Order already linked');
+  // Build basic payload for order
       const clientObj = clients.find(c=>String(c.id)===String(est.clientId));
       const orderPayload = {
         type: 'Work Order',
@@ -481,25 +558,25 @@ export default function Estimates() {
         status: 'Open'
       };
       const order = await api.addOrder(orderPayload);
-      // Vincular en estimate
+  // Link to estimate
       await api.updEstimate(est.id, { workOrderId: order.id });
       setRows(rs => rs.map(e => e.id===est.id ? { ...e, workOrderId: order.id } : e));
       if (edit && edit.id === est.id) setEdit(ed => ({ ...ed, workOrderId: order.id }));
       alert('Work Order creado: ' + (order.number || order.id));
     } catch (e) {
-      alert('Error creando Work Order: ' + e.message);
+  alert('Error creating Work Order: ' + e.message);
     }
   }
 
   async function createInvoiceFromEstimate(est) {
     try {
       if (!est?.id) return alert('No estimate ID');
-      if (est.invoiceId) return alert('Invoice ya vinculado');
+  if (est.invoiceId) return alert('Invoice already linked');
       const payload = {
         estimateId: est.id,
         clientName: est.clientName || clients.find(c=>String(c.id)===String(est.clientId))?.name || '',
         number: '(auto)',
-  // No enviar items para que el backend clone correctamente
+  // Do not send items so backend can clone correctly
       };
       const invoice = await api.addInvoice(payload);
       await api.updEstimate(est.id, { invoiceId: invoice.id });
@@ -509,7 +586,7 @@ export default function Estimates() {
       // Navegar a invoices y abrir modal
       navigate(`/invoices?openInvoice=${invoice.id}`);
     } catch (e) {
-      alert('Error creando Invoice: ' + e.message);
+  alert('Error creating Invoice: ' + e.message);
     }
   }
 
@@ -666,7 +743,20 @@ export default function Estimates() {
                 </div>
 
                 <div>
-                  <select className="input" value={form.clientId} onChange={(e)=>setField("clientId", e.target.value)}>
+                  <select
+                    className="input"
+                    value={form.clientId}
+                    onChange={(e)=>{
+                      const id = e.target.value;
+                      const clientObj = clients.find(c=> String(c.id) === String(id));
+                      // Auto apply taxes if client is NOT tax-exempt
+                      setForm(s=> ({
+                        ...s,
+                        clientId: id,
+                        applyTaxes: !clientObj?.resale?.taxExempt
+                      }));
+                    }}
+                  >
                     <option value="">— select client —</option>
                     {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
@@ -686,8 +776,8 @@ export default function Estimates() {
                 <div>
                   <select className="input" value={form.createdBy||''} onChange={e=>setField('createdBy', e.target.value)}>
                     <option value="">— created by —</option>
-                    {securityUsers.map(u=> <option key={u.id} value={u.name}>{u.name}{u.role?` (${u.role})`:''}</option>)}
-                    {form.createdBy && !securityUsers.some(u=>u.name===form.createdBy) && <option value={form.createdBy}>{form.createdBy} (legacy)</option>}
+                    {securityUsers.map(u=> <option key={u.id} value={u.name}>{u.name}</option>)}
+                    {form.createdBy && !securityUsers.some(u=>u.name===form.createdBy) && <option value={form.createdBy}>{form.createdBy}</option>}
                   </select>
                 </div>
               </div>

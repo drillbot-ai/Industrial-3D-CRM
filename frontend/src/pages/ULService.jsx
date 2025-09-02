@@ -3,9 +3,11 @@ import React, { useEffect, useState } from "react";
 import { toFileUrl } from "../api";
 import { api } from "../api";
 
+// Added Client column after Image
 const COLUMNS = [
   { key: "id", label: "ID" },
   { key: "imageUrl", label: "Image" },
+  { key: "client", label: "Client" },
   { key: "name", label: "Name" },
   { key: "categoria", label: "Category" },
   { key: "socket", label: "Socket base" },
@@ -14,7 +16,7 @@ const COLUMNS = [
   { key: "rated", label: "Dry/Damp/Wet" },
 ];
 
-function ULServiceTable({ items, onEdit, onDelete }) {
+function ULServiceTable({ items, estimates, clients, onEdit, onDelete }) {
   return (
     <table className="table">
       <thead>
@@ -28,6 +30,13 @@ function ULServiceTable({ items, onEdit, onDelete }) {
           <tr key={item.id}>
             <td>{item.id}</td>
             <td>{item.imageUrl ? <img className="thumb" src={toFileUrl(item.imageUrl)} alt="" style={{width:48, height:48, objectFit:"contain", borderRadius:6, border:'1px solid #eee', background:'#fafafa'}} /> : "—"}</td>
+            <td>{(() => { 
+              const est = estimates.find(e=>String(e.id)===String(item.estimateId));
+              if (!est) return '—';
+              // Prefer clientName already enriched on estimate; fallback to clients list by clientId
+              const name = est.clientName || clients.find(c=>String(c.id)===String(est.clientId))?.name;
+              return name || '—';
+            })()}</td>
             <td>{item.name}</td>
             <td>{item.categoria}</td>
             <td>{item.socket}</td>
@@ -70,6 +79,7 @@ export default function ULService() {
   const [editId, setEditId] = useState(null);
   const [estimates, setEstimates] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [clients, setClients] = useState([]);
   const [selectedEstimate, setSelectedEstimate] = useState("");
   const [ulItems, setUlItems] = useState([]);
   const [selectedUlItem, setSelectedUlItem] = useState("");
@@ -80,12 +90,14 @@ export default function ULService() {
   useEffect(()=>{ reload(); },[]);
   useEffect(()=>{
     async function fetchData() {
-      const [estimatesData, ordersData] = await Promise.all([
+      const [estimatesData, ordersData, clientsData] = await Promise.all([
         api.estimates(),
-        api.orders()
+        api.orders(),
+        api.clients()
       ]);
       setEstimates(estimatesData);
       setOrders(ordersData);
+      setClients(clientsData);
     }
     fetchData();
   },[]);
@@ -157,7 +169,7 @@ export default function ULService() {
         <h2 style={{flex:1}}>UL Service</h2>
         <button className="btn primary" onClick={openNew}>+ Add UL Item</button>
       </div>
-      <ULServiceTable items={items} onEdit={openEdit} onDelete={onDelete} />
+  <ULServiceTable items={items} estimates={estimates} clients={clients} onEdit={openEdit} onDelete={onDelete} />
       {open && (
         <div className="modal-backdrop" onClick={()=>setOpen(false)}>
           <div className="modal modal-wide" onClick={e=>e.stopPropagation()}>
