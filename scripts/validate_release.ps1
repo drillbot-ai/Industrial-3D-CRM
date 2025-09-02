@@ -89,8 +89,8 @@ try {
   if($nodeVer){ $findings += Info("Node en PATH: $nodeVer") }
 } catch {}
 
-$errors = $findings | Where-Object { $_.Type -eq 'ERROR' }
-$warns  = $findings | Where-Object { $_.Type -eq 'WARN' }
+$errors = @($findings | Where-Object { $_.Type -eq 'ERROR' })
+$warns  = @($findings | Where-Object { $_.Type -eq 'WARN' })
 
 Write-Host '--- Resultados ---'
 foreach($f in $findings){
