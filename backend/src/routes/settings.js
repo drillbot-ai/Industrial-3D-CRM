@@ -10,7 +10,7 @@ export default function settingsRouter(app) {
   const r = Router();
 
   r.get("/", async (_req, res) => {
-    const def = { brand: "LUNVYR", brandColor: "#111827", taxRateNYC: 0.08875,
+  const def = { brand: "", brandColor: "#111827", taxRateNYC: 0.08875,
       backgroundColor:'#f8fafc', surfaceColor:'#ffffff', textColor:'#111111', textMutedColor:'#4b5563', borderColor:'#e5e7eb',
       fontTitle:'"Cinzel", serif', fontSubtitle:'"Cinzel", serif', fontBody:'system-ui, sans-serif', fontAccent:'"Cinzel", serif',
   modules: { clients:true, contacts:true, components:true, products:true, inventory:true, estimates:true, orders:true, invoices:true, projects:true, purchases:true, ulservice:true, accounting:true, receivedpickup:true, dashboard:true, files:true, settings:true },

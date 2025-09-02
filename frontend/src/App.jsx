@@ -65,7 +65,7 @@ function Layout({ children }) {
   const [modulesEnabled, setModulesEnabled] = React.useState({});
   React.useEffect(() => {
     const load = () => import("./api").then(({ api }) => api.getSettings().then(s => {
-      setBrand(s?.company || "LUNVYR");
+  setBrand(s?.company || "");
       setModulesEnabled(s.modules || {});
       window.__APP_SETTINGS = { ...(window.__APP_SETTINGS||{}), ...s };
     }));

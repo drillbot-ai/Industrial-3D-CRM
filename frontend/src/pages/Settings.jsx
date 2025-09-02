@@ -14,7 +14,7 @@ export default function Settings(){
   const [numbering, setNumbering] = useState({ estimates:{}, invoices:{}, workOrders:{}, pickups:{}, ul:{} });
   const [backupConfig, setBackupConfig] = useState({ auto:false, intervalMinutes:60, retention:{ maxBackups:30, maxDays:90, maxTotalSizeMB:1024 } });
   const [s, setS] = useState({
-    company: "LUNVYR",
+  company: "",
     brandColor: "#111827",
     accentColor: '#e8d9b8',
     taxRateNYC: 0.08875,
@@ -87,10 +87,10 @@ export default function Settings(){
       try {
         const brandEl = document.querySelector('.sidebar .brand');
         if (brandEl) {
-          brandEl.innerHTML = `${(fresh.company || 'LUNVYR')} <span style="font-size:12px;opacity:.8">CRM</span>`;
+          brandEl.innerHTML = `${(fresh.company || '')} <span style="font-size:12px;opacity:.8">CRM</span>`;
         }
         if (typeof window.__forceSidebarBrand === 'function') {
-          window.__forceSidebarBrand(fresh.company || 'LUNVYR');
+          window.__forceSidebarBrand(fresh.company || '');
         }
       } catch {}
     }

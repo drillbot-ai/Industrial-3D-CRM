@@ -10,12 +10,12 @@ function wrapText(doc, text, x, y, maxWidth, lineHeight) {
 
 export async function estimatePDF(estimate, settings = {}, client = {}) {
   const doc = new jsPDF({ unit: "pt", format: "letter" });
-  const brand = settings?.brand || { name: "LUNVYR", color: "#111827" };
+  const brand = settings?.brand || { name: "", color: "#111827" };
 
   // Header
   doc.setFontSize(18);
   doc.setTextColor(17, 24, 39);
-  doc.text(brand.name || "LUNVYR", 40, 50);
+  doc.text(brand.name || "", 40, 50);
 
   doc.setFontSize(10);
   doc.setTextColor(100);

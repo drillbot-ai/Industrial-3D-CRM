@@ -1,7 +1,7 @@
 import { jsPDF } from "jspdf";
 
 export function invoicePDF(inv, settings = {}) {
-  const brand = settings.brand?.name || "LUNVYR Lighting";
+  const brand = settings.brand?.name || "";
   const color = settings.brand?.color || "#B2956D";
   const taxPct = settings.tax || 0.08875;
 
@@ -76,7 +76,7 @@ export function invoicePDF(inv, settings = {}) {
   doc.text("$" + total.toFixed(2), W - M - 40, y, { align: "right" }); y += 26;
 
   doc.setFontSize(10); doc.setTextColor("#444");
-  doc.text("Terms: Net 15. Please make checks payable to LUNVYR.", M, y); y += 14;
+  doc.text("Terms: Net 15.", M, y); y += 14;
   doc.text("Thank you for your business.", M, y);
 
   doc.output("dataurlnewwindow");

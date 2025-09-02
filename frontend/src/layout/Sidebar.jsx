@@ -5,21 +5,21 @@ export default function Sidebar(){
   const [brand, setBrand] = React.useState(()=> (window.__APP_SETTINGS?.company) || "");
   React.useEffect(() => {
   // Expose imperative setter so other modules (Settings) can force update immediately
-  window.__forceSidebarBrand = (name) => setBrand(name || "LUNVYR");
+  window.__forceSidebarBrand = (name) => setBrand(name || "");
     // If global cached settings present use immediately else fetch
     if (window.__APP_SETTINGS?.company) {
-      setBrand(window.__APP_SETTINGS.company || "LUNVYR");
+  setBrand(window.__APP_SETTINGS.company || "");
     } else {
       import("../api").then(({ api }) => {
-        api.getSettings().then(s => { window.__APP_SETTINGS = s; setBrand(s?.company || "LUNVYR"); });
+  api.getSettings().then(s => { window.__APP_SETTINGS = s; setBrand(s?.company || ""); });
       });
     }
     const h = (ev) => {
       const settings = ev?.detail?.settings;
       if (settings) {
-        setBrand(settings.company || settings.legalName || "LUNVYR");
+  setBrand(settings.company || settings.legalName || "");
       } else {
-        import("../api").then(({ api }) => api.getSettings().then(s => setBrand(s?.company || "LUNVYR")));
+  import("../api").then(({ api }) => api.getSettings().then(s => setBrand(s?.company || "")));
       }
     };
     window.addEventListener('settings:changed', h);
