@@ -47,13 +47,14 @@ if not defined NODE_CMD (
 )
 if /i "%NODE_CMD%"=="node" (
   echo [start-server] Using system Node in PATH
-) else (
-  echo [start-server] Using bundled portable Node: %NODE_CMD%
+)
+if /i not "%NODE_CMD%"=="node" (
+  echo [start-server] Using bundled portable Node: "%NODE_CMD%"
 )
 
 echo [start-server] Launching: "%NODE_CMD%" server.cjs (PORT=%PORT%)
 echo --------------------------------------------------
-"%NODE_CMD%" server.cjs
+call "%NODE_CMD%" server.cjs
 if errorlevel 1 goto :fail
 goto :eof
 
