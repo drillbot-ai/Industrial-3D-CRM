@@ -43,6 +43,8 @@ Name: modeClient; Description: "Install as Client"; GroupDescription: "Installat
 ; Copiar todo release excepto respaldos (backups) y logs para reducir tamaño.
 ; Si necesita incluir backups elimine Excludes.
 Source: "..\\release\\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion; Excludes: "data\\backups\\*;*.log"
+; Icono opcional (coloca installers\app.ico antes de compilar)
+Source: "app.ico"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Dirs]
 ; Asegurar carpetas de datos críticas aun si quedaron vacías (no usar ignoreversion en Dirs)
@@ -51,13 +53,10 @@ Name: "{app}\\data\\backups"
 Name: "{app}\\data\\uploads"
 
 [Icons]
-Name: "{group}\\CRM"; Filename: "{cmd}"; Parameters: "/c {#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{sys}\\shell32.dll"; IconIndex: 2
-Name: "{commondesktop}\\CRM"; Filename: "{cmd}"; Parameters: "/c {#MyAppExeName}"; WorkingDir: "{app}"; Tasks: modeClient or modeServer; IconFilename: "{sys}\\shell32.dll"; IconIndex: 2
-; /k mantiene la consola abierta para ver logs
-Name: "{group}\CRM"; Filename: "{cmd}"; Parameters: "/k {#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{sys}\shell32.dll"; IconIndex: 2
-Name: "{commondesktop}\CRM"; Filename: "{cmd}"; Parameters: "/k {#MyAppExeName}"; WorkingDir: "{app}"; Tasks: modeClient or modeServer; IconFilename: "{sys}\shell32.dll"; IconIndex: 2
+; /k mantiene la consola abierta para ver logs. Usa app.ico si existe, si no mostrará icono genérico.
+Name: "{group}\\CRM"; Filename: "{cmd}"; Parameters: "/k {#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\\app.ico"; IconIndex: 0
+Name: "{commondesktop}\\CRM"; Filename: "{cmd}"; Parameters: "/k {#MyAppExeName}"; WorkingDir: "{app}"; Tasks: modeClient or modeServer; IconFilename: "{app}\\app.ico"; IconIndex: 0
 [Run]
-Filename: "{cmd}"; Parameters: "/c {#MyAppExeName}"; WorkingDir: "{app}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
 Filename: "{cmd}"; Parameters: "/k {#MyAppExeName}"; WorkingDir: "{app}"; Description: "Launch {#MyAppName}"; Flags: postinstall skipifsilent
 [Code]
 var

@@ -33,6 +33,8 @@ Source: "..\release\start-server.bat"; DestDir: "{app}"; Flags: ignoreversion ov
 ; Config templates
 Source: "config_server.json"; DestDir: "{app}"; DestName: "config.json"; Tasks: modeServer; Flags: ignoreversion
 Source: "config_client.json"; DestDir: "{app}"; DestName: "config.json"; Tasks: modeClient; Flags: ignoreversion
+; Icono opcional
+Source: "app.ico"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Dirs]
 Name: "{app}\data"
@@ -40,9 +42,9 @@ Name: "{app}\data\backups"
 Name: "{app}\data\uploads"
 
 [Icons]
-; /k mantiene la ventana abierta para ver logs; el usuario puede cerrarla manualmente
-Name: "{group}\CRM"; Filename: "{cmd}"; Parameters: "/k start-server.bat"; WorkingDir: "{app}"; IconFilename: "{sys}\shell32.dll"; IconIndex: 2
-Name: "{commondesktop}\CRM"; Filename: "{cmd}"; Parameters: "/k start-server.bat"; WorkingDir: "{app}"; Tasks: modeClient or modeServer; IconFilename: "{sys}\shell32.dll"; IconIndex: 2
+; /k mantiene la ventana abierta para ver logs. Usa app.ico si presente.
+Name: "{group}\CRM"; Filename: "{cmd}"; Parameters: "/k start-server.bat"; WorkingDir: "{app}"; IconFilename: "{app}\app.ico"; IconIndex: 0
+Name: "{commondesktop}\CRM"; Filename: "{cmd}"; Parameters: "/k start-server.bat"; WorkingDir: "{app}"; Tasks: modeClient or modeServer; IconFilename: "{app}\app.ico"; IconIndex: 0
 
 [Run]
 Filename: "{cmd}"; Parameters: "/k start-server.bat"; WorkingDir: "{app}"; Description: "Launch CRM"; Flags: postinstall skipifsilent
