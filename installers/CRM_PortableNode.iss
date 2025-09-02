@@ -1,0 +1,44 @@
+; CRM Portable Node (sin macros)
+
+[Setup]
+AppId={{9E9F5D54-1F8A-4E8F-AB73-3F7E4A0E55A2}}
+AppName=CRM
+AppVersion=1.0.0
+AppPublisher=
+DefaultDirName={autopf}\CRMApp
+DefaultGroupName=CRM
+DisableProgramGroupPage=yes
+OutputDir=Output
+OutputBaseFilename=CRMSetup_PortableNode
+Compression=lzma
+SolidCompression=yes
+WizardStyle=modern
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
+
+[Tasks]
+Name: modeServer; Description: "Install as Server"; GroupDescription: "Installation Mode"; Flags: exclusive
+Name: modeClient; Description: "Install as Client"; GroupDescription: "Installation Mode"; Flags: exclusive
+
+[Files]
+; Asegúrate que la carpeta ..\release existe y contiene 'start-server.bat' y la carpeta runtime\node con node.exe
+Source: "..\release\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion; Excludes: "data\backups*;*.log"
+; Config templates
+Source: "config_server.json"; DestDir: "{app}"; DestName: "config.json"; Tasks: modeServer; Flags: ignoreversion
+Source: "config_client.json"; DestDir: "{app}"; DestName: "config.json"; Tasks: modeClient; Flags: ignoreversion
+
+[Dirs]
+Name: "{app}\data"
+Name: "{app}\data\backups"
+Name: "{app}\data\uploads"
+
+[Icons]
+Name: "{group}\CRM"; Filename: "{cmd}"; Parameters: "/c start-server.bat"; WorkingDir: "{app}"; IconFilename: "{sys}\shell32.dll"; IconIndex: 2
+Name: "{commondesktop}\CRM"; Filename: "{cmd}"; Parameters: "/c start-server.bat"; WorkingDir: "{app}"; Tasks: modeClient or modeServer; IconFilename: "{sys}\shell32.dll"; IconIndex: 2
+
+[Run]
+Filename: "{cmd}"; Parameters: "/c start-server.bat"; WorkingDir: "{app}"; Description: "Launch CRM"; Flags: nowait postinstall skipifsilent
+
+; End portable variant
