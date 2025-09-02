@@ -28,17 +28,65 @@ import adminRouter from "./routes/admin.js";
 import samplesRouter from "./routes/samples.js";
 import puppeteer from "puppeteer";
 
+// ===== Configuration (server | client mode) =====
+// Reads ./config.json if present. Allows packaging a single executable that can act as server or client.
+// Server mode: launches full backend + serves frontend.
+// Client mode: opens the configured serverUrl in the default browser and exits (no local data writes to avoid conflicts).
+let __APP_CONFIG = {};
+try {
+  const cfgPath = path.resolve(process.cwd(), 'config.json');
+  if (fs.existsSync(cfgPath)) {
+    __APP_CONFIG = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) || {};
+  }
+} catch (e) {
+  console.error('Failed to read config.json:', e.message);
+}
+const MODE = (process.env.MODE || __APP_CONFIG.mode || 'server').toLowerCase();
+if (!['server','client'].includes(MODE)) {
+  console.warn('Unknown MODE in config.json, defaulting to server');
+}
+if (MODE === 'client') {
+  const serverUrl = __APP_CONFIG.serverUrl || process.env.SERVER_URL;
+  if (!serverUrl) {
+    console.error('Client mode requires serverUrl in config.json');
+  } else {
+    try {
+      // Open default browser depending on platform
+      const { exec } = await import('child_process');
+      const url = serverUrl.replace(/\/$/, '');
+      const cmd = process.platform === 'win32'
+        ? `start "" "${url}"`
+        : process.platform === 'darwin'
+          ? `open "${url}"`
+          : `xdg-open "${url}"`;
+      exec(cmd, (err)=>{ if(err) console.error('Failed to open browser:', err.message); });
+      console.log('Client mode: opening', url, 'and exiting.');
+    } catch (e) {
+      console.error('Failed launching browser in client mode:', e.message);
+    }
+  }
+  // Exit early: do not start Express / write any data.
+  // (If offline client behavior is later required, adapt here.)
+  // Using setTimeout to allow async exec spawn before exit when packaged.
+  setTimeout(()=> process.exit(0), 300);
+}
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
 
-const PORT = process.env.PORT || 4000;
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "../data");
+const PORT = process.env.PORT || __APP_CONFIG.port || 4000;
+const DATA_DIR = process.env.DATA_DIR || __APP_CONFIG.dataDir || path.join(__dirname, "../data");
 const UPLOADS_DIR = path.join(DATA_DIR, "uploads");
+const PUBLIC_DIR = path.join(__dirname, 'public');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+// PUBLIC_DIR is optional – created during release build when frontend is bundled
+if(!fs.existsSync(PUBLIC_DIR)){
+  try { fs.mkdirSync(PUBLIC_DIR, { recursive: true }); } catch {}
+}
 
 app.set("DATA_DIR", DATA_DIR);
 
@@ -46,6 +94,9 @@ app.use(cors());
 app.use(express.json({ limit: "10mb" }));
 app.use("/uploads", express.static(UPLOADS_DIR));
 app.use("/api/uploads", express.static(UPLOADS_DIR));
+if (fs.existsSync(PUBLIC_DIR)) {
+  app.use(express.static(PUBLIC_DIR));
+}
 
 /** ===== Subida de archivos ===== */
 const storage = multer.diskStorage({
@@ -168,6 +219,28 @@ app.post("/api/admin/reset", async (_req, res) => {
 
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 
+// Debug route map (no sensible data) – list registered HTTP methods & paths
+app.get('/api/__routes', (_req,res)=> {
+  const out = [];
+  function collect(stack, prefix='') {
+    stack.forEach(l => {
+      if (l.route && l.route.path) {
+        const methods = Object.keys(l.route.methods).filter(m=> l.route.methods[m]).join(',').toUpperCase();
+        out.push({ method: methods, path: prefix + l.route.path });
+      } else if (l.name === 'router' && l.handle?.stack) {
+        const base = l.regexp && l.regexp.source !== '^\\/?$' ? (l.regexp.source
+          .replace('^\\','')
+          .replace('(?=\\/|$)','')
+          .replace('\\/?','')
+          .replace('\\/','/')) : '';
+        collect(l.handle.stack, base.startsWith('/')? base: ('/' + base));
+      }
+    });
+  }
+  collect(app._router.stack);
+  res.json(out.sort((a,b)=> a.path.localeCompare(b.path) || a.method.localeCompare(b.method)));
+});
+
 // Provide settings access function for backup module
 const settingsFilePath = path.join(DATA_DIR, 'settings.json');
 async function loadSettingsFile(){
@@ -187,4 +260,17 @@ app.use('/api/settings', (req,res,next)=> originalSettingsRouter(req,res, async 
 
 app.listen(PORT, () => {
   console.log(`Backend running on http://localhost:${PORT}`);
+  if (fs.existsSync(PUBLIC_DIR)) {
+    console.log(`Serving frontend from ${PUBLIC_DIR}`);
+  } else {
+    console.log('No built frontend found (public/ empty). Run build_release script to bundle frontend.');
+  }
+});
+
+// SPA fallback – serve index.html for non-API GET requests (after server start so routes take precedence)
+app.use((req,res,next)=>{
+  if(req.method==='GET' && !req.path.startsWith('/api/') && !req.path.startsWith('/uploads/') && fs.existsSync(path.join(PUBLIC_DIR,'index.html'))){
+    return res.sendFile(path.join(PUBLIC_DIR,'index.html'));
+  }
+  next();
 });
