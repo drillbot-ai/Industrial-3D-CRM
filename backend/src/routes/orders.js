@@ -3,6 +3,7 @@ import { Router } from "express";
 import path from "path";
 import puppeteer from "puppeteer";
 import { readJson, writeJson, nextId } from "../util/db.js";
+import { generateNextNumber } from "../util/numbering.js";
 
 /**
  * Orders Router
@@ -50,19 +51,7 @@ export default function ordersRouter(app) {
 
     // Work Order: número, fechas
     if (order.type === "Work Order") {
-      const y = now.getFullYear();
-      const basePref = cfgWO.year ? `${cfgWO.prefix}-${y}-` : `${cfgWO.prefix}-`;
-  const seqs = list
-        .filter(o => o.type === "Work Order" && String(o.number || "").startsWith(basePref))
-        .map(o => Number(String(o.number).split('-').pop()))
-        .filter(n => Number.isFinite(n));
-  let nextSeq = (seqs.length ? Math.max(...seqs)+1 : Number(cfgWO.startAt||1));
-  if (nextSeq < Number(cfgWO.startAt||1)) nextSeq = Number(cfgWO.startAt||1);
-  const padded = String(nextSeq).padStart(Number(cfgWO.pad||3), '0');
-  if (!cfgWO.prefix && !cfgWO.year) order.number = padded;
-  else if (!cfgWO.prefix && cfgWO.year) order.number = `${y}-${padded}`;
-  else if (cfgWO.prefix && !cfgWO.year) order.number = `${cfgWO.prefix}-${padded}`;
-  else order.number = `${cfgWO.prefix}-${y}-${padded}`;
+      order.number = generateNextNumber(list, cfgWO, it => it.type === 'Work Order');
   // Start date: today (date-only). Due date: 4 weeks ahead (requested change from 8 weeks to 4).
   order.startDate = now.toISOString().slice(0,10);
   order.dueDate = new Date(now.getTime() + 4 * 7 * 24 * 60 * 60 * 1000).toISOString().slice(0,10);
@@ -71,19 +60,7 @@ export default function ordersRouter(app) {
 
     // Pick Up: número, solo startDate
   if (order.type === "Pick Up") {
-      const y = now.getFullYear();
-      const basePref = cfgPU.year ? `${cfgPU.prefix}-${y}-` : `${cfgPU.prefix}-`;
-  const seqs = list
-        .filter(o => o.type === "Pick Up" && String(o.number || "").startsWith(basePref))
-        .map(o => Number(String(o.number).split('-').pop()))
-        .filter(n => Number.isFinite(n));
-  let nextSeq = (seqs.length ? Math.max(...seqs)+1 : Number(cfgPU.startAt||1));
-  if (nextSeq < Number(cfgPU.startAt||1)) nextSeq = Number(cfgPU.startAt||1);
-  const padded = String(nextSeq).padStart(Number(cfgPU.pad||3), '0');
-  if (!cfgPU.prefix && !cfgPU.year) order.number = padded;
-  else if (!cfgPU.prefix && cfgPU.year) order.number = `${y}-${padded}`;
-  else if (cfgPU.prefix && !cfgPU.year) order.number = `${cfgPU.prefix}-${padded}`;
-  else order.number = `${cfgPU.prefix}-${y}-${padded}`;
+      order.number = generateNextNumber(list, cfgPU, it => it.type === 'Pick Up');
   order.startDate = now.toISOString().slice(0,10);
       order.dueDate = undefined;
       order.date = now.toISOString().slice(0,10);
@@ -285,6 +262,15 @@ export default function ordersRouter(app) {
   const bodyFont = settings.fontBody || 'Inter, system-ui, sans-serif';
   const subtitleFont = settings.fontSubtitle || titleFont;
   const accentFont = settings.fontAccent || titleFont;
+  const colorVars = {
+    backgroundColor: settings.backgroundColor || '#ffffff',
+    surfaceColor: settings.surfaceColor || '#ffffff',
+    textColor: settings.textColor || '#111',
+    textMutedColor: settings.textMutedColor || '#6b7280',
+    borderColor: settings.borderColor || '#e5e7eb',
+    brandColor: settings.brandColor || '#111827',
+    accentColor: settings.accentColor || settings.brandColor || '#c4a962'
+  };
   return `
 <!doctype html>
 <html>
@@ -295,11 +281,13 @@ export default function ordersRouter(app) {
 <style>${cssBase()}</style>
 ${fontAssets(settings)}
 <style>
-  body{font-family:${bodyFont};}
-  .company-name,.doc-title,h3,table.items th{font-family:${titleFont};}
+  :root { --ink:${colorVars.textColor}; --muted:${colorVars.textMutedColor}; --line:${colorVars.borderColor}; --brand:${colorVars.brandColor}; --accent:${colorVars.accentColor}; --bg:${colorVars.backgroundColor}; --surface:${colorVars.surfaceColor}; }
+  body{font-family:${bodyFont}; background:var(--bg); color:var(--ink);}
+  .company-name,.doc-title,h3,table.items th{font-family:${titleFont}; color:var(--brand);}
   h3{font-family:${subtitleFont};}
-  .specs,.notes{font-family:${bodyFont};}
-  .badge{font-family:${accentFont};}
+  table.items th, table.items td {border-bottom:1px solid var(--line);} 
+  .specs,.notes{font-family:${bodyFont}; color:var(--muted);} 
+  .badge{font-family:${accentFont}; background:var(--accent); color:#fff;}
 </style>
 </head>
 <body>
@@ -425,6 +413,15 @@ ${fontAssets(settings)}
   const bodyFont = settings.fontBody || 'Inter, system-ui, sans-serif';
   const subtitleFont = settings.fontSubtitle || titleFont;
   const accentFont = settings.fontAccent || titleFont;
+  const colorVars2 = {
+    backgroundColor: settings.backgroundColor || '#ffffff',
+    surfaceColor: settings.surfaceColor || '#ffffff',
+    textColor: settings.textColor || '#111',
+    textMutedColor: settings.textMutedColor || '#6b7280',
+    borderColor: settings.borderColor || '#e5e7eb',
+    brandColor: settings.brandColor || '#111827',
+    accentColor: settings.accentColor || settings.brandColor || '#c4a962'
+  };
   return `
 <!doctype html>
 <html>
@@ -435,11 +432,13 @@ ${fontAssets(settings)}
 <style>${cssBase()}</style>
 ${fontAssets(settings)}
 <style>
-  body{font-family:${bodyFont};}
-  .company-name,.doc-title,h3,table.items th{font-family:${titleFont};}
+  :root { --ink:${colorVars2.textColor}; --muted:${colorVars2.textMutedColor}; --line:${colorVars2.borderColor}; --brand:${colorVars2.brandColor}; --accent:${colorVars2.accentColor}; --bg:${colorVars2.backgroundColor}; --surface:${colorVars2.surfaceColor}; }
+  body{font-family:${bodyFont}; background:var(--bg); color:var(--ink);}
+  .company-name,.doc-title,h3,table.items th{font-family:${titleFont}; color:var(--brand);} 
   h3{font-family:${subtitleFont};}
-  .specs,.notes{font-family:${bodyFont};}
-  .badge{font-family:${accentFont};}
+  table.items th, table.items td {border-bottom:1px solid var(--line);} 
+  .specs,.notes{font-family:${bodyFont}; color:var(--muted);} 
+  .badge{font-family:${accentFont}; background:var(--accent); color:#fff;}
 </style>
 </head>
 <body>

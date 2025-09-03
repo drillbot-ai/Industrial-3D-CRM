@@ -38,11 +38,11 @@ export default function Dashboard() {
   const funnelKey = Object.values(funnel).join('-');
   const statusKey = Object.entries(estimateStatus).map(([k,v])=>k+':'+v).join('|');
   return (
-    <div style={{ display:'flex', flexDirection:'column', gap:16 }}>
+  <div className="dashboard-page" style={{ display:'flex', flexDirection:'column', gap:16 }}>
   <section className="card" style={{display:'flex',flexDirection:'column',gap:12}}>
         <div className="row between" style={{ alignItems:'baseline' }}>
-          <h2 style={{margin:0}}>Dashboard</h2>
-          <div style={{fontSize:12,color:'#6B7280'}}>Updated {new Date().toLocaleTimeString()}</div>
+          <h2 style={{margin:0, color:'var(--app-text)'}}>Dashboard</h2>
+          <div style={{fontSize:12,color:'var(--app-text-muted)'}}>Updated {new Date().toLocaleTimeString()}</div>
         </div>
         <div style={{display:'grid',gap:12,gridTemplateColumns:'repeat(auto-fit,minmax(160px,1fr))'}}>
           <StatCard title="Clients" value={number(counts.clients)} />
@@ -93,13 +93,13 @@ export default function Dashboard() {
               <thead><tr><th>#</th><th>Client</th><th>Days</th><th>Due</th></tr></thead>
               <tbody>
                 {ordersAging.length? ordersAging.map(o => (
-                  <tr key={o.id} style={o.overdue?{background:'#FEF2F2'}:null}>
+                  <tr key={o.id} style={o.overdue?{background:'#FEF2F2'}:undefined}>
                     <td>{o.number}</td>
                     <td>{o.client}</td>
                     <td>{o.daysOpen}</td>
                     <td style={{color:o.overdue?'#DC2626':undefined}}>{o.dueDate}</td>
                   </tr>
-                )): <tr><td colSpan={4} style={{color:'#6B7280'}}>No open orders</td></tr>}
+                )): <tr><td colSpan={4} style={{color:'var(--app-text-muted)'}}>No open orders</td></tr>}
               </tbody>
             </table>
           </div>
@@ -109,11 +109,11 @@ export default function Dashboard() {
           <div style={{maxHeight:220, overflowY:'auto'}}>
             <ul style={{listStyle:'none',margin:0,padding:0,fontSize:12,display:'flex',flexDirection:'column',gap:4}}>
               {recent.map((r,i)=> <li key={i} style={{display:'flex',justifyContent:'space-between',gap:8}}>
-                <span style={{textTransform:'capitalize'}}>{r.type}</span>
-                <span style={{flex:1,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{r.number||r.id}</span>
-                <time style={{color:'#6B7280'}}>{(r.date||'').slice(0,10)}</time>
+                <span style={{textTransform:'capitalize', color:'var(--app-text)'}}>{r.type}</span>
+                <span style={{flex:1,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap', color:'var(--app-text)'}}>{r.number||r.id}</span>
+                <time style={{color:'var(--app-text-muted)'}}>{(r.date||'').slice(0,10)}</time>
               </li>)}
-              {!recent.length && <li style={{color:'#6B7280'}}>No activity</li>}
+              {!recent.length && <li style={{color:'var(--app-text-muted)'}}>No activity</li>}
             </ul>
           </div>
         </div>
@@ -135,22 +135,22 @@ export default function Dashboard() {
 }
 
 function StatCard({ title, value }) { return (
-  <div className="stat-card" style={{border:'1px solid #E5E7EB',borderRadius:10,padding:12,background:'#fff',display:'flex',flexDirection:'column',gap:4}}>
-    <div style={{fontSize:11,textTransform:'uppercase',letterSpacing:'.05em',color:'#6B7280'}}>{title}</div>
-    <div style={{fontSize:22,fontWeight:600}}>{value}</div>
+  <div className="stat-card">
+    <div className="stat-title">{title}</div>
+    <div className="stat-value">{value}</div>
   </div>
 ); }
 
-function Header({ children, small }) { return <h3 style={{margin:0,fontSize: small?14:18, letterSpacing:'.04em', textTransform:'uppercase', color:'#111827'}}>{children}</h3>; }
+function Header({ children, small }) { return <h3 className={"section-title" + (small?" small":"")} style={{margin:0}}>{children}</h3>; }
 
 
 function MiniList({ rows, getLabel, getValue }) {
-  if(!rows.length) return <div style={{fontSize:12,color:'#6B7280'}}>No data</div>;
+  if(!rows.length) return <div style={{fontSize:12,color:'var(--app-text-muted)'}}>No data</div>;
   return (
     <ul style={{listStyle:'none',margin:0,padding:0,display:'flex',flexDirection:'column',gap:4,fontSize:12}}>
-      {rows.map((r,i)=> <li key={i} style={{display:'flex',justifyContent:'space-between',gap:8}}>
+      {rows.map((r,i)=> <li key={i} style={{display:'flex',justifyContent:'space-between',gap:8,color:'var(--app-text)'}}>
         <span style={{flex:1,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{getLabel(r)}</span>
-        <span style={{color:'#111827',fontWeight:500}}>{getValue(r)}</span>
+        <span style={{color:'var(--app-text)',fontWeight:500}}>{getValue(r)}</span>
       </li>)}
     </ul>
   );

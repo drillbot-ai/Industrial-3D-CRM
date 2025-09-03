@@ -15,6 +15,7 @@ export default function settingsRouter(app) {
   // Sidebar explicit overrides (optional)
   sidebarBgColor:'#141922', sidebarTitleColor:'#ffffff', sidebarItemColor:'#e8e8e8',
       fontTitle:'"Cinzel", serif', fontSubtitle:'"Cinzel", serif', fontBody:'system-ui, sans-serif', fontAccent:'"Cinzel", serif',
+  customPalettes: [],
   modules: { clients:true, contacts:true, components:true, products:true, inventory:true, estimates:true, orders:true, invoices:true, projects:true, purchases:true, purchaseorders:true, vendors:true, externalquotes:true, samples:true, ulservice:true, accounting:true, receivedpickup:true, dashboard:true, files:true, settings:true },
   security: { users: [] },
       numbering: {
@@ -55,7 +56,10 @@ export default function settingsRouter(app) {
         experimentalPdf: false
       }
     };
-    const data = await readJson(FILE, def);
+  const data = await readJson(FILE, def);
+  // ensure customPalettes array sanity
+  if(!Array.isArray(data.customPalettes)) data.customPalettes = [];
+  data.customPalettes = data.customPalettes.filter(p=> p && typeof p==='object' && typeof p.id==='string').slice(0,50);
     // ensure all default module keys exist (merge)
     data.modules = { ...def.modules, ...(data.modules||{}) };
     data.numbering = { ...def.numbering, ...(data.numbering||{}) };
@@ -111,11 +115,14 @@ export default function settingsRouter(app) {
         Object.assign(defNum, req.body.numbering);
         for (const [k,v] of Object.entries(defNum)) {
           if (!v || typeof v !== 'object') continue;
-          let rawPrefix = String(v.prefix ?? '').slice(0,10).replace(/[^A-Za-z0-9]/g,'').toUpperCase();
-          if (rawPrefix === '' && v.prefix && v.prefix.length) {
-            rawPrefix = (k==='pickups'?'PU':k==='workOrders'?'WO':k==='ul'?'UL':k.slice(0,3).toUpperCase());
-          }
-          const prefix = rawPrefix;
+          // Preserve intentional empty prefix: allow '' to mean "sin prefijo"
+          let raw = (v.prefix===undefined||v.prefix===null) ? '' : String(v.prefix);
+          // If user supplied only whitespace treat as empty
+          raw = raw.trim();
+          // Sanitize characters but keep result possibly empty
+          let cleaned = raw.replace(/[^A-Za-z0-9]/g,'').toUpperCase();
+          if(raw==='' ) cleaned = ''; // keep empty (no prefix)
+          const prefix = cleaned;
           out[k] = {
             prefix,
             year: !!v.year,
@@ -166,6 +173,34 @@ export default function settingsRouter(app) {
           cacheDocuments: !!a.cacheDocuments,
           experimentalPdf: !!a.experimentalPdf
         };
+      }
+      // sanitize customPalettes
+      if (Array.isArray(req.body.customPalettes)) {
+        const clean = [];
+        const seen = new Set();
+        const hex = /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/;
+        for (const p of req.body.customPalettes.slice(0,50)) {
+          if(!p || typeof p !== 'object') continue;
+          let name = String(p.name||'').trim().slice(0,40);
+          let id = String(p.id||name||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,50) || Date.now().toString(36);
+          if(seen.has(id)) continue; seen.add(id);
+          const values = p.values && typeof p.values==='object' ? p.values : {};
+          const palette = {
+            id,
+            name: name || id,
+            values: {
+              backgroundColor: hex.test(values.backgroundColor||'')? values.backgroundColor : '#ffffff',
+              surfaceColor: hex.test(values.surfaceColor||'')? values.surfaceColor : '#ffffff',
+              brandColor: hex.test(values.brandColor||'')? values.brandColor : '#111111',
+              accentColor: hex.test(values.accentColor||'')? values.accentColor : '#555555',
+              textColor: hex.test(values.textColor||'')? values.textColor : '#111111',
+              textMutedColor: hex.test(values.textMutedColor||'')? values.textMutedColor : '#666666',
+              borderColor: hex.test(values.borderColor||'')? values.borderColor : '#d4d4d8'
+            }
+          };
+          clean.push(palette);
+        }
+        req.body.customPalettes = clean;
       }
       const next = { ...prev, ...req.body };
       if (next.security && typeof next.security === 'object') {

@@ -3,6 +3,7 @@ import { Router } from "express";
 import path from "path";
 import puppeteer from "puppeteer";
 import { readJson, writeJson, nextId } from "../util/db.js";
+import { generateNextNumber } from "../util/numbering.js";
 
 /**
  * Invoices Router
@@ -33,24 +34,7 @@ export default function invoicesRouter(app) {
     if (!number || number === "(auto)") {
       const settings = await loadSettings();
       const cfg = settings?.numbering?.invoices || { prefix:'INV', year:true, pad:3, startAt:1 };
-      const y = now.getFullYear();
-      const seqs = list
-        .filter(x => {
-          const basePref = cfg.year ? `${cfg.prefix}-${y}-` : `${cfg.prefix}-`;
-          return String(x.number || "").startsWith(basePref);
-        })
-        .map(x => {
-          const parts = String(x.number||'').split('-');
-          return Number(parts.pop());
-        })
-        .filter(n => Number.isFinite(n));
-      let nextSeq = (seqs.length ? Math.max(...seqs) + 1 : Number(cfg.startAt||1));
-      if (nextSeq < Number(cfg.startAt||1)) nextSeq = Number(cfg.startAt||1);
-      const padded = String(nextSeq).padStart(Number(cfg.pad||3), '0');
-      if (!cfg.prefix && !cfg.year) number = padded;
-      else if (!cfg.prefix && cfg.year) number = `${y}-${padded}`;
-      else if (cfg.prefix && !cfg.year) number = `${cfg.prefix}-${padded}`;
-      else number = `${cfg.prefix}-${y}-${padded}`;
+      number = generateNextNumber(list, cfg);
     }
 
     // Preparar items: si payload trae items no vacíos usar esos.
@@ -271,7 +255,7 @@ export default function invoicesRouter(app) {
         </tr>`).join("")
       : `<tr><td colspan="4" class="muted">No payments recorded</td></tr>`;
 
-  const sloganHtml = settings.slogan ? `<div style="font-size:12px;color:#555;margin-top:4px;">${settings.slogan}</div>` : "";
+  const sloganHtml = settings.slogan ? `<div style=\"font-size:12px;color:${settings.textMutedColor || '#555'};margin-top:4px;\">${settings.slogan}</div>` : "";
   function fontAssets(settings){
     const map = {'Cinzel':'Cinzel:wght@400;500;600;700;900','Merriweather':'Merriweather:wght@300;400;700','Playfair Display':'Playfair+Display:wght@400;500;600;700','Libre Baskerville':'Libre+Baskerville:wght@400;700','Cormorant Garamond':'Cormorant+Garamond:wght@400;500;600;700','Inter':'Inter:wght@300;400;500;600;700','Roboto':'Roboto:wght@300;400;500;700','Lato':'Lato:wght@300;400;700','Source Sans 3':'Source+Sans+3:wght@300;400;600;700','Montserrat':'Montserrat:wght@400;500;600;700','Poppins':'Poppins:wght@400;500;600;700','Raleway':'Raleway:wght@300;400;500;600;700','Nunito':'Nunito:wght@300;400;600;700','Open Sans':'Open+Sans:wght@300;400;600;700'};
     const raw=[settings.fontTitle,settings.fontSubtitle,settings.fontBody,settings.fontAccent].filter(Boolean);
@@ -286,6 +270,7 @@ export default function invoicesRouter(app) {
   const accentFont = settings.fontAccent || titleFont;
   // Revert: show Created by in header
   const createdByHtml = inv.createdBy ? `<div style='margin-top:6px;font-size:12px;'>Created by: <strong>${inv.createdBy}</strong></div>` : '';
+  const colorVars = { backgroundColor: settings.backgroundColor || '#ffffff', surfaceColor: settings.surfaceColor || '#ffffff', textColor: settings.textColor || '#111', textMutedColor: settings.textMutedColor || '#6b7280', borderColor: settings.borderColor || '#e5e7eb', brandColor: settings.brandColor || '#111827', accentColor: settings.accentColor || settings.brandColor || '#c4a962' };
   return `
 <!doctype html>
 <html>
@@ -296,11 +281,13 @@ export default function invoicesRouter(app) {
 <style>${cssBase()}</style>
 ${fontAssets(settings)}
 <style>
-  body{font-family:${bodyFont};}
-  .company-name,.doc-title,h3,table.items th{font-family:${titleFont};}
-  h3{font-family:${subtitleFont};}
-  .specs,.notes{font-family:${bodyFont};}
-  .badge{font-family:${accentFont};}
+  :root { --ink:${colorVars.textColor}; --muted:${colorVars.textMutedColor}; --line:${colorVars.borderColor}; --brand:${colorVars.brandColor}; --accent:${colorVars.accentColor}; --bg:${colorVars.backgroundColor}; --surface:${colorVars.surfaceColor}; }
+  body{font-family:${bodyFont}; background:var(--bg); color:var(--ink);} 
+  .company-name,.doc-title,h3,table.items th{font-family:${titleFont}; color:var(--brand);} 
+  h3{font-family:${subtitleFont};} 
+  table.items th, table.items td {border-bottom:1px solid var(--line);} 
+  .specs,.notes{font-family:${bodyFont}; color:var(--muted);} 
+  .badge{font-family:${accentFont}; background:var(--accent); color:#fff;} 
 </style>
 </head>
 <body>

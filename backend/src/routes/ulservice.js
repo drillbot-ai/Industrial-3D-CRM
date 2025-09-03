@@ -2,6 +2,7 @@
 import express from "express";
 import path from "path";
 import fs from "fs-extra";
+import { generateNextNumber } from "../util/numbering.js";
 
 const router = express.Router();
 const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), "data");
@@ -21,17 +22,7 @@ router.post("/", async (req, res) => {
   try { settings = await fs.readJson(path.join(DATA_DIR, 'settings.json')); } catch {}
   const cfg = settings?.numbering?.ul || { prefix:'UL', year:true, pad:3, startAt:1 };
   const now = new Date();
-  const y = now.getFullYear();
-  const basePref = cfg.year ? `${cfg.prefix}-${y}-` : `${cfg.prefix}-`;
-  const seqs = items
-    .filter(it => String(it.number||"").startsWith(basePref))
-    .map(it => Number(String(it.number).split('-').pop()))
-    .filter(n => Number.isFinite(n));
-  let nextSeq = (seqs.length ? Math.max(...seqs)+1 : Number(cfg.startAt||1));
-  if (nextSeq < Number(cfg.startAt||1)) nextSeq = Number(cfg.startAt||1);
-  const padded = String(nextSeq).padStart(Number(cfg.pad||3), '0');
-  let number;
-  if (!cfg.prefix && !cfg.year) number = padded; else if (!cfg.prefix && cfg.year) number = `${y}-${padded}`; else if (cfg.prefix && !cfg.year) number = `${cfg.prefix}-${padded}`; else number = `${cfg.prefix}-${y}-${padded}`;
+  const number = generateNextNumber(items, cfg);
   const nextId = 7225 + items.length;
   const item = { id: nextId, number, date: now.toISOString().slice(0,10), ...req.body };
   items.push(item);

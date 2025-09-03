@@ -7,6 +7,7 @@
 import { Router } from 'express';
 import path from 'path';
 import { readJson, writeJson, nextId } from '../util/db.js';
+import { generateNextNumber } from "../util/numbering.js";
 
 console.log('[load] purchaseorders router module loaded');
 export default function purchaseOrdersRouter({ DATA_DIR }) {
@@ -22,15 +23,9 @@ export default function purchaseOrdersRouter({ DATA_DIR }) {
   async function loadVendors(){ return await readJson(VENDORS_FILE, []); }
 
   function nextSeq(list){ return list.reduce((m,o)=> Math.max(m, Number(o.seq||0)), 0) + 1; }
-  function formatNumber(seq, settings){
+  function nextNumber(list, settings){
     const cfg = settings?.numbering?.purchaseOrders || { prefix:'PO', year:true, pad:4, startAt:1 };
-    const year = new Date().getFullYear();
-    const baseSeq = seq < Number(cfg.startAt||1) ? Number(cfg.startAt||1) : seq;
-    const body = String(baseSeq).padStart(Number(cfg.pad||4), '0');
-    if (!cfg.prefix && !cfg.year) return body;
-    if (!cfg.prefix && cfg.year) return `${year}-${body}`;
-    if (cfg.prefix && !cfg.year) return `${cfg.prefix}-${body}`;
-    return `${cfg.prefix}-${year}-${body}`;
+    return generateNextNumber(list, cfg);
   }
 
   function computeTotals(po){
@@ -233,7 +228,7 @@ export default function purchaseOrdersRouter({ DATA_DIR }) {
       const list = await readList();
       const settings = await loadSettings();
       const seq = nextSeq(list);
-      const number = payload.number || formatNumber(seq, settings);
+  const number = payload.number || nextNumber(list, settings);
       const id = nextId(list);
       const items = Array.isArray(payload.items)? payload.items : [];
       const po = {

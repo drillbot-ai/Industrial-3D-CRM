@@ -3,6 +3,7 @@
 import { Router } from "express";
 import path from "path";
 import { readJson, writeJson, nextId } from "../util/db.js";
+import { generateNextNumber } from "../util/numbering.js";
 import puppeteer from "puppeteer";
 
 /**
@@ -35,16 +36,9 @@ export default function estimatesRouter(arg) {
     const max = list.reduce((m, e) => Math.max(m, Number(e.seq || 0)), 0);
     return max + 1;
   }
-
-  function formatNumber(seq, settings) {
+  function formatNumber(list, settings){
     const cfg = settings?.numbering?.estimates || { prefix:'EST', year:true, pad:3, startAt:1 };
-    const year = new Date().getFullYear();
-    const baseSeq = seq < Number(cfg.startAt||1) ? Number(cfg.startAt||1) : seq;
-    const body = String(baseSeq).padStart(Number(cfg.pad||3), '0');
-    if (!cfg.prefix && !cfg.year) return body;
-    if (!cfg.prefix && cfg.year) return `${year}-${body}`;
-    if (cfg.prefix && !cfg.year) return `${cfg.prefix}-${body}`;
-    return `${cfg.prefix}-${year}-${body}`;
+    return generateNextNumber(list, cfg);
   }
 
   function totalsOf(est) {
@@ -171,25 +165,35 @@ export default function estimatesRouter(arg) {
     const bodyFont = settings.fontBody || 'Inter, system-ui, sans-serif';
     const subtitleFont = settings.fontSubtitle || titleFont;
     const accentFont = settings.fontAccent || titleFont;
+    const colorVars = {
+      backgroundColor: settings.backgroundColor || '#ffffff',
+      surfaceColor: settings.surfaceColor || '#ffffff',
+      textColor: settings.textColor || '#222222',
+      textMutedColor: settings.textMutedColor || '#555555',
+      borderColor: settings.borderColor || '#e3e3e3',
+      brandColor: settings.brandColor || '#111827',
+      accentColor: settings.accentColor || settings.brandColor || '#c4a962'
+    };
     const style = `
       ${fontAssets(settings)}
       <style>
-        body { font-family: ${bodyFont}; color: #222; margin: 0; }
-        .company-name, .estimate-title, h3, .info-block h4, .table th, .desc-title, .notes-block h4, .terms-block h4 { font-family: ${titleFont}; }
-        .company-name { font-size: 2.2rem; font-weight: 700; letter-spacing: 1px; }
-        .estimate-title { font-size: 1.5rem; font-weight: 600; text-align: right; }
+        :root { --ink:${colorVars.textColor}; --muted:${colorVars.textMutedColor}; --line:${colorVars.borderColor}; --brand:${colorVars.brandColor}; --accent:${colorVars.accentColor}; --bg:${colorVars.backgroundColor}; --surface:${colorVars.surfaceColor}; }
+        body { font-family: ${bodyFont}; color: var(--ink); margin: 0; background:var(--bg); }
+        .company-name, .estimate-title, h3, .info-block h4, .table th, .desc-title, .notes-block h4, .terms-block h4 { font-family: ${titleFont}; color:var(--ink); }
+        .company-name { font-size: 2.2rem; font-weight: 700; letter-spacing: 1px; color:var(--brand); }
+        .estimate-title { font-size: 1.5rem; font-weight: 600; text-align: right; color:var(--brand); }
         .info-blocks { display: flex; gap: 16px; margin-bottom: 18px; }
-        .info-block { flex: 1; border: 1px solid #e3e3e3; border-radius: 12px; padding: 16px 18px; background: #fff; }
-        .info-block h4 { margin: 0 0 8px 0; font-size: 1.05rem; font-weight: 700; letter-spacing: 0.5px; font-family:${subtitleFont}; }
+        .info-block { flex: 1; border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; background: var(--surface); }
+        .info-block h4 { margin: 0 0 8px 0; font-size: 1.05rem; font-weight: 700; letter-spacing: 0.5px; font-family:${subtitleFont}; color:var(--brand); }
         .info-block strong { font-size: 1.08rem; }
         .table { width: 100%; border-collapse: collapse; margin-top: 12px; }
-        .table th, .table td { padding: 10px 8px; border-bottom: 1px solid #e3e3e3; vertical-align: top; }
-        .table th { font-size: 1rem; font-weight: 600; color: #222; background: #fff; }
+        .table th, .table td { padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+        .table th { font-size: 1rem; font-weight: 600; color: var(--ink); background: var(--surface); }
         .table td { font-size: 0.98rem; }
-        .desc-title { font-weight: 600; font-size: 1.05rem; margin-bottom: 2px; font-family:${accentFont}; }
-        .desc-specs { font-size: 0.97rem; color: #444; white-space: pre-line; }
+        .desc-title { font-weight: 600; font-size: 1.05rem; margin-bottom: 2px; font-family:${accentFont}; color:var(--brand); }
+        .desc-specs { font-size: 0.97rem; color: var(--muted); white-space: pre-line; }
         .notes-block, .terms-block { margin-top: 18px; font-size: 0.98rem; }
-        .notes-block h4, .terms-block h4 { font-size: 1.05rem; font-weight: 700; margin-bottom: 6px; }
+        .notes-block h4, .terms-block h4 { font-size: 1.05rem; font-weight: 700; margin-bottom: 6px; color:var(--brand); }
       </style>
     `;
 
@@ -397,7 +401,7 @@ ${style}
     // Por defecto, asignamos número al crear (guardar).
   const settings = await loadSettings();
   const seq = nextSeq(list);
-  const number = req.body.number || formatNumber(seq, settings);
+  const number = req.body.number || formatNumber(list, settings);
 
     const est = {
       id,

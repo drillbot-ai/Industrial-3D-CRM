@@ -37,9 +37,21 @@ export default function Settings(){
   fontAccent: '"Cinzel", serif'
   });
   const [modules, setModules] = useState({});
+  const [customPalettes, setCustomPalettes] = useState([]);
   const [templateVariant, setTemplateVariant] = useState(1);
   const [templateHtml, setTemplateHtml] = useState('');
   const [templateDocType, setTemplateDocType] = useState('estimate'); // 'estimate' | 'work' | 'invoice'
+  // Sidebar collapse state MUST be declared before any early returns to keep hook order stable
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  useEffect(()=>{
+    // Auto-collapse if horizontal overflow on first layout pass
+    requestAnimationFrame(()=>{
+      const container = document.querySelector('.settings-layout');
+      if(container && container.scrollWidth - container.clientWidth > 40){
+        setSidebarCollapsed(true);
+      }
+    });
+  },[]);
   const on = (k,v)=> setS(x=> ({...x, [k]: v}));
   // Live theme broadcast for color/font changes (real-time preview without save)
   const live = (k,v)=> setS(x=> { 
@@ -56,7 +68,19 @@ export default function Settings(){
     setS(prev => ({ ...prev, [section]: { ...(prev[section]||{}), [key]: value } }));
   };
 
-  useEffect(()=>{ api.getSettings().then(r=> { if(r){ setS(x=> ({...x, ...r})); setModules(r.modules||{}); if(r.backup) setBackupConfig(r.backup); if(r.numbering) setNumbering(r.numbering); } }).finally(()=> setLoading(false)); },[]);
+  useEffect(()=>{
+    api.getSettings()
+      .then(r=> {
+        if(r){
+          setS(x=> ({...x, ...r}));
+          setModules(r.modules||{});
+          if(r.backup) setBackupConfig(r.backup);
+          if(r.numbering) setNumbering(r.numbering);
+          if(Array.isArray(r.customPalettes)) setCustomPalettes(r.customPalettes);
+        }
+      })
+      .finally(()=> setLoading(false));
+  },[]);
   // Load template preview when variant changes or when templates tab active
   useEffect(()=>{
     if(active !== 'templates') return;
@@ -89,15 +113,16 @@ export default function Settings(){
   async function save(){
     setSaving(true);
     try {
-  // Optimistic broadcast so UI (Sidebar) updates immediately
-  const draft = { ...s, modules, backup: backupConfig, numbering };
-  window.__APP_SETTINGS = draft;
-  window.dispatchEvent(new CustomEvent('settings:changed', { detail: { settings: draft, optimistic:true }}));
-  await api.saveSettings({ ...s, modules, backup: backupConfig, numbering });
-  // Re-fetch fresh settings (in case backend normalizes) then broadcast with payload overriding optimistic one
-  const fresh = await api.getSettings();
-  setModules(fresh.modules||{});
-  window.__APP_SETTINGS = fresh;
+      // Optimistic broadcast so UI (Sidebar) updates immediately
+      const draft = { ...s, modules, backup: backupConfig, numbering, customPalettes };
+      window.__APP_SETTINGS = draft;
+      window.dispatchEvent(new CustomEvent('settings:changed', { detail: { settings: draft, optimistic:true }}));
+      await api.saveSettings({ ...s, modules, backup: backupConfig, numbering, customPalettes });
+      // Re-fetch fresh settings (in case backend normalizes) then broadcast with payload overriding optimistic one
+      const fresh = await api.getSettings();
+      setModules(fresh.modules||{});
+      if(Array.isArray(fresh.customPalettes)) setCustomPalettes(fresh.customPalettes);
+      window.__APP_SETTINGS = fresh;
       window.dispatchEvent(new CustomEvent('settings:changed', { detail: { settings: fresh }}));
       // Force microtask tick in case React batching delays listener UI update
       Promise.resolve().then(()=>{
@@ -215,47 +240,115 @@ export default function Settings(){
         <h4 style={{margin:'4px 0'}}>Colors</h4>
         {(() => {
           const palettes = [
-            { id:'classic', name:'Classic', values:{ backgroundColor:'#f2f0eb', surfaceColor:'#ffffff', brandColor:'#B2956D', accentColor:'#8C774E', textColor:'#1C222B', textMutedColor:'#666666', borderColor:'#d4d4d8' }},
-            { id:'slate', name:'Slate', values:{ backgroundColor:'#f1f5f9', surfaceColor:'#ffffff', brandColor:'#1e293b', accentColor:'#334155', textColor:'#0f172a', textMutedColor:'#64748b', borderColor:'#cbd5e1' }},
+            { id:'classic', name:'Classic', values:{ backgroundColor:'#ffffff', surfaceColor:'#ffffff', brandColor:'#B2956D', accentColor:'#8C774E', textColor:'#1C222B', textMutedColor:'#666666', borderColor:'#d4d4d8' }},
+            { id:'slate', name:'Slate', values:{ backgroundColor:'#ffffff', surfaceColor:'#ffffff', brandColor:'#1e293b', accentColor:'#334155', textColor:'#0f172a', textMutedColor:'#64748b', borderColor:'#cbd5e1' }},
             { id:'emerald', name:'Emerald', values:{ backgroundColor:'#f0fdf4', surfaceColor:'#ffffff', brandColor:'#047857', accentColor:'#059669', textColor:'#064e3b', textMutedColor:'#378269', borderColor:'#a7f3d0' }},
             { id:'indigo', name:'Indigo', values:{ backgroundColor:'#eef2ff', surfaceColor:'#ffffff', brandColor:'#3730a3', accentColor:'#6366f1', textColor:'#1e1b4b', textMutedColor:'#6366f1', borderColor:'#c7d2fe' }},
             { id:'rose', name:'Rose', values:{ backgroundColor:'#fff1f2', surfaceColor:'#ffffff', brandColor:'#be123c', accentColor:'#e11d48', textColor:'#881337', textMutedColor:'#fb7185', borderColor:'#fecdd3' }},
-            { id:'mono', name:'Mono', values:{ backgroundColor:'#f5f5f5', surfaceColor:'#ffffff', brandColor:'#111111', accentColor:'#444444', textColor:'#111111', textMutedColor:'#666666', borderColor:'#cccccc' }},
+            { id:'mono', name:'Mono', values:{ backgroundColor:'#ffffff', surfaceColor:'#ffffff', brandColor:'#111111', accentColor:'#444444', textColor:'#111111', textMutedColor:'#666666', borderColor:'#cccccc' }},
             { id:'darkgold', name:'Dark Gold', values:{ backgroundColor:'#0f1216', surfaceColor:'#1a1f25', brandColor:'#b39556', accentColor:'#d9b46a', textColor:'#f5f5f5', textMutedColor:'#a1a1aa', borderColor:'#2d3540' }},
           ];
-          function applyPalette(id){
-            if(id==='custom'){ on('paletteId','custom'); return; }
-            const p = palettes.find(p=> p.id===id); if(!p) return;
+            function applyPalette(id){
+              if(id==='custom'){ on('paletteId','custom'); return; }
+              const all = [...palettes, ...customPalettes.map(cp=> ({ id:cp.id, name:cp.name, values:cp.values }))];
+              const p = all.find(p=> p.id===id); if(!p) return;
             on('paletteId', id);
             Object.entries(p.values).forEach(([k,v])=> on(k,v));
             // Optimistic dispatch so user sees change instantly
             const draft = { ...s, paletteId:id, ...p.values };
             window.dispatchEvent(new CustomEvent('settings:changed', { detail:{ settings:draft, optimistic:true }}));
           }
-          function currentMatches(id){
-            const p = palettes.find(p=> p.id===id); if(!p) return false;
+            function currentMatches(id){
+              const all = [...palettes, ...customPalettes.map(cp=> ({ id:cp.id, name:cp.name, values:cp.values }))];
+              const p = all.find(p=> p.id===id); if(!p) return false;
             return Object.entries(p.values).every(([k,v])=> (s[k]||'').toLowerCase() === v.toLowerCase());
           }
-          const effectivePalette = s.paletteId !== 'custom' && currentMatches(s.paletteId)? s.paletteId : (palettes.find(p=> currentMatches(p.id))?.id || 'custom');
+            const foundAuto = [...palettes, ...customPalettes.map(cp=> ({ id:cp.id, values:cp.values }))].find(p=> currentMatches(p.id));
+            const effectivePalette = s.paletteId !== 'custom' && currentMatches(s.paletteId)? s.paletteId : (foundAuto?.id || 'custom');
           if(effectivePalette !== s.paletteId) on('paletteId', effectivePalette);
+            function saveCurrentAsPalette(){
+              const name = prompt('Nombre para la paleta?'); if(!name) return;
+              const id = name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40) || Date.now().toString(36);
+              const values = {
+                backgroundColor:s.backgroundColor,
+                surfaceColor:s.surfaceColor,
+                brandColor:s.brandColor,
+                accentColor:s.accentColor,
+                textColor:s.textColor,
+                textMutedColor:s.textMutedColor,
+                borderColor:s.borderColor
+              };
+              const nextList = [...customPalettes.filter(p=> p.id!==id), { id, name, values }].slice(0,50);
+              setCustomPalettes(nextList);
+              const draft = { ...s, customPalettes: nextList };
+              window.dispatchEvent(new CustomEvent('settings:changed',{detail:{settings:draft,optimistic:true}}));
+            }
+            function applyCustom(id){
+              const p = customPalettes.find(p=> p.id===id); if(!p) return;
+              Object.entries(p.values).forEach(([k,v])=> on(k,v));
+              on('paletteId', id);
+              const draft = { ...s, paletteId:id };
+              window.dispatchEvent(new CustomEvent('settings:changed',{detail:{settings:draft,optimistic:true}}));
+            }
+            function deleteCustom(id){
+              if(!confirm('Eliminar paleta?')) return;
+              const nextList = customPalettes.filter(p=> p.id!==id);
+              setCustomPalettes(nextList);
+              const draft = { ...s, customPalettes: nextList, paletteId: s.paletteId===id ? 'custom' : s.paletteId };
+              if(s.paletteId===id) on('paletteId','custom');
+              window.dispatchEvent(new CustomEvent('settings:changed',{detail:{settings:draft,optimistic:true}}));
+            }
           return (
             <div style={{display:'flex', flexDirection:'column', gap:12, marginBottom:12}}>
               <label style={{fontSize:12,fontWeight:600}}>Predefined Palette</label>
               <div style={{display:'flex', gap:10, flexWrap:'wrap'}}>
-                <button type="button" onClick={()=> applyPalette('custom')} style={{padding:'6px 10px', borderRadius:8, border: s.paletteId==='custom' ? '2px solid var(--color-brand)' : '1px solid #ccc', background:'#f8f9fa', cursor:'pointer'}}>Custom</button>
+                <button type="button" onClick={()=> applyPalette('custom')} className={"palette-btn" + (s.paletteId==='custom'?" active":"")}>Custom</button>
                 {palettes.map(p=> (
-                  <button type="button" key={p.id} onClick={()=> applyPalette(p.id)} title={p.name} style={{display:'flex', alignItems:'center', gap:6, padding:'4px 8px', borderRadius:8, border: s.paletteId===p.id? '2px solid var(--color-brand)' : '1px solid #ccc', background:'#fff', cursor:'pointer'}}>
-                    <span style={{width:14,height:14,borderRadius:4,background:p.values.brandColor,boxShadow:'0 0 0 1px #0002'}}></span>
-                    <span style={{width:14,height:14,borderRadius:4,background:p.values.accentColor,boxShadow:'0 0 0 1px #0002'}}></span>
+                  <button
+                    type="button"
+                    key={p.id}
+                    onClick={()=> applyPalette(p.id)}
+                    title={p.name}
+                    className={"palette-btn" + (s.paletteId===p.id?" active":"")}
+                  >
+                    <span className="palette-swatch" style={{background:p.values.brandColor}}></span>
+                    <span className="palette-swatch" style={{background:p.values.accentColor}}></span>
                     <span style={{fontSize:12}}>{p.name}</span>
                   </button>
                 ))}
               </div>
-              <div style={{display:'flex', gap:8, flexWrap:'wrap'}}>
+                {!!customPalettes.length && <div style={{display:'flex', flexDirection:'column', gap:6}}>
+                  <div style={{fontSize:11,fontWeight:600,opacity:.7}}>Mis Paletas</div>
+                  <div style={{display:'flex', flexWrap:'wrap', gap:8}}>
+                    {customPalettes.map(cp=> (
+                      <div key={cp.id} className="palette-btn" style={{gap:8, padding:'4px 8px'}}>
+                        <button
+                          type="button"
+                          onClick={()=> applyCustom(cp.id)}
+                          style={{display:'flex', alignItems:'center', gap:6, cursor:'pointer', background:'transparent', border:0, color:'inherit', font:'inherit'}}
+                          title={cp.name}
+                        >
+                          <span className="palette-swatch" style={{background:cp.values.brandColor}}></span>
+                          <span className="palette-swatch" style={{background:cp.values.accentColor}}></span>
+                          <span style={{fontSize:12}}>{cp.name}</span>
+                        </button>
+                        <button onClick={()=> deleteCustom(cp.id)} style={{background:'transparent', border:0, cursor:'pointer', color:'#b91c1c', fontSize:14,lineHeight:1}} title="Eliminar">×</button>
+                      </div>
+                    ))}
+                  </div>
+                </div>}
+              <div style={{display:'flex', gap:8, flexWrap:'wrap', alignItems:'center'}}>
                 <button
                   type="button"
                   className="btn"
-                  style={{padding:'4px 10px', fontSize:12, background:'#f3f4f6'}}
+                  style={{padding:'4px 10px', fontSize:12}}
+                  onClick={saveCurrentAsPalette}
+                  title="Save the current color selection as a reusable palette"
+                >Save Current Palette</button>
+                <button
+                  type="button"
+                  className="btn"
+                  style={{padding:'4px 10px', fontSize:12}}
                   onClick={()=> {
                     const root = document.documentElement;
                     // remove explicit overrides so palette / brand derived takes over
@@ -268,10 +361,10 @@ export default function Settings(){
                 <button
                   type="button"
                   className="btn"
-                  style={{padding:'4px 10px', fontSize:12, background:'#f3f4f6'}}
+                  style={{padding:'4px 10px', fontSize:12}}
                   onClick={()=> {
                     // Classic palette defaults
-                    const classic = { backgroundColor:'#f2f0eb', surfaceColor:'#ffffff', brandColor:'#B2956D', accentColor:'#8C774E', textColor:'#1C222B', textMutedColor:'#666666', borderColor:'#d4d4d8' };
+                    const classic = { backgroundColor:'#ffffff', surfaceColor:'#ffffff', brandColor:'#B2956D', accentColor:'#8C774E', textColor:'#1C222B', textMutedColor:'#666666', borderColor:'#d4d4d8' };
                     const root = document.documentElement;
                     ['--sidebar-bg-solid','--sidebar-bg','--sidebar-item','--sidebar-text','--sidebar-title','--sidebar-fg'].forEach(v=> root.style.removeProperty(v));
                     const next = { ...s, ...classic, paletteId:'classic', sidebarBgColor:'', sidebarTitleColor:'', sidebarItemColor:'' };
@@ -296,11 +389,11 @@ export default function Settings(){
             ['sidebarTitleColor','Sidebar Title','--sidebar-title'],
             ['sidebarItemColor','Sidebar Items','--sidebar-item'],
           ].map(([key,label,varName])=> (
-            <div key={key} style={{display:'flex', flexDirection:'row', gap:6, alignItems:'center', background:'#f8f9fa', padding:'6px 8px', border:'1px solid #e5e7eb', borderRadius:10}}>
+            <div key={key} style={{display:'flex', flexDirection:'row', gap:6, alignItems:'center', background:'var(--app-surface)', padding:'6px 8px', border:'1px solid var(--app-border)', borderRadius:10, color:'var(--app-text)'}}>
               <input type="color" value={s[key]||'#ffffff'} title={label} onChange={e=> live(key, e.target.value)} style={{width:34, height:30, padding:0, border:'1px solid #d1d5db', borderRadius:6, flexShrink:0}} />
               <div style={{display:'flex', flexDirection:'column', flex:1}}>
-                <label style={{fontSize:10, fontWeight:600, textTransform:'uppercase', letterSpacing:.5}}>{label}</label>
-                <input className="input" style={{padding:'4px 6px', fontSize:12}} placeholder="#hex" value={s[key]||''} onChange={e=> live(key, e.target.value)} />
+                <label style={{fontSize:10, fontWeight:600, textTransform:'uppercase', letterSpacing:.5, color:'var(--app-text-muted)'}}>{label}</label>
+                <input className="input" style={{padding:'4px 6px', fontSize:12, background:'var(--app-card)', color:'var(--app-text)'}} placeholder="#hex" value={s[key]||''} onChange={e=> live(key, e.target.value)} />
               </div>
             </div>
           ))}
@@ -352,9 +445,19 @@ export default function Settings(){
                 <option value="">(default)</option>
                 {fontOptions.map(o=> <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
-              <div style={{fontFamily:s[stateKey]||'inherit', fontSize:14, padding:'4px 6px', background:'#f3f4f6', borderRadius:6}}>
-                {(fontOptions.find(o=> o.value === (s[stateKey]||'')) || fontOptions[0]).sample}
-              </div>
+              {(() => {
+                let roleColor = s.textColor;
+                if(stateKey==='fontTitle') roleColor = s.brandColor || s.textColor;
+                else if(stateKey==='fontSubtitle') roleColor = s.accentColor || s.brandColor || s.textColor;
+                else if(stateKey==='fontAccent') roleColor = s.accentColor || s.brandColor || s.textColor;
+                const previewBg = s.darkMode? 'var(--app-surface)' : '#f3f4f6';
+                return (
+                  <div style={{fontFamily:s[stateKey]||'inherit', fontSize:14, padding:'4px 6px', background:previewBg, borderRadius:6, color: roleColor, display:'flex', alignItems:'center', gap:8, border:'1px solid var(--app-border)'}}>
+                    <span style={{flex:1}}>{(fontOptions.find(o=> o.value === (s[stateKey]||'')) || fontOptions[0]).sample}</span>
+                    <span style={{width:16,height:16,borderRadius:4,background:roleColor,border:'1px solid #0002'}}></span>
+                  </div>
+                );
+              })()}
             </label>
           );
           return (
@@ -383,7 +486,18 @@ export default function Settings(){
                   <td><input style={{width:70}} className="input" value={s[sizeKey]||''} onChange={e=> on(sizeKey, e.target.value)} placeholder="14px" /></td>
                   <td><input style={{width:70}} className="input" value={s[weightKey]||''} onChange={e=> on(weightKey, e.target.value)} placeholder="400" /></td>
                   <td>{id==='body'? <input style={{width:70}} className="input" value={s.lineHeight||''} onChange={e=> on('lineHeight', e.target.value)} placeholder="1.4" /> : '-'}</td>
-                  <td style={{fontFamily:s[fontKey]||'inherit', fontSize: normalizeSize(s[sizeKey], id), fontWeight:s[weightKey]|| defaultWeight(id), lineHeight: id==='body' ? normalizeLine(s.lineHeight) : 1.2}}>{preview}</td>
+                  {(() => {
+                    let roleColor = s.textColor;
+                    if(id==='title') roleColor = s.brandColor || s.textColor;
+                    else if(id==='subtitle') roleColor = s.accentColor || s.brandColor || s.textColor;
+                    else if(id==='accent') roleColor = s.accentColor || s.brandColor || s.textColor;
+                    const rowBg = s.darkMode? 'var(--app-surface)' : 'transparent';
+                    return (
+                      <td style={{fontFamily:s[fontKey]||'inherit', fontSize: normalizeSize(s[sizeKey], id), fontWeight:s[weightKey]|| defaultWeight(id), lineHeight: id==='body' ? normalizeLine(s.lineHeight) : 1.2, color: roleColor, background: rowBg}}>
+                        {preview}
+                      </td>
+                    );
+                  })()}
                 </tr>
               ))}
             </tbody>
@@ -751,10 +865,15 @@ export default function Settings(){
   const body = (sections.find(sx=> sx[0]===active) || [])[2] || null;
 
   return (
-    <div style={{display:'flex', gap:16, alignItems:'flex-start'}}>
-      <div className="card settings-sidebar">
-        <h3 style={{marginTop:0}}>Settings</h3>
-        <div className="settings-nav">
+    <div className="settings-layout" style={{display:'flex', gap:16, alignItems:'flex-start', width:'100%', overflowX:'hidden'}}>
+      <div className={"card settings-sidebar" + (sidebarCollapsed?" collapsed":"")}> 
+        <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}}>
+          <h3 style={{marginTop:0,flex:1,minWidth:0}}>Settings</h3>
+          <button type="button" className="btn" style={{padding:'4px 8px'}} onClick={()=> setSidebarCollapsed(c=> !c)} title={sidebarCollapsed? 'Expand':'Collapse'}>
+            {sidebarCollapsed? '▶' : '◀'}
+          </button>
+        </div>
+        <div className="settings-nav" style={{maxHeight: sidebarCollapsed? 0 : 'unset', overflow:'hidden', transition:'max-height .25s'}}>
           {sections.map(([id,label])=> (
             <button key={id} className={"nav-item" + (active===id?" on":"")} onClick={()=> { setActive(id); if(id==='backup') loadBackups(); }}>{label}</button>
           ))}
@@ -774,10 +893,10 @@ export default function Settings(){
           </button>
         </div>
       </div>
-      <div className="card" style={{flex:1, minHeight:420}}>
+  <div className="card settings-content" style={{flex:1, minHeight:420}}>
         {body}
       </div>
-  {showToast && <Toast text="Settings saved & app refreshed" />}
+      {showToast && <Toast text="Settings saved & app refreshed" />}
     </div>
   );
 }
