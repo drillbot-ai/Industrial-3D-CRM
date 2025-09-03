@@ -72,6 +72,33 @@ export default function ordersRouter(app) {
   order.po = req.body.po || order.po || "";
   order.createdBy = req.body.createdBy || order.createdBy || "";
 
+  // === Per-item Work Order logic ===
+  // If creating a Work Order tied to a specific estimate item, enforce uniqueness (except closed orders)
+  if (order.type === 'Work Order' && req.body.estimateId && (req.body.itemIndex || req.body.itemIndex === 0)) {
+    const itemIndex = Number(req.body.itemIndex);
+    if (Number.isNaN(itemIndex) || itemIndex < 0) {
+      return res.status(400).json({ error: 'Invalid itemIndex' });
+    }
+    try {
+      const estimates = await readJson(ESTIMATES_FILE, []);
+      const est = estimates.find(e => String(e.id) === String(req.body.estimateId));
+      if (!est) return res.status(400).json({ error: 'Estimate not found for itemIndex' });
+      const items = Array.isArray(est.items) ? est.items : [];
+      if (!items[itemIndex]) return res.status(400).json({ error: 'Item not found at itemIndex' });
+      // Prevent another active (not Closed) work order for same estimate & itemIndex
+      const dup = list.find(o => o.type === 'Work Order' && String(o.estimateId) === String(req.body.estimateId) && Number(o.itemIndex) === itemIndex && String(o.status).toLowerCase() !== 'closed');
+      if (dup) return res.status(400).json({ error: 'A Work Order already exists for that item (close it first).' });
+      order.itemIndex = itemIndex;
+      // Snapshot the single item at creation so later estimate edits don't affect historical work order
+      const snap = { ...items[itemIndex] };
+      // Ensure an id on snapshot for downstream UI (if missing)
+      if (!snap.id) snap.id = `estitem-${itemIndex}`;
+      order.items = [ snap ];
+    } catch (e) {
+      return res.status(500).json({ error: 'Failed loading estimate items', detail: e.message });
+    }
+  }
+
   // Auto-inherit or generate sidemark
   if ((!order.sidemark || !String(order.sidemark).trim()) && order.estimateId) {
     try {
@@ -95,6 +122,10 @@ export default function ordersRouter(app) {
     const i = list.findIndex(x => x.id === id);
     if (i === -1) return res.status(404).end();
   const patch = { ...req.body };
+  // Prevent changing itemIndex after creation to avoid cross-link confusion
+  if (list[i].type === 'Work Order' && typeof list[i].itemIndex === 'number') {
+    delete patch.itemIndex;
+  }
   ["sidemark","po","createdBy"].forEach(k=> { if(patch[k]===undefined) delete patch[k]; });
   list[i] = { ...list[i], ...patch, id };
     await writeJson(FILE, list);
@@ -195,17 +226,102 @@ export default function ordersRouter(app) {
     if (!sp) return "";
     const dims = sp.dimensions || {};
     const arr = [];
-    if (sp.material) arr.push(`Material: ${sp.material}`);
-    if (sp.finish) arr.push(`Finish: ${sp.finish}`);
-    if (sp.voltage) arr.push(`Voltage: ${sp.voltage}`);
-    if (sp.wattage) arr.push(`Wattage: ${sp.wattage}`);
-    if (sp.socket || sp.sockets) {
-      arr.push(`Sockets: ${sp.socket || ""} ${sp.sockets ? `(${sp.sockets})` : ""}`.trim());
-    }
+  if (sp.material) arr.push(`Material: ${sp.material}`); // solo material directo aquí
+  // Finish + sockets + voltage + wattage ahora formarán parte de oraciones dinámicas fuera de esta lista
     const dimsLine = [dims.w, dims.h, dims.d].some(Boolean)
       ? `Dimensions: ${dims.w || "-"} W × ${dims.h || "-"} H × ${dims.d || "-"} D ${dims.unit || ""}` : "";
     if (dimsLine) arr.push(dimsLine);
     return arr.join("<br>");
+  }
+
+  // Frases dinámicas similares a estimates (unificando sockets+voltage+wattage, finish, overall height)
+  function dynamicFixtureLines(it){
+    const sp = it.specsSnapshot || {};
+    const catRaw = (sp.categoria || sp.category || it.category || '').toLowerCase();
+    const category = catRaw;
+    const ulYes = (sp.ulListed || it.ulListed || '').toString().toUpperCase()==='YES';
+    const lines = [];
+    const isLampshade = /lampshade|lamp\s*shade/.test(category);
+    const add = (cond, text)=>{ if(cond && text) lines.push(text.replace(/,+$/,'') + ','); };
+
+    add(it.type==='fabrication' || category==='fabrication' || sp.fabrication==='yes', 'Labor and Material to fabricate');
+    if(!isLampshade){
+      if(ulYes){
+        add(true,'Labor and materials to wire for U/L label test and list');
+        add(true,'Retrofit as needed to comply with U/L specification');
+      } else if(sp.rewireAmerican==='yes' || /sconce|chandelier|pendant|flush|lantern|table|floor/.test(category)){
+        add(true,'Labor and materials to rewire for American standard');
+      }
+    }
+    // sockets + voltage + wattage
+    (function(){
+      const socketCode = (sp.socket || '').trim();
+      const socketsQty = Number(sp.sockets || sp.qtySockets || 0);
+      if(!socketCode || !socketsQty) return;
+      const socketNameMap = { E12:'Candelabra', E26:'Edison' };
+      const name = socketNameMap[socketCode.toUpperCase()] || socketCode.toUpperCase();
+      let phrase = `With ${socketsQty} ${socketCode.toUpperCase()} ${name} sockets`;
+      if(sp.voltage){
+        let v = String(sp.voltage).trim();
+        if(/^[0-9]+$/.test(v)) v = v + 'V';
+        phrase += `, ${v}`;
+      }
+      if(sp.wattage){
+        let w = String(sp.wattage).trim();
+        if(/^[0-9]+$/.test(w)) w = w + ' watts each';
+        phrase += `, ${w}`;
+      }
+      add(true, phrase);
+    })();
+
+    add(sp.retrofitMounting==='yes' || (!isLampshade && /sconce|chandelier|pendant|flush|lantern/.test(category)), 'Retrofit as needed for mounting');
+
+    if(/table\s*lamp/.test(category) || /floor\s*lamp/.test(category)){
+      add(sp.switchDistance, `With switch on cord ${sp.switchDistance} off the base`);
+      add(sp.adjustableCenterRod==='yes', 'With adjustable center rod');
+      add(sp.cordType, `Use ${sp.cordType} cord`);
+      add(sp.keepOverallHeight==='yes', 'Keep overall height');
+    }
+
+    if(/chandelier|pendant|lantern|flush/.test(category)){
+      add(sp.chainLength, `Provide ${sp.chainLength} ${(sp.chainType||'standard rectangular')} chain`);
+      if(sp.canopyAction && sp.canopyStyle){
+        if(sp.canopyAction==='provide') add(true, `Provide a ${sp.canopyStyle} canopy`);
+        if(sp.canopyAction==='replace') add(true, `Replace canopy with a ${sp.canopyStyle} canopy`);
+      }
+      add(sp.keepOverallHeight==='yes', 'Keep overall height');
+    }
+
+    if(sp.candleSleeveMaterial){
+      let sleeve = `Provide candle sleeve in ${sp.candleSleeveMaterial}`;
+      if(sp.candleSleeveHeight) sleeve += `, ${sp.candleSleeveHeight}\" height`;
+      add(true, sleeve.replace(/, $/,''));
+    }
+
+    if(sp.finishCode){
+      add(sp.finishWithLacquer==='yes', `Finish #${sp.finishCode} with lacquer`);
+      add(sp.finishNoLacquer==='yes', `Finish #${sp.finishCode} no lacquer`);
+    }
+    if(sp.finish && !sp.finishCode){
+      const lacquerPart = sp.finishNoLacquer==='yes' ? ', no lacquer' : (sp.finishWithLacquer==='yes' ? ', with lacquer' : '');
+      add(true, `With finish ${sp.finish}${lacquerPart}`);
+    }
+    add(sp.matchColorBody==='yes', 'Match color with body');
+
+    const dims = sp.dimensions || {};
+    if(dims.h){
+      let unit = dims.unit || '"';
+      let val = dims.h + (unit.includes('\"') ? '' : unit) + (unit.includes('\"')? '' : '\"');
+      add(true, `Overall height ${val}`);
+    }
+
+    const seen = new Set();
+    const finalLines = [];
+    for(const l of lines){
+      const key = l.trim().toLowerCase();
+      if(!seen.has(key)){ seen.add(key); finalLines.push(l); }
+    }
+    return finalLines.join('\n');
   }
 
   // =========================
@@ -230,27 +346,36 @@ export default function ordersRouter(app) {
       client.phone || "",
       client.email || "",
       client.website || "",
-      order.sidemark ? `Sidemark: ${order.sidemark}` : "",
-      order.po ? `PO: ${order.po}` : "",
     ].filter(l => l && String(l).trim());
     const billTo = billToLines.map((l,i)=> i===0 ? `<strong>${l}</strong>` : l).join('<br>');
-    const itemsRows = (estimate.items || []).map(it => `
+    // Support per-item Work Orders: if order.itemIndex is defined and snapshot exists use that; else fall back to all estimate items
+    let renderItems = (estimate.items || []);
+    if (typeof order.itemIndex === 'number') {
+      if (Array.isArray(order.items) && order.items.length === 1) {
+        renderItems = order.items; // use stored snapshot if present
+      } else if (estimate.items && estimate.items[order.itemIndex]) {
+        renderItems = [ estimate.items[order.itemIndex] ];
+      }
+    }
+    const itemsRows = renderItems.map(it => {
+      const dyn = dynamicFixtureLines(it);
+      return `
       <tr>
         <td style="width:130px">${imgCell(it.imageUrl)}</td>
         <td>
           <div><strong>${it.description || it.name || (it.type === "product" ? "Product" : "Custom item")}</strong></div>
           <div class="specs">${specLines(it.specsSnapshot || {})}</div>
+          ${dyn ? `<div class=\"notes\" style=\"margin-top:6px;white-space:pre-line\">${dyn}</div>` : ''}
         </td>
         <td class="center" style="width:70px">${Number(it.qty || 0)}</td>
         <td style="width:250px">${it.notes ? `<div class="notes">${it.notes}</div>` : `<div style='min-height:24px'></div>`}</td>
       </tr>
-    `).join("");
-    const leadTime = estimate.leadTime || "—";
-    const targetDate = order.dueDate ? (order.dueDate || "").slice(0,10) : (estimate.date || "—");
+    `; }).join("");
+  const createdBy = order.createdBy || estimate.createdBy || "";
 
   const sloganHtml = settings.slogan ? `<div style='font-size:12px;color:#555;margin-top:4px;'>${settings.slogan}</div>` : '';
   // Revert: show Created by in header (removed from Company Info)
-  const createdByHtml = order.createdBy ? `<div style='margin-top:6px;font-size:12px;'>Created by: <strong>${order.createdBy}</strong></div>` : '';
+  const createdByHtml = createdBy ? `<div style='margin-top:6px;font-size:12px;'>Created by: <strong>${createdBy}</strong></div>` : '';
   function fontAssets(settings){
     const map = {'Cinzel':'Cinzel:wght@400;500;600;700;900','Merriweather':'Merriweather:wght@300;400;700','Playfair Display':'Playfair+Display:wght@400;500;600;700','Libre Baskerville':'Libre+Baskerville:wght@400;700','Cormorant Garamond':'Cormorant+Garamond:wght@400;500;600;700','Inter':'Inter:wght@300;400;500;600;700','Roboto':'Roboto:wght@300;400;500;700','Lato':'Lato:wght@300;400;700','Source Sans 3':'Source+Sans+3:wght@300;400;600;700','Montserrat':'Montserrat:wght@400;500;600;700','Poppins':'Poppins:wght@400;500;600;700','Raleway':'Raleway:wght@300;400;500;600;700','Nunito':'Nunito:wght@300;400;600;700','Open Sans':'Open+Sans:wght@300;400;600;700'};
     const raw=[settings.fontTitle,settings.fontSubtitle,settings.fontBody,settings.fontAccent].filter(Boolean);
@@ -300,10 +425,11 @@ ${fontAssets(settings)}
         ${sloganHtml}
       </div>
       <div class="meta" style="text-align:right;min-width:220px;">
-        <div class="doc-title">Work Order</div>
-        ${order.number ? `<div style="margin-top:4px">No. <span class="badge">${order.number}</span></div>` : ""}
-        ${estimate.number ? `<div class="muted" style="margin-top:2px">Estimate <span class="badge">${estimate.number}</span></div>` : ""}
-        <div style="margin-top:6px">Date: <strong>${(order.date || "").slice(0,10)}</strong></div>
+  <div class="doc-title">Work Order</div>
+  ${order.number ? `<div style="margin-top:4px">No. <span class="badge">${order.number}</span></div>` : ""}
+  ${estimate.number ? `<div class="muted" style="margin-top:2px">Estimate <span class="badge">${estimate.number}</span></div>` : ""}
+  <div style="margin-top:6px">Date: <strong>${(order.date || "").slice(0,10)}</strong></div>
+  ${createdByHtml}
       </div>
     </header>
 
@@ -313,14 +439,8 @@ ${fontAssets(settings)}
         <div class="billto">${billTo}</div>
       </div>
       <div class="card">
-        <h3>Company Info</h3>
+  <h3>Company Info</h3>
   ${companyBlock(settings)}
-        <div class="kv">
-          <div class="k">Lead time</div>
-          <div class="v">${leadTime}</div>
-          <div class="k">Target date</div>
-          <div class="v">${targetDate}</div>
-        </div>
       </div>
     </div>
 
@@ -383,25 +503,26 @@ ${fontAssets(settings)}
       client.phone || "",
       client.email || "",
       client.website || "",
-      order.sidemark ? `Sidemark: ${order.sidemark}` : "",
-      order.po ? `PO: ${order.po}` : "",
     ].filter(l => l && String(l).trim());
     const pickFrom = pickLines.map((l,i)=> i===0 ? `<strong>${l}</strong>` : l).join('<br>');
-    const itemsRows = (estimate.items || []).map(it => `
+    const itemsRows = (estimate.items || []).map(it => {
+      const dyn = dynamicFixtureLines(it);
+      return `
       <tr>
         <td style="width:130px">${imgCell(it.imageUrl)}</td>
         <td>
           <div><strong>${it.description || it.name || (it.type === "product" ? "Product" : "Custom item")}</strong></div>
           <div class="specs">${specLines(it.specsSnapshot || {})}</div>
+          ${dyn ? `<div class=\"notes\" style=\"margin-top:6px;white-space:pre-line\">${dyn}</div>` : ''}
         </td>
         <td class="center" style="width:70px">${Number(it.qty || 0)}</td>
         <td style="width:250px"><div style="min-height:24px"></div></td>
       </tr>
-    `).join("");
-    const windowTxt = estimate.leadTime || "Preferred window: —";
+    `; }).join("");
+  const createdBy = order.createdBy || estimate.createdBy || "";
 
   const sloganHtml = settings.slogan ? `<div style='font-size:12px;color:#555;margin-top:4px;'>${settings.slogan}</div>` : '';
-  const createdByHtml = order.createdBy ? `<div style='margin-top:6px;font-size:12px;'>Created by: <strong>${order.createdBy}</strong></div>` : '';
+  const createdByHtml = createdBy ? `<div style='margin-top:6px;font-size:12px;'>Created by: <strong>${createdBy}</strong></div>` : '';
   function fontAssets(settings){
     const map = {'Cinzel':'Cinzel:wght@400;500;600;700;900','Merriweather':'Merriweather:wght@300;400;700','Playfair Display':'Playfair+Display:wght@400;500;600;700','Libre Baskerville':'Libre+Baskerville:wght@400;700','Cormorant Garamond':'Cormorant+Garamond:wght@400;500;600;700','Inter':'Inter:wght@300;400;500;600;700','Roboto':'Roboto:wght@300;400;500;700','Lato':'Lato:wght@300;400;700','Source Sans 3':'Source+Sans+3:wght@300;400;600;700','Montserrat':'Montserrat:wght@400;500;600;700','Poppins':'Poppins:wght@400;500;600;700','Raleway':'Raleway:wght@300;400;500;600;700','Nunito':'Nunito:wght@300;400;600;700','Open Sans':'Open+Sans:wght@300;400;600;700'};
     const raw=[settings.fontTitle,settings.fontSubtitle,settings.fontBody,settings.fontAccent].filter(Boolean);
@@ -451,10 +572,11 @@ ${fontAssets(settings)}
         ${sloganHtml}
       </div>
       <div class="meta" style="text-align:right;min-width:220px;">
-        <div class="doc-title">Pick Up Order</div>
-        ${order.number ? `<div style="margin-top:4px">No. <span class="badge">${order.number}</span></div>` : ""}
-        ${estimate.number ? `<div class="muted" style="margin-top:2px">Estimate <span class="badge">${estimate.number}</span></div>` : ""}
-        <div style="margin-top:6px">Date: <strong>${(order.date || "").slice(0,10)}</strong></div>
+  <div class="doc-title">Pick Up Order</div>
+  ${order.number ? `<div style="margin-top:4px">No. <span class="badge">${order.number}</span></div>` : ""}
+  ${estimate.number ? `<div class="muted" style="margin-top:2px">Estimate <span class="badge">${estimate.number}</span></div>` : ""}
+  <div style="margin-top:6px">Date: <strong>${(order.date || "").slice(0,10)}</strong></div>
+  ${createdByHtml}
       </div>
     </header>
 
@@ -464,14 +586,8 @@ ${fontAssets(settings)}
         <div class="billto">${pickFrom}</div>
       </div>
       <div class="card">
-        <h3>Logistics</h3>
+  <h3>Company Info</h3>
   ${companyBlock(settings)}
-        <div class="kv">
-          <div class="k">Pickup Window</div>
-          <div class="v">${windowTxt}</div>
-          <div class="k">On-site Contact</div>
-          <div class="v">${client.name || client.company || "—"}</div>
-        </div>
       </div>
     </div>
 

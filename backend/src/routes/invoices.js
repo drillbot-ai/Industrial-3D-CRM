@@ -169,15 +169,75 @@ export default function invoicesRouter(app) {
     if (!sp) return "";
     const dims = sp.dimensions || {};
     const arr = [];
-    if (sp.material) arr.push(`Finish/Material: ${sp.material}${sp.finish ? ` (${sp.finish})` : ""}`);
-    else if (sp.finish) arr.push(`Finish: ${sp.finish}`);
-    if (sp.voltage) arr.push(`Voltage: ${sp.voltage}`);
-    if (sp.wattage) arr.push(`Wattage: ${sp.wattage}`);
-    if (sp.socket || sp.sockets) arr.push(`Sockets: ${sp.socket || ""} ${sp.sockets ? `(${sp.sockets})` : ""}`.trim());
+    if (sp.material) arr.push(`Material: ${sp.material}`);
+    // Finish + sockets + voltage + wattage ahora se construyen como frases dinámicas
     const dimsLine = [dims.w, dims.h, dims.d].some(Boolean)
       ? `Dimensions: ${dims.w || "-"} W × ${dims.h || "-"} H × ${dims.d || "-"} D ${dims.unit || ""}` : "";
     if (dimsLine) arr.push(dimsLine);
     return arr.join("<br>");
+  }
+  function dynamicFixtureLines(it){
+    const sp = it.specsSnapshot || {};
+    const catRaw = (sp.categoria || sp.category || it.category || '').toLowerCase();
+    const category = catRaw;
+    const ulYes = (sp.ulListed || it.ulListed || '').toString().toUpperCase()==='YES';
+    const lines = [];
+    const isLampshade = /lampshade|lamp\s*shade/.test(category);
+    const add = (c,t)=>{ if(c && t) lines.push(t.replace(/,+$/,'') + ','); };
+    add(it.type==='fabrication' || category==='fabrication' || sp.fabrication==='yes', 'Labor and Material to fabricate');
+    if(!isLampshade){
+      if(ulYes){ add(true,'Labor and materials to wire for U/L label test and list'); add(true,'Retrofit as needed to comply with U/L specification'); }
+      else if(sp.rewireAmerican==='yes' || /sconce|chandelier|pendant|flush|lantern|table|floor/.test(category)){ add(true,'Labor and materials to rewire for American standard'); }
+    }
+    (function(){
+      const socketCode = (sp.socket || '').trim();
+      const socketsQty = Number(sp.sockets || sp.qtySockets || 0);
+      if(!socketCode || !socketsQty) return;
+      const socketNameMap = { E12:'Candelabra', E26:'Edison' };
+      const name = socketNameMap[socketCode.toUpperCase()] || socketCode.toUpperCase();
+      let phrase = `With ${socketsQty} ${socketCode.toUpperCase()} ${name} sockets`;
+      if(sp.voltage){ let v = String(sp.voltage).trim(); if(/^[0-9]+$/.test(v)) v+='V'; phrase += `, ${v}`; }
+      if(sp.wattage){ let w = String(sp.wattage).trim(); if(/^[0-9]+$/.test(w)) w+=' watts each'; phrase += `, ${w}`; }
+      add(true, phrase);
+    })();
+    add(sp.retrofitMounting==='yes' || (!isLampshade && /sconce|chandelier|pendant|flush|lantern/.test(category)), 'Retrofit as needed for mounting');
+    if(/table\s*lamp/.test(category) || /floor\s*lamp/.test(category)){
+      add(sp.switchDistance, `With switch on cord ${sp.switchDistance} off the base`);
+      add(sp.adjustableCenterRod==='yes', 'With adjustable center rod');
+      add(sp.cordType, `Use ${sp.cordType} cord`);
+      add(sp.keepOverallHeight==='yes', 'Keep overall height');
+    }
+    if(/chandelier|pendant|lantern|flush/.test(category)){
+      add(sp.chainLength, `Provide ${sp.chainLength} ${(sp.chainType||'standard rectangular')} chain`);
+      if(sp.canopyAction && sp.canopyStyle){
+        if(sp.canopyAction==='provide') add(true, `Provide a ${sp.canopyStyle} canopy`);
+        if(sp.canopyAction==='replace') add(true, `Replace canopy with a ${sp.canopyStyle} canopy`);
+      }
+      add(sp.keepOverallHeight==='yes', 'Keep overall height');
+    }
+    if(sp.candleSleeveMaterial){
+      let sleeve = `Provide candle sleeve in ${sp.candleSleeveMaterial}`;
+      if(sp.candleSleeveHeight) sleeve += `, ${sp.candleSleeveHeight}\" height`;
+      add(true, sleeve.replace(/, $/,''));
+    }
+    if(sp.finishCode){
+      add(sp.finishWithLacquer==='yes', `Finish #${sp.finishCode} with lacquer`);
+      add(sp.finishNoLacquer==='yes', `Finish #${sp.finishCode} no lacquer`);
+    }
+    if(sp.finish && !sp.finishCode){
+      const lacquerPart = sp.finishNoLacquer==='yes' ? ', no lacquer' : (sp.finishWithLacquer==='yes' ? ', with lacquer' : '');
+      add(true, `With finish ${sp.finish}${lacquerPart}`);
+    }
+    add(sp.matchColorBody==='yes', 'Match color with body');
+    const dims = sp.dimensions || {};
+    if(dims.h){
+      let unit = dims.unit || '"';
+      let val = dims.h + (unit.includes('\"') ? '' : unit) + (unit.includes('\"')? '' : '\"');
+      add(true, `Overall height ${val}`);
+    }
+    const seen = new Set();
+    const finalLines=[]; for(const l of lines){ const k=l.trim().toLowerCase(); if(!seen.has(k)){seen.add(k); finalLines.push(l);} }
+    return finalLines.join('\n');
   }
   function imgCell(url) {
     if (!url) {
@@ -215,19 +275,22 @@ export default function invoicesRouter(app) {
     ].filter(l => l && String(l).trim().length > 0);
     const billTo = billToLines.map((l,i)=> i===0 ? `<strong>${l}</strong>` : l).join('<br>');
 
-    const rows = items.map(it => `
+    const rows = items.map(it => {
+      const dyn = dynamicFixtureLines(it);
+      return `
       <tr>
-        <td style="width:130px">${imgCell(it.imageUrl)}</td>
+        <td style=\"width:130px\">${imgCell(it.imageUrl)}</td>
         <td>
           <div><strong>${it.description || it.name || (it.type === "product" ? "Product" : "Custom item")}</strong></div>
-          <div class="specs">${specLines(it.specsSnapshot || {})}</div>
-          ${it.notes ? `<div class="notes"><span class="label">Notes</span><br>${it.notes}</div>` : ""}
+          <div class=\"specs\">${specLines(it.specsSnapshot || {})}</div>
+          ${dyn ? `<div class=\"notes\" style=\"margin-top:6px;white-space:pre-line\">${dyn}</div>` : ''}
+          ${it.notes ? `<div class=\"notes\"><span class=\"label\">Notes</span><br>${it.notes}</div>` : ""}
         </td>
-        <td class="center" style="width:80px">${Number(it.qty || 0)}</td>
-        <td class="right"  style="width:120px">$${Number(it.price||0).toFixed(2)}</td>
-        <td class="right"  style="width:120px">$${((Number(it.qty)||0)*(Number(it.price)||0)).toFixed(2)}</td>
+        <td class=\"center\" style=\"width:80px\">${Number(it.qty || 0)}</td>
+        <td class=\"right\"  style=\"width:120px\">$${Number(it.price||0).toFixed(2)}</td>
+        <td class=\"right\"  style=\"width:120px\">$${((Number(it.qty)||0)*(Number(it.price)||0)).toFixed(2)}</td>
       </tr>
-    `).join("");
+    `; }).join("");
 
     // totals: PRIORIDAD a flags del invoice; fallback a estimate si faltan
     const effDiscount = (inv.discount !== undefined ? inv.discount : est.discount);

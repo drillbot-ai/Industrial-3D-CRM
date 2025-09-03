@@ -207,15 +207,126 @@ export default function estimatesRouter(arg) {
       const dims = sp.dimensions || {};
       const arr = [];
       if (sp.material) arr.push(`Material: ${sp.material}`);
-      if (sp.finish) arr.push(`Finish: ${sp.finish}`);
-      if (sp.voltage) arr.push(`Voltage: ${sp.voltage}`);
-      if (sp.wattage) arr.push(`Wattage: ${sp.wattage}`);
-      if (sp.socket || sp.sockets) arr.push(`Sockets: ${sp.socket || ""} ${sp.sockets ? `(${sp.sockets})` : ""}`.trim());
+  // Finish + voltage + wattage + sockets ahora se expresan en oraciones dinámicas (dynamicFixtureLines)
       const dimsLine = [dims.w, dims.h, dims.d].some(Boolean)
         ? `Dimensions: ${dims.w || "-"} W × ${dims.h || "-"} H × ${dims.d || "-"} D ${dims.unit || ""}` : "";
       if (dimsLine) arr.push(dimsLine);
       return arr.join("<br>");
     }
+
+      // Dynamic descriptive bullet lines per item (fixture logic)
+      function dynamicFixtureLines(it){
+        const sp = it.specsSnapshot || {};
+        const catRaw = (sp.categoria || sp.category || it.category || '').toLowerCase();
+        const category = catRaw;
+        const ulYes = (sp.ulListed || it.ulListed || '').toString().toUpperCase()==='YES';
+        const lines = [];
+        const isLampshade = /lampshade|lamp\s*shade/.test(category);
+
+        // Helper to push only if value is truthy
+        const add = (cond, text)=>{ if(cond && text) lines.push(text.replace(/,+$/,'') + ','); };
+
+        // Fabrication
+        add(it.type==='fabrication' || category==='fabrication' || sp.fabrication==='yes', 'Labor and Material to fabricate');
+
+        if(!isLampshade){
+          if(ulYes){
+            add(true,'Labor and materials to wire for U/L label test and list');
+            add(true,'Retrofit as needed to comply with U/L specification');
+          } else if(sp.rewireAmerican==='yes' || /sconce|chandelier|pendant|flush|lantern|table|floor/.test(category)){
+            add(true,'Labor and materials to rewire for American standard');
+          }
+        }
+
+        // Combine sockets + voltage + wattage into a single sentence
+        (function(){
+          const socketCode = (sp.socket || '').trim();
+          const socketsQty = Number(sp.sockets || sp.qtySockets || 0);
+          if(!socketCode || !socketsQty) return;
+          const socketNameMap = { E12:'Candelabra', E26:'Edison' };
+            const name = socketNameMap[socketCode.toUpperCase()] || socketCode.toUpperCase();
+          let phrase = `With ${socketsQty} ${socketCode.toUpperCase()} ${name} sockets`;
+          if(sp.voltage){
+            let v = String(sp.voltage).trim();
+            if(/^[0-9]+$/.test(v)) v = v + 'V';
+            phrase += `, ${v}`;
+          }
+          if(sp.wattage){
+            let w = String(sp.wattage).trim();
+            if(/^[0-9]+$/.test(w)) w = w + ' watts each';
+            phrase += `, ${w}`;
+          }
+          add(true, phrase);
+        })();
+
+        // Mounting retrofit (category implies or explicit flag)
+        add(sp.retrofitMounting==='yes' || (!isLampshade && /sconce|chandelier|pendant|flush|lantern/.test(category)), 'Retrofit as needed for mounting');
+
+        // Plugin (table/floor) extras
+        if(/table\s*lamp/.test(category) || /floor\s*lamp/.test(category)){
+          add(sp.switchDistance, `With switch on cord ${sp.switchDistance} off the base`);
+          add(sp.adjustableCenterRod==='yes', 'With adjustable center rod');
+          add(sp.cordType, `Use ${sp.cordType} cord`);
+          add(sp.keepOverallHeight==='yes', 'Keep overall height');
+        }
+
+        // Hardwire chain/canopy
+        if(/chandelier|pendant|lantern|flush/.test(category)){
+          add(sp.chainLength, `Provide ${sp.chainLength} ${(sp.chainType||'standard rectangular')} chain`);
+          if(sp.canopyAction && sp.canopyStyle){
+            if(sp.canopyAction==='provide') add(true, `Provide a ${sp.canopyStyle} canopy`);
+            if(sp.canopyAction==='replace') add(true, `Replace canopy with a ${sp.canopyStyle} canopy`);
+          }
+          add(sp.keepOverallHeight==='yes', 'Keep overall height');
+        }
+
+        // Candle sleeves
+        if(sp.candleSleeveMaterial){
+          let sleeve = `Provide candle sleeve in ${sp.candleSleeveMaterial}`;
+          if(sp.candleSleeveHeight) sleeve += `, ${sp.candleSleeveHeight}\" height`;
+          add(true, sleeve.replace(/, $/,''));
+        }
+
+        // Finish variants (codes)
+        if(sp.finishCode){
+          add(sp.finishWithLacquer==='yes', `Finish #${sp.finishCode} with lacquer`);
+          add(sp.finishNoLacquer==='yes', `Finish #${sp.finishCode} no lacquer`);
+        }
+        // Simple finish (sin código) convertido a oración
+        if(sp.finish && !sp.finishCode){
+          const lacquerPart = sp.finishNoLacquer==='yes' ? ', no lacquer' : (sp.finishWithLacquer==='yes' ? ', with lacquer' : '');
+          add(true, `With finish ${sp.finish}${lacquerPart}`);
+        }
+        // Matching color
+        add(sp.matchColorBody==='yes', 'Match color with body');
+
+        // Overall height (solo si hay dimensión h)
+        const dims = sp.dimensions || {};
+        if(dims.h){
+          let unit = dims.unit || '"';
+          let val = dims.h + (unit.includes('"') ? '' : unit) + (unit.includes('"')? '' : '"');
+          add(true, `Overall height ${val}`);
+        }
+
+        // Lampshade pricing omitted unless explicitly requested later (avoid clutter when little info)
+        if(isLampshade && sp.showShadePricing==='yes'){
+          lines.push('Pricing by largest dimension:');
+          lines.push('Extra Small (3” - 6”) Paper $225 | Linen $275 | Silk $325 | Trim $50-$100');
+          lines.push('Small (7” - 10”) Paper $300 | Linen $350 | Silk $400 | Diffuser $100-$150 | Trim $50-$100');
+          lines.push('Medium (11” - 14”) Paper $350 | Linen $400 | Silk $450 | Diffuser $100-$150 | Trim $50-$100');
+          lines.push('Large (15” - 19”) Paper $400 | Linen $450 | Silk $500 | Diffuser $125-$175 | Trim $75-$150');
+          lines.push('Extra Large (20” - 25”) Paper $450-$500 | Linen $500-$550 | Silk $550-$600 | Diffuser $150-$200 | Trim $100-$175');
+        }
+
+        // De-duplicate while preserving order
+        const seen = new Set();
+        const finalLines = [];
+        for(const l of lines){
+          const key = l.trim().toLowerCase();
+          if(!seen.has(key)){ seen.add(key); finalLines.push(l); }
+        }
+        return finalLines.join('\n');
+      }
 
     const itemsRows = items.map(it => `
       <tr>
@@ -304,6 +415,7 @@ ${style}
             const cleaned = raw.replace(/^\/+/,'');
             src = `http://localhost:4000/${cleaned}`;
         }
+        const dyn = dynamicFixtureLines(it);
         return `
         <tr>
           <td>
@@ -312,7 +424,8 @@ ${style}
           <td>
             <div><strong>${it.description || it.name || (it.type === "product" ? "Product" : "Custom item")}</strong></div>
             <div class="specs">${specLines(it.specsSnapshot || {})}</div>
-            ${it.notes ? `<div class="notes">${it.notes}</div>` : ""}
+            ${dyn ? `<div class="notes" style="margin-top:6px;white-space:pre-line">${dyn}</div>`: ''}
+            ${it.notes ? `<div class="notes" style="margin-top:6px;">${it.notes}</div>` : ""}
           </td>
           <td class="right">${Number(it.qty || 0)}</td>
           <td class="right">$${Number(it.price || 0).toFixed(2)}</td>
