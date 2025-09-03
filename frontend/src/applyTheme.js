@@ -11,8 +11,11 @@ function applyThemeFromSettings(s){
   if(s.accentColor) r.style.setProperty('--sidebar-bg-end', s.accentColor);
   // Explicit sidebar overrides (if provided they win over gradient variables for background & text)
   if(s.sidebarBgColor) r.style.setProperty('--sidebar-bg-solid', s.sidebarBgColor);
+  // Legacy alias so old CSS still reacts
+  if(s.sidebarBgColor) r.style.setProperty('--sidebar-bg', s.sidebarBgColor); else if(s.brandColor) r.style.setProperty('--sidebar-bg', s.brandColor);
   if(s.sidebarTitleColor) r.style.setProperty('--sidebar-title', s.sidebarTitleColor);
   if(s.sidebarItemColor) r.style.setProperty('--sidebar-item', s.sidebarItemColor);
+  if(s.sidebarItemColor) r.style.setProperty('--sidebar-text', s.sidebarItemColor);
   // Derive sidebar text color for contrast
   if(s.brandColor){
     function lumin(hex){
@@ -27,6 +30,9 @@ function applyThemeFromSettings(s){
   // Only set derived values if user did not explicitly override
   if(!s.sidebarItemColor) r.style.setProperty('--sidebar-text', txt); else r.style.setProperty('--sidebar-text', s.sidebarItemColor);
   if(!s.sidebarTitleColor) r.style.setProperty('--sidebar-title', txt);
+  // Alias legacy var
+  const effectiveFg = (!s.sidebarItemColor ? txt : s.sidebarItemColor);
+  r.style.setProperty('--sidebar-fg', effectiveFg);
   r.style.setProperty('--sidebar-text-muted', baseLum > 0.5 ? '#333' : '#e5e5e5');
   r.style.setProperty('--sidebar-hover', baseLum > 0.5 ? 'rgba(0,0,0,.08)' : 'rgba(255,255,255,.12)');
   }

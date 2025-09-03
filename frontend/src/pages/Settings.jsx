@@ -41,6 +41,17 @@ export default function Settings(){
   const [templateHtml, setTemplateHtml] = useState('');
   const [templateDocType, setTemplateDocType] = useState('estimate'); // 'estimate' | 'work' | 'invoice'
   const on = (k,v)=> setS(x=> ({...x, [k]: v}));
+  // Live theme broadcast for color/font changes (real-time preview without save)
+  const live = (k,v)=> setS(x=> { 
+    const next={...x,[k]:v};
+    // Direct variable application for instant visual feedback (fallback if listener lags)
+    const root = document.documentElement;
+  if(k==='sidebarBgColor'){ root.style.setProperty('--sidebar-bg-solid', v||''); root.style.setProperty('--sidebar-bg', v||''); }
+  if(k==='sidebarTitleColor'){ root.style.setProperty('--sidebar-title', v||''); }
+  if(k==='sidebarItemColor') { root.style.setProperty('--sidebar-item', v||''); root.style.setProperty('--sidebar-text', v||''); root.style.setProperty('--sidebar-fg', v||''); }
+    window.dispatchEvent(new CustomEvent('settings:changed',{detail:{settings:next,optimistic:true}})); 
+    return next; 
+  });
   const updateNested = (section, key, value) => {
     setS(prev => ({ ...prev, [section]: { ...(prev[section]||{}), [key]: value } }));
   };
@@ -243,7 +254,7 @@ export default function Settings(){
             </div>
           );
         })()}
-        <div className="grid-2" style={{alignItems:'end'}}>
+  <div className="grid-2" style={{alignItems:'stretch', display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))', gap:10}}>
           {[
             ['backgroundColor','Background','--color-bg'],
             ['surfaceColor','Surface','--color-surface'],
@@ -256,11 +267,11 @@ export default function Settings(){
             ['sidebarTitleColor','Sidebar Title','--sidebar-title'],
             ['sidebarItemColor','Sidebar Items','--sidebar-item'],
           ].map(([key,label,varName])=> (
-            <div key={key} style={{display:'flex', flexDirection:'column', gap:4}}>
-              <label style={{fontSize:12, fontWeight:600}}>{label}</label>
-              <div style={{display:'flex', gap:8}}>
-                <input type="color" value={s[key]||'#ffffff'} onChange={e=> on(key, e.target.value)} style={{width:46, height:40, padding:0, border:'1px solid #ccc', borderRadius:8}} />
-                <input className="input" placeholder="#hex" value={s[key]||''} onChange={e=> on(key, e.target.value)} />
+            <div key={key} style={{display:'flex', flexDirection:'row', gap:6, alignItems:'center', background:'#f8f9fa', padding:'6px 8px', border:'1px solid #e5e7eb', borderRadius:10}}>
+              <input type="color" value={s[key]||'#ffffff'} title={label} onChange={e=> live(key, e.target.value)} style={{width:34, height:30, padding:0, border:'1px solid #d1d5db', borderRadius:6, flexShrink:0}} />
+              <div style={{display:'flex', flexDirection:'column', flex:1}}>
+                <label style={{fontSize:10, fontWeight:600, textTransform:'uppercase', letterSpacing:.5}}>{label}</label>
+                <input className="input" style={{padding:'4px 6px', fontSize:12}} placeholder="#hex" value={s[key]||''} onChange={e=> live(key, e.target.value)} />
               </div>
             </div>
           ))}

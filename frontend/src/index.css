@@ -115,9 +115,11 @@ body {
 }
 
 .app-layout aside {
-  background: var(--sidebar-bg);
-  color: var(--sidebar-fg);
+  /* Use new dynamic variables with fallbacks */
+  background: var(--sidebar-bg-solid, var(--sidebar-bg, var(--color-brand)));
+  color: var(--sidebar-text, var(--sidebar-fg, #ffffff));
   padding: 16px;
+  transition: background .25s, color .25s;
 }
 
 /* Marca/título app en sidebar */
@@ -134,14 +136,15 @@ body {
   padding: 10px 14px;
   border-radius: 10px;
   text-decoration: none;
-  color: rgba(255,255,255,0.9);
+  color: var(--sidebar-item, var(--sidebar-text, rgba(255,255,255,0.9)));
+  transition: background .18s, color .18s;
 }
 .navitem:hover {
-  background: rgba(255,255,255,0.08);
+  background: var(--sidebar-hover, rgba(255,255,255,0.08));
 }
 .navitem.active {
-  background: rgba(255,255,255,0.14);
-  color: #fff;
+  background: var(--sidebar-active, rgba(255,255,255,0.16));
+  color: var(--sidebar-title, var(--sidebar-item, #fff));
 }
 
 /* Títulos (Cinzel para los grandes) */
