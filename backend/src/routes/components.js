@@ -26,20 +26,23 @@ export default function componentsRouter(arg) {
   });
 
   r.put("/:id", async (req, res) => {
-  const id = req.params.id;
-  const list = await readJson(FILE, []);
-  const i = list.findIndex(x => x.id === id);
-  if (i === -1) return res.status(404).end();
-  list[i] = { ...list[i], ...req.body, id };
-  await writeJson(FILE, list);
-  res.json(list[i]);
+    const idParam = req.params.id;
+    const list = await readJson(FILE, []);
+    const i = list.findIndex(x => String(x.id) === String(idParam));
+    if (i === -1) return res.status(404).json({ error: "Not found" });
+    const currentId = list[i].id;
+    list[i] = { ...list[i], ...req.body, id: currentId };
+    await writeJson(FILE, list);
+    res.json(list[i]);
   });
 
   r.delete("/:id", async (req, res) => {
-  const id = req.params.id;
-  const list = await readJson(FILE, []);
-  await writeJson(FILE, list.filter(x => x.id !== id));
-  res.json({ ok: true });
+    const idParam = req.params.id;
+    const list = await readJson(FILE, []);
+    const next = list.filter(x => String(x.id) !== String(idParam));
+    if (next.length === list.length) return res.status(404).json({ error: "Not found" });
+    await writeJson(FILE, next);
+    res.json({ ok: true });
   });
 
   return r;

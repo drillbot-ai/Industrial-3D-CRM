@@ -4,9 +4,23 @@
   "version": "0.4.0",
   "description": "Orchestration scripts for building the CRM (frontend + backend)",
   "scripts": {
-  "build:release": "node build_release.mjs",
-  "build:release:api": "node build_release.mjs --api-base=%VITE_API_BASE%",
-  "package:exe": "npm run build:release && npx pkg release/package.json --targets node18-win-x64 --output dist_exe/crm-app && node copy_chromium.mjs"
+    "build:release": "node build_release.mjs",
+    "build:release:api": "node build_release.mjs --api-base=%VITE_API_BASE%",
+    "clean:release:data": "node scripts/clean_release_data.mjs --keep-settings",
+    "prep:release": "npm run build:release && npm run clean:release:data",
+    "validate:release": "pwsh scripts/validate_release.ps1",
+    "validate:release:portable": "pwsh scripts/validate_release.ps1 -Portable",
+    "installer:standard": "npm run validate:release && iscc installers/CRM.iss",
+    "installer:portable": "npm run validate:release:portable && iscc installers/CRM_PortableNode.iss",
+    "installer:all": "npm run prep:release && npm run installer:standard && npm run installer:portable",
+    "pkg:prepare": "node scripts/prepare_pkg.mjs",
+    "package:exe": "npm run build:release && npm run pkg:prepare && npx pkg release_pkg/package.json --targets node18-win-x64 --output dist_exe/crm-app && node copy_chromium.mjs",
+  "patch:build": "node scripts/make_patch.mjs",
+  "patch:apply": "node scripts/apply_patch.mjs",
+  "patch:quick": "npm run build:release && npm run patch:build"
+  ,"dev:backend": "cd backend && npm run dev",
+  "dev:frontend": "cd frontend && npm run dev",
+  "dev": "pwsh -Command \"Start-Job { cd backend; npm run dev } | Out-Null; Start-Sleep 2; cd frontend; npm run dev\""
   },
   "dependencies": {
     "fs-extra": "^11.3.1",
@@ -14,6 +28,11 @@
     "recharts": "^3.1.2"
   },
   "devDependencies": {
-    "pkg": "^5.8.1"
+  "pkg": "^5.8.1",
+  "esbuild": "^0.23.0",
+  "@babel/cli": "^7.25.0",
+  "@babel/core": "^7.25.0",
+  "@babel/preset-env": "^7.25.0",
+  "adm-zip": "^0.5.10"
   }
 }

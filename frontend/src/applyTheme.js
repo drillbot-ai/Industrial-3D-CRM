@@ -2,7 +2,7 @@
 function applyThemeFromSettings(s){
   if(!s) return;
   const r = document.documentElement;
-  // Colors
+  // Colors (base tokens)
   if(s.backgroundColor) r.style.setProperty('--color-bg', s.backgroundColor);
   if(s.surfaceColor) r.style.setProperty('--color-surface', s.surfaceColor);
   if(s.brandColor) r.style.setProperty('--color-brand', s.brandColor);
@@ -39,6 +39,19 @@ function applyThemeFromSettings(s){
   if(s.textColor) r.style.setProperty('--color-text', s.textColor);
   if(s.textMutedColor) r.style.setProperty('--color-text-muted', s.textMutedColor);
   if(s.borderColor) r.style.setProperty('--color-border', s.borderColor);
+  // Mirror to semantic workspace variables (so CSS using --app-* stays in sync)
+  const mirror = {
+    '--app-bg':'--color-bg',
+    '--app-surface':'--color-surface',
+    '--app-card':'--color-surface',
+    '--app-border':'--color-border',
+    '--app-text':'--color-text',
+    '--app-text-muted':'--color-text-muted'
+  };
+  Object.entries(mirror).forEach(([dest,src])=> {
+    const val = r.style.getPropertyValue(src);
+    if(val) r.style.setProperty(dest,val);
+  });
   // Typography families
   if(s.fontBody || s.fontFamily) r.style.setProperty('--font-body', s.fontBody || s.fontFamily);
   if(s.fontTitle) r.style.setProperty('--font-title', s.fontTitle);
@@ -55,16 +68,21 @@ function applyThemeFromSettings(s){
   if(s.lineHeight) r.style.setProperty('--font-body-line', s.lineHeight);
   // Dark / Light
   if(s.darkMode){
-    // Set explicit dark palette regardless of saved light colors
     const darkVars = {
       '--color-bg':'#0f1216',
       '--color-surface':'#1a1f25',
       '--color-text':'#f5f5f5',
       '--color-text-muted':'#a1a1aa',
-      '--color-border':'#2d3540',
-      '--white':'#1a1f25'
+      '--color-border':'#2d3540'
     };
     Object.entries(darkVars).forEach(([k,v])=> r.style.setProperty(k,v));
+    // propagate to semantic
+    r.style.setProperty('--app-bg', darkVars['--color-bg']);
+    r.style.setProperty('--app-surface', darkVars['--color-surface']);
+    r.style.setProperty('--app-card', darkVars['--color-surface']);
+    r.style.setProperty('--app-border', darkVars['--color-border']);
+    r.style.setProperty('--app-text', darkVars['--color-text']);
+    r.style.setProperty('--app-text-muted', darkVars['--color-text-muted']);
     r.setAttribute('data-theme','dark');
     if(document.body) document.body.setAttribute('data-theme','dark');
   } else {

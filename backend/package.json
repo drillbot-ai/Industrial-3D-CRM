@@ -1,5 +1,5 @@
 {
-  "name": "lunvyr-crm-backend",
+  "name": "crm-backend",
   "version": "0.4.0",
   "type": "module",
   "scripts": {

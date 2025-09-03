@@ -42,7 +42,8 @@ Name: modeClient; Description: "Install as Client"; GroupDescription: "Installat
 [Files]
 ; Copiar todo release excepto respaldos (backups) y logs para reducir tamaño.
 ; Si necesita incluir backups elimine Excludes.
-Source: "..\\release\\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion; Excludes: "data\\backups\\*;*.log"
+Source: "..\\release\\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion; Excludes: "data\\backups\\*;data\\*.json;*.log" 
+; Excludes ahora omite cualquier JSON inicial de data (clientes, productos, etc.) para instalar limpio.
 ; Icono opcional (coloca installers\app.ico antes de compilar)
 Source: "app.ico"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
@@ -115,12 +116,18 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Conf, DataDir, ServerUrl, ConfigPath: string;
+  AppPath: string;
 begin
   if CurStep = ssPostInstall then begin
     ConfigPath := ExpandConstant('{app}\\config.json');
+    AppPath := ExpandConstant('{app}');
     if WizardIsTaskSelected('modeServer') then begin
       DataDir := DataDirPage.Values[0];
       if DataDir = '' then DataDir := ExpandConstant('{app}') + '\\data';
+      { Si instalación en Program Files y usuario dejó la ruta por defecto, redirigir a LocalAppData }
+      if (Pos('Program Files', AppPath) > 0) and (Pos(ExpandConstant('{app}'), DataDir) = 1) then begin
+        DataDir := ExpandConstant('{localappdata}\\CRMApp\\data');
+      end;
       Conf := '{"mode":"server","port":4000,"host":"0.0.0.0","dataDir":"' + DataDir + '"}';
       SaveStringToFile(ConfigPath, Conf, False);
   ForceDirectories(DataDir);

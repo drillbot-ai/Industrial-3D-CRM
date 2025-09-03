@@ -3,7 +3,8 @@ import { api } from "../api";
 import "./estimates.css"; // reutilizamos estilos de tabla / modal ya existentes
 
 function Row({ row, clients, onEdit, onDelete }) {
-  const client = clients.find((c) => c.id === row.clientId);
+  // Coerce to string for robust matching (ids could be numeric or string)
+  const client = clients.find((c) => String(c.id) === String(row.clientId));
   return (
     <tr onClick={() => onEdit(row)} style={{ cursor: "pointer" }}>
       <td>{row.name || "—"}</td>
@@ -95,7 +96,7 @@ export default function Contacts() {
     const q = query.trim().toLowerCase();
     if (!q) return rows;
     return rows.filter((r) => {
-      const client = clients.find((c) => c.id === r.clientId);
+      const client = clients.find((c) => String(c.id) === String(r.clientId));
       const clientName = client?.company || client?.name || "";
       return [r.name, r.role, r.email, clientName]
         .filter(Boolean)

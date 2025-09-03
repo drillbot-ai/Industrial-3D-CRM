@@ -76,7 +76,7 @@ export default function accountingRouter({ DATA_DIR }) {
   router.get('/tax-export', async (req, res) => {
     try {
       const year = req.query.year;
-      const invoices = await getInvoices();
+      const [invoices, purchases] = await Promise.all([getInvoices(), getPurchases()]);
       function invoiceAmount(inv){
         try {
           const items = inv.items || [];
@@ -92,24 +92,48 @@ export default function accountingRouter({ DATA_DIR }) {
           return { total: base + tax, subtotal, discount, shipping, tax, taxableBase: inv.applyTaxes ? base : 0 };
         } catch { return { total: Number(inv.total)||0, subtotal:0, discount:0, shipping:0, tax:0, taxableBase:0 }; }
       }
-      const rows = [];
+      const invRows = [];
       for (const inv of invoices) {
         if (year && !String(inv.date||'').startsWith(year)) continue;
         const calc = invoiceAmount(inv);
-        rows.push({
+        invRows.push({
           number: inv.number || inv.id,
           date: inv.date || '',
+          client: inv.clientName || inv.clientId || '',
           taxable_base: calc.taxableBase.toFixed(2),
           tax_collected: calc.tax.toFixed(2),
-            tax_rate: (inv.applyTaxes ? (Number(inv.taxRate)||0) : 0).toFixed(5),
+          tax_rate: (inv.applyTaxes ? (Number(inv.taxRate)||0) : 0).toFixed(5),
           discount: calc.discount.toFixed(2),
           shipping: calc.shipping.toFixed(2),
           total: calc.total.toFixed(2),
           apply_taxes: inv.applyTaxes ? 'YES':'NO'
         });
       }
-      let csv = 'invoice_number,date,taxable_base,tax_collected,tax_rate,discount,shipping,total,apply_taxes\n';
-      csv += rows.map(r => [r.number,r.date,r.taxable_base,r.tax_collected,r.tax_rate,r.discount,r.shipping,r.total,r.apply_taxes].join(',')).join('\n');
+      // Purchases section (year filter)
+      const purchRows = [];
+      for (const p of purchases) {
+        if (year && !String(p.date||'').startsWith(year)) continue;
+        purchRows.push({
+          id: p.id,
+            date: p.date || '',
+            vendor: p.vendor || '',
+            category: p.category || '',
+            component: p.componentName || p.componentId || '',
+            quantity: (Number(p.quantity)||0).toString(),
+            unit_price: (Number(p.unitPrice)||0).toFixed(4),
+            total: (Number(p.total)||0).toFixed(2),
+            notes: p.notes || '',
+            purchase_link: p.purchaseLink || '',
+            invoice_file: p.invoiceFile || ''
+        });
+      }
+      function esc(v){ if(v==null) return ''; const s=String(v); return /[",\n]/.test(s)? '"'+s.replace(/"/g,'""')+'"': s; }
+      let csv = '# Invoices\n';
+      csv += 'invoice_number,date,client,taxable_base,tax_collected,tax_rate,discount,shipping,total,apply_taxes\n';
+      csv += invRows.map(r => [r.number,r.date,r.client,r.taxable_base,r.tax_collected,r.tax_rate,r.discount,r.shipping,r.total,r.apply_taxes].map(esc).join(',')).join('\n');
+      csv += '\n\n# Purchases\n';
+      csv += 'id,date,vendor,category,component,quantity,unit_price,total,notes,purchase_link,invoice_file\n';
+      csv += purchRows.map(r => [r.id,r.date,r.vendor,r.category,r.component,r.quantity,r.unit_price,r.total,r.notes,r.purchase_link,r.invoice_file].map(esc).join(',')).join('\n');
       res.setHeader('Content-Type','text/csv');
       res.setHeader('Content-Disposition',`attachment; filename="tax-report${year?'-'+year:''}.csv"`);
       res.send(csv);

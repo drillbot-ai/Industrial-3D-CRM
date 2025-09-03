@@ -9,23 +9,12 @@ h1,h2,h3{font-family:var(--font-title);margin:0}
 .app{display:flex;height:100%}
 
 /* Sidebar styles */
-aside{
-  width:260px;background:linear-gradient(180deg,#141922,#1C222B);
-  color:var(--paper);padding:18px 16px;display:flex;flex-direction:column;gap:8px
-}
+/* Sidebar base moved to styles.css for dynamic theming; keep minimal structure only */
+aside{width:260px;padding:18px 16px;display:flex;flex-direction:column;gap:8px}
 .brand{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
 .brand .logo{font-family:var(--font-title);font-weight:700;letter-spacing:.5px;color:var(--white)}
 .brand .crm{font-size:12px;background:rgba(255,255,255,.09);padding:3px 8px;border-radius:999px}
-.nav a{
-  display:flex;align-items:center;gap:10px;color:#e8e8e8;text-decoration:none;
-  padding:10px 12px;border-radius:12px;margin:4px 0;position:relative;transition:.15s ease;
-  border:1px solid rgba(255,255,255,.04)
-}
-.nav a:hover{background:rgba(255,255,255,.04)}
-.nav a.active{
-  background:linear-gradient(180deg,var(--brass),var(--brass2));
-  color:#1a1204;border-color:transparent;box-shadow:0 10px 22px rgba(178,149,109,.28)
-}
+/* Nav link styling now in styles.css (dynamic). */
 .nav a .dot{
   width:6px;height:6px;border-radius:50%;background:transparent;position:absolute;left:6px
 }

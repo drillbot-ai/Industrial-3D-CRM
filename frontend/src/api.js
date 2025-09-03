@@ -1,12 +1,28 @@
 // frontend/src/api.js
-// Base del backend (incluye /api). Puedes sobrescribir con VITE_API_BASE.
-export const API_BASE = import.meta.env?.VITE_API_BASE || "http://localhost:4000/api";
+// Base del backend (incluye /api). Preferimos autodetección para clientes remotos.
+function computeApiBase(){
+  const envBase = import.meta.env?.VITE_API_BASE && import.meta.env.VITE_API_BASE.trim();
+  if(envBase){
+    // Normaliza y deja tal cual si ya trae /api al final
+    const b = envBase.replace(/\/$/,'');
+    return /\/api$/i.test(b) ? b : (b + '/api');
+  }
+  if(typeof window !== 'undefined'){
+    // Usa mismo host/puerto donde se sirve el frontend
+    return window.location.origin.replace(/\/$/,'') + '/api';
+  }
+  return 'http://localhost:4000/api';
+}
+export const API_BASE = computeApiBase();
 
 /* =========================
    Helper HTTP
    ========================= */
 async function http(method, path, body, isForm = false) {
   const url = `${API_BASE}${path}`;
+  // Debug flag: set window.__API_DEBUG = true in console to log requests
+  const dbg = (typeof window !== 'undefined') && window.__API_DEBUG;
+  if(dbg) console.log('[api:req]', method, url, body);
   const opts = { method, headers: {} };
 
   if (isForm) {
@@ -18,6 +34,7 @@ async function http(method, path, body, isForm = false) {
 
   const res = await fetch(url, opts);
   if (!res.ok) {
+    if(dbg) console.warn('[api:err]', method, url, res.status);
     let msg = `HTTP ${res.status}`;
     try {
       const t = await res.text();
@@ -26,6 +43,7 @@ async function http(method, path, body, isForm = false) {
     throw new Error(`${method} ${path} -> ${msg}`);
   }
   const ct = res.headers.get("content-type") || "";
+  if(dbg) console.log('[api:ok]', method, url, res.status, ct);
   return ct.includes("application/json") ? res.json() : null;
 }
 
@@ -168,6 +186,7 @@ export const api = {
     /* ---- Generic render ---- */
     renderHtml: (html, title='Document') => http('POST', '/render/html', { html, title }),
     renderPdf:  (html, title='Document') => fetch(`${API_BASE}/render/pdf`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ html, title })}).then(r=>{ if(!r.ok) throw new Error('PDF render failed'); return r.blob(); }),
+  renderWord: (html, title='Document') => fetch(`${API_BASE}/render/word`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ html, title })}).then(r=>{ if(!r.ok) throw new Error('Word render failed'); return r.blob(); }),
 
   /* ---- UL Service ---- */
   ulservice: () => http("GET", "/ulservice"),
@@ -180,6 +199,20 @@ export const api = {
   updPurchase: (id, d) => http("PUT", `/purchases/${id}`, d),
   delPurchase: (id) => http("DELETE", `/purchases/${id}`),
 
+  /* ---- Purchase Orders (external) ---- */
+  purchaseOrders: () => http("GET", "/purchaseorders"),
+  addPurchaseOrder: (d) => http("POST", "/purchaseorders", d),
+  updPurchaseOrder: (id, d) => http("PUT", `/purchaseorders/${id}`, d),
+  delPurchaseOrder: (id) => http("DELETE", `/purchaseorders/${id}`),
+  receivePurchaseOrder: (id, items) => http("POST", `/purchaseorders/${id}/receive`, { items }),
+  purchaseOrderHtmlUrl: (id) => `${API_BASE}/purchaseorders/${id}/html`,
+  purchaseOrderPdfUrl:  (id) => `${API_BASE}/purchaseorders/${id}/pdf`,
+  /* ---- Vendors ---- */
+  vendors: () => http('GET','/vendors'),
+  addVendor: (d) => http('POST','/vendors', d),
+  updVendor: (id,d) => http('PUT', `/vendors/${id}`, d),
+  delVendor: (id) => http('DELETE', `/vendors/${id}`),
+
   /* ---- Received / Pickup Log ---- */
   receivedPickup: () => http("GET", "/receivedpickup"),
   addReceivedPickup: (d) => http("POST", "/receivedpickup", d),
@@ -189,6 +222,8 @@ export const api = {
   /* ---- Dashboard & Accounting ---- */
   dashboard: () => http("GET", "/dashboard"),
   accounting: () => http("GET", "/accounting"),
+  /* ---- Numbering Preview ---- */
+  nextNumber: (type) => http('GET', `/numbering/next?type=${encodeURIComponent(type)}`),
 
   /* ---- Admin (backups/reset) ---- */
   adminBackups: () => http('GET','/admin/backups'),

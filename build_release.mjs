@@ -77,9 +77,15 @@ function run(cmd, cwd=root){
     name: 'crm-runtime',
     version: backendPkg.version,
     type: 'module',
-  bin: { 'crm-app': 'server.js' },
+  main: 'server.cjs',
+  bin: { 'crm-app': 'server.cjs' },
     dependencies: backendPkg.dependencies,
     pkg: {
+      // Explicitly list scripts so pkg includes them in snapshot
+      scripts: [
+    'server.cjs',
+        'src/**/*.js'
+      ],
       assets: [
         'src/**/*',
         'data/**/*',
@@ -90,9 +96,9 @@ function run(cmd, cwd=root){
   };
   fs.writeFileSync(path.join(releaseDir,'package.json'), JSON.stringify(runtimePkg,null,2));
 
-  // 5. Crear server.js lanzador
-  const serverJs = `#!/usr/bin/env node\nimport './src/index.js';\n`;
-  fs.writeFileSync(path.join(releaseDir,'server.js'), serverJs);
+  // 5. Crear server.cjs lanzador (CommonJS wrapper para cargar ESM index.js)
+  const serverCjs = `#!/usr/bin/env node\n(async () => {\n  await import('./src/index.js');\n})().catch(e=>{ console.error(e); process.exit(1); });\n`;
+  fs.writeFileSync(path.join(releaseDir,'server.cjs'), serverCjs);
 
   console.log('[build] Instalando dependencias para runtime...');
   run('npm install --omit=dev', releaseDir);

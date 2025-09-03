@@ -104,7 +104,7 @@ export default function adminRouter(app){
     try {
       const files = [
         'clients.json','contacts.json','components.json','products.json',
-        'estimates.json','orders.json','invoices.json','projects.json','purchases.json'
+  'estimates.json','orders.json','invoices.json','projects.json','purchases.json','purchaseorders.json'
       ];
       for (const f of files) await writeJson(path.join(DATA_DIR, f), []);
       await writeJson(path.join(DATA_DIR, 'settings.json'), {});

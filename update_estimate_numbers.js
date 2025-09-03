@@ -1,7 +1,8 @@
 // Script para actualizar los números de estimados al formato clásico EST-2025-XXX
 const fs = require('fs');
 
-const FILE = 'c:/LUNVYR/CRM/lunvyr-crm-v2/backend/data/estimates.json';
+// Ruta relativa genérica (ajusta si es diferente en tu entorno)
+const FILE = './backend/data/estimates.json';
 const YEAR = new Date().getFullYear();
 
 const data = JSON.parse(fs.readFileSync(FILE, 'utf8'));

@@ -1,11 +1,11 @@
 @echo off
 setlocal EnableExtensions
-title LUNVYR CRM - run_all (fix5)
+title CRM - run_all
 cd /d "%~dp0"
 
 rem --- abre BE/FE en ventanas separadas usando los lanzadores dedicados ---
-start "LUNVYR-BE" cmd /k "%~dp0be_only.bat"
-start "LUNVYR-FE" cmd /k "%~dp0fe_only.bat"
+start "CRM-BE" cmd /k "%~dp0be_only.bat"
+start "CRM-FE" cmd /k "%~dp0fe_only.bat"
 
 timeout /t 2 >nul
 start "" http://localhost:5173/

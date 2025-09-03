@@ -20,6 +20,7 @@ export default function PurchaseOrdersPage(){
   const [vendorForm,setVendorForm] = useState(blankVendor());
   const [products,setProducts] = useState([]);
   const [ulService,setUlService] = useState([]);
+  const [nextNumber,setNextNumber] = useState('');
 
   function blank(){
   return { date: new Date().toISOString().slice(0,10), vendor:'', vendorId:'', vendorRef:'', status:'Draft', expectedDate:'', notes:'', items:[], shipping:0, discount:0, taxRate: (window.__APP_SETTINGS?.taxRateNYC ?? 0.08875), payments: [] };
@@ -60,8 +61,22 @@ export default function PurchaseOrdersPage(){
     return { subtotal, shipping, discount, taxRate, tax, total, paymentsTotal, balance };
   }
 
-  function openNew(){ setEdit(null); setForm(blank()); setShowModal(true); }
-  function openEdit(r){ setEdit(r); setForm(JSON.parse(JSON.stringify(r))); setShowModal(true); }
+  function openNew(){ setEdit(null); setForm(blank()); setNextNumber(''); setShowModal(true); }
+  function openEdit(r){ setEdit(r); setForm(JSON.parse(JSON.stringify(r))); setNextNumber(''); setShowModal(true); }
+
+  // Fetch next number preview when opening creation modal
+  useEffect(()=> {
+    if(showModal && !edit){
+      let cancelled = false;
+      (async () => {
+        try {
+          const r = await api.nextNumber?.('purchaseorder');
+          if(!cancelled && r && r.next){ setNextNumber(r.next); setForm(f=> f.number==='(auto)'||!f.number? { ...f, number:r.next }: f); }
+        } catch(_){}
+      })();
+      return () => { cancelled = true; };
+    }
+  },[showModal,edit]);
   function addItem(){ setForm(f=> ({...f, items:[...(f.items||[]), { id: Math.random().toString(36).slice(2), type:'custom', productId:'', description:'Item', qty:1, qtyReceived:0, unitCost:0, imageUrl:'', notes:'', specsSnapshot:{ material:'', finish:'', voltage:'', wattage:'', socket:'', sockets:'', dimensions:{ w:'',h:'',d:'',unit:'in' }, categoria:'', rated:'', ulListed:'', ulConsecutiveNumber:'' } }]})); }
   function pickProduct(itemId, productId){
     const p = products.find(pr=> String(pr.id)===String(productId));
@@ -253,7 +268,16 @@ export default function PurchaseOrdersPage(){
                 <label style={{flex:'1 1 120px'}}><div>Zip</div><input className="input" value={form.vendorZip||''} onChange={e=> setForm(f=> ({...f, vendorZip:e.target.value}))} /></label>
                 <label style={{flex:'1 1 160px'}}><div>Vendor Ref</div><input className="input" value={form.vendorRef||''} onChange={e=> setForm(f=> ({...f, vendorRef:e.target.value}))} /></label>
                 <label style={{flex:'1 1 160px'}}><div>Expected Date</div><input className="input" type="date" value={form.expectedDate||''} onChange={e=> setForm(f=> ({...f, expectedDate:e.target.value}))} /></label>
-                {edit && <div style={{flex:'1 1 160px'}}><div>Number</div><div style={{padding:'8px 10px', background:'#f3f4f6', border:'1px solid #e5e7eb', borderRadius:8, fontWeight:600}}>{edit.number}</div></div>}
+                {edit ? (
+                  <div style={{flex:'1 1 160px'}}><div>Number</div><div style={{padding:'8px 10px', background:'#f3f4f6', border:'1px solid #e5e7eb', borderRadius:8, fontWeight:600}}>{edit.number}</div></div>
+                ) : (
+                  <div style={{flex:'1 1 160px'}}>
+                    <div>Number</div>
+                    <div style={{padding:'8px 10px', background:'#f3f4f6', border:'1px solid #e5e7eb', borderRadius:8, fontWeight:600, display:'flex', flexDirection:'column'}}>
+                      <span>{edit? edit.number : (form.number || nextNumber || '(auto)')}</span>
+                    </div>
+                  </div>
+                )}
                 <label style={{flex:'1 1 160px'}}><div>Status</div>
                   <select className="input" value={form.status||'Draft'} onChange={e=> setForm(f=> ({...f, status:e.target.value}))}>
                     {STATUS_OPTIONS.map(s=> <option key={s} value={s}>{s}</option>)}

@@ -263,6 +263,7 @@ export default function Invoices() {
   const [searchParams] = useSearchParams();
   const [invoices, setInvoices] = useState([]);
   const [estimates, setEstimates] = useState([]);
+  const [clients, setClients] = useState([]);
   const [products, setProducts] = useState([]);
   const [query, setQuery] = useState("");
   const [settings, setSettings] = useState(null);
@@ -280,6 +281,7 @@ export default function Invoices() {
       number: "(auto)",
       date: new Date().toISOString().slice(0, 10),
       estimateId: "",
+      clientId: "",
       clientName: "",
       status: "Draft",
       // flags de totales (idénticos a Estimates)
@@ -315,18 +317,27 @@ export default function Invoices() {
     };
   }
   const [form, setForm] = useState(makeForm());
+  const [nextNumber, setNextNumber] = useState(''); // internal only
+  useEffect(()=>{
+    if(!open) return; if(form.number !== '(auto)') { setNextNumber(''); return; }
+    let cancelled=false;
+    (async ()=>{ try { const r= await api.nextNumber('invoice'); if(!cancelled){ const nxt=r?.next||''; setNextNumber(nxt); if(nxt) setForm(f=> f.number==='(auto)'? {...f, number:nxt}: f); } } catch{} })();
+    return ()=>{ cancelled=true; };
+  },[open, form.number]);
 
   async function reload() {
-    const [ins, ests, prods, st] = await Promise.all([
+    const [ins, ests, prods, st, cls] = await Promise.all([
       api.invoices(),
       api.estimates(),
       api.products(),
       api.getSettings?.() || api.settings(),
+      api.clients?.() || []
     ]);
     setInvoices(ins || []);
     setEstimates(ests || []);
     setProducts(prods || []);
     setSettings(st || null);
+    setClients(cls || []);
   }
   useEffect(() => {
     reload().catch(console.error);
@@ -390,6 +401,7 @@ export default function Invoices() {
     setForm(
       makeForm({
         ...r,
+        clientId: r.clientId || "",
         items:
           Array.isArray(r.items) && r.items.length ? r.items : makeForm().items,
         payments: Array.isArray(r.payments) ? r.payments : [],
@@ -411,7 +423,8 @@ export default function Invoices() {
     setForm((f) => ({
       ...f,
       estimateId: id,
-      clientName: est?.clientName || est?.clientId || "",
+      clientId: est?.clientId || f.clientId,
+      clientName: est?.clientName || (clients.find(c=>String(c.id)===String(est?.clientId))?.name) || est?.clientId || "",
       applyTaxes: !!est?.applyTaxes,
       taxRate: Number(est?.taxRate ?? DEFAULT_TAX),
       discount: est?.discount || { type: "amount", value: 0 },
@@ -419,6 +432,33 @@ export default function Invoices() {
       items: items.length ? items : f.items,
     }));
   }
+
+  function onClientChange(e){
+    const id = e.target.value;
+    setForm(f=>{
+      const keepEstimate = f.estimateId && estimates.find(es=> String(es.id)===String(f.estimateId) && String(es.clientId)===String(id));
+      return {
+        ...f,
+        clientId: id,
+        clientName: clients.find(c=> String(c.id)===String(id))?.name || "",
+        estimateId: keepEstimate ? f.estimateId : "",
+      };
+    });
+  }
+
+  const approvedEstimates = React.useMemo(()=>{
+    return estimates.filter(es=> es.status === 'Approved' || String(es.id)===String(form.estimateId));
+  }, [estimates, form.estimateId]);
+
+  const clientsWithApproved = React.useMemo(()=>{
+    const ids = new Set(approvedEstimates.map(e=> String(e.clientId)));
+    return clients.filter(c=> ids.has(String(c.id)) || String(c.id)===String(form.clientId));
+  }, [approvedEstimates, clients, form.clientId]);
+
+  const estimatesForClient = React.useMemo(()=>{
+    if(!form.clientId) return approvedEstimates;
+    return approvedEstimates.filter(es=> String(es.clientId)===String(form.clientId));
+  }, [form.clientId, approvedEstimates]);
 
   // Items
   function upsertItem(i, patch) {
@@ -493,6 +533,7 @@ export default function Invoices() {
         number: form.number,
         date: form.date,
         estimateId: form.estimateId || null,
+        clientId: form.clientId || null,
         clientName: form.clientName,
         status: form.status,
         // flags totales
@@ -655,6 +696,7 @@ export default function Invoices() {
                     value={form.number}
                     onChange={onChange}
                   />
+                  {/* Preview removed; number auto-filled */}
                 </label>
                 <label>
                   <div>Date</div>
@@ -675,10 +717,10 @@ export default function Invoices() {
                     value={form.estimateId}
                     onChange={onEstimateChange}
                   >
-                    <option value="">— select —</option>
-                    {estimates.map((es) => (
+                    <option value="">— {form.clientId ? 'select' : 'all approved'} —</option>
+                    {estimatesForClient.map((es) => (
                       <option key={es.id} value={es.id}>
-                        {es.number || es.id} — {es.clientName || es.clientId || ""}
+                        {es.number || es.id}
                       </option>
                     ))}
                   </select>
@@ -686,12 +728,11 @@ export default function Invoices() {
 
                 <label>
                   <div>Client</div>
-                  <input
-                    className="input"
-                    name="clientName"
-                    value={form.clientName}
-                    onChange={onChange}
-                  />
+                  <select className="input" value={form.clientId} onChange={onClientChange}>
+                    <option value="">— any client —</option>
+                    {clientsWithApproved.map(c=> <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                  {/* clientName autocompletado; se oculta input editable */}
                 </label>
 
                 <label>
@@ -722,10 +763,10 @@ export default function Invoices() {
                   <select className="input" name="createdBy" value={form.createdBy} onChange={onChange}>
                     <option value="">— select —</option>
                     {Array.isArray(settings?.security?.users) && settings.security.users.map(u => (
-                      <option key={u.id} value={u.name}>{u.name}{u.role?` (${u.role})`:''}</option>
+                      <option key={u.id} value={u.name}>{u.name}</option>
                     ))}
                     {form.createdBy && !(settings?.security?.users||[]).some(u=>u.name===form.createdBy) && (
-                      <option value={form.createdBy}>{form.createdBy} (legacy)</option>
+                      <option value={form.createdBy}>{form.createdBy}</option>
                     )}
                   </select>
                 </label>
@@ -956,7 +997,7 @@ export default function Invoices() {
               <button disabled={previewLoading || !previewHtml} className="btn small" title="Download PDF" onClick={async()=>{ try { if(!previewHtml) return; const base= import.meta.env?.VITE_API_BASE || 'http://localhost:4000/api'; const attempt= async(simpleFlag)=>{ const res= await fetch(`${base}/render/pdf`,{method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ html: previewHtml, title: previewTitle, simple: simpleFlag })}); if(!res.ok) throw new Error('Render failed'); return res.blob();}; let blob; try{ blob= await attempt(false);} catch{ blob= await attempt(true);} const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=`${(previewTitle||'document').replace(/\s+/g,'_')}.pdf`; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(url); a.remove();},100);} catch(e){ alert(e.message);} }}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="14" height="14" rx="2"/><path d="M17 7h4v13a1 1 0 0 1-1 1H7v-4"/><path d="M12 11v6"/><path d="M9 14h6"/></svg>
               </button>
-              <button disabled={previewLoading || !previewHtml} className="btn small" title="Export Word" onClick={()=>{ if(!previewHtml) return; const blob=new Blob([`<!DOCTYPE html><html><head><meta charset='utf-8'></head><body>${previewHtml}</body></html>`],{type:'application/msword'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=(previewTitle||'document').replace(/\s+/g,'_')+'.doc'; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(url); a.remove();},100); }}>
+              <button disabled={previewLoading || !previewHtml} className="btn small" title="Export Word" onClick={async()=>{ if(!previewHtml) return; try { const blob= await api.renderWord(previewHtml, previewTitle||'document'); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=(previewTitle||'document').replace(/\s+/g,'_')+'.doc'; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(url); a.remove();},200); } catch(e){ alert(e.message);} }}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h16v16H4z"/><path d="M8 8l2 8 2-5 2 5 2-8"/></svg>
               </button>
               <button disabled={previewLoading} className="btn small" title="Send" onClick={()=>{ if(!previewRecord) return; const base= import.meta.env?.VITE_API_BASE || 'http://localhost:4000/api'; const link=`${base}/invoices/${previewRecord.id}/html`; const subj= encodeURIComponent(previewTitle); const body= encodeURIComponent(`Please review: ${link}`); window.location.href=`mailto:?subject=${subj}&body=${body}`; }}>

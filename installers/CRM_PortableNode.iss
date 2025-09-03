@@ -27,9 +27,11 @@ Name: modeClient; Description: "Install as Client"; GroupDescription: "Installat
 
 [Files]
 ; Asegúrate que la carpeta ..\release existe y contiene 'start-server.bat' y la carpeta runtime\node con node.exe
-Source: "..\release\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion; Excludes: "data\backups*;*.log"
+Source: "..\release\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion; Excludes: "data\backups\*;data\*.json;*.log"
+; Igual que versión estándar: sin datos de ejemplo JSON.
 ; Incluye start-server.bat explícitamente por si .gitignore lo omitía durante build
 Source: "..\release\start-server.bat"; DestDir: "{app}"; Flags: ignoreversion overwritereadonly
+; Nota: start-server.bat redirige automáticamente DATA_DIR a %LOCALAPPDATA% si se instala bajo Program Files.
 ; Config templates
 Source: "config_server.json"; DestDir: "{app}"; DestName: "config.json"; Tasks: modeServer; Flags: ignoreversion
 Source: "config_client.json"; DestDir: "{app}"; DestName: "config.json"; Tasks: modeClient; Flags: ignoreversion

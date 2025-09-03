@@ -3,11 +3,13 @@
 .title { margin: 0; flex: 1; }
 
 .card {
-  background: #fff;
-  border: 1px solid #ececec;
+  background: var(--app-card);
+  border: 1px solid var(--app-border,#ececec);
   border-radius: 12px;
   padding: 16px;
   box-shadow: 0 2px 8px rgba(0,0,0,.03);
+  color: var(--app-text);
+  transition: background .35s,border-color .35s,color .35s;
 }
 
 .row {
@@ -21,25 +23,29 @@
 
 .input {
   padding: 8px 10px;
-  border: 1px solid #ddd;
+  border: 1px solid var(--app-border,#ddd);
   border-radius: 8px;
   min-width: 220px;
+  background: var(--app-surface);
+  color: var(--app-text);
 }
 
 .btn {
-  border: 1px solid #d7d7d7;
-  background: #f8f8f8;
+  border: 1px solid var(--app-border,#d7d7d7);
+  background: var(--app-btn-bg,#f8f8f8);
   border-radius: 8px;
   padding: 8px 14px;
   cursor: pointer;
+  color: var(--app-text);
+  transition: background .25s,border-color .25s,color .25s;
 }
-.btn:hover { background: #f1f1f1; }
+.btn:hover { background: var(--app-btn-bg-hover,#f1f1f1); }
 .btn.primary {
-  background: #111827;
-  color: #fff;
-  border-color: #111827;
+  background: var(--color-accent,#111827);
+  color: var(--color-accent-contrast,#fff);
+  border-color: var(--color-accent,#111827);
 }
-.btn.primary:hover { filter: brightness(0.95); }
+.btn.primary:hover { filter: brightness(1.05); }
 
 .table-wrapper { overflow: auto; margin-top: 12px; }
 .table {
@@ -53,11 +59,12 @@
   text-align: left;
 }
 .table thead th {
-  background: #f6f6f6;
+  background: var(--app-table-header-bg,#f6f6f6);
   font-weight: 600;
+  color: var(--app-text);
 }
-.table tbody tr:hover { background: #fafafa; }
-.table .empty { text-align: center; padding: 20px; color: #666; }
+.table tbody tr:hover { background: rgba(0,0,0,.03); }
+.table .empty { text-align: center; padding: 20px; color: var(--app-text-muted,#666); }
 
 .modal-backdrop {
   position: fixed; inset: 0;
@@ -68,10 +75,12 @@
 }
 .modal {
   width: 100%; max-width: 980px;
-  background: #fff; border-radius: 14px;
-  border: 1px solid #eaeaea;
+  background: var(--app-card); border-radius: 14px;
+  border: 1px solid var(--app-border,#eaeaea);
   box-shadow: 0 10px 30px rgba(0,0,0,.2);
   padding: 16px;
+  color: var(--app-text);
+  transition: background .35s,border-color .35s,color .35s;
 }
 .modal-head, .modal-foot {
   display: flex; align-items: center; justify-content: space-between;
@@ -99,5 +108,5 @@
   border-radius: 8px;
 }
 
-.link { color: #0b5fff; text-decoration: none; }
+.link { color: var(--color-accent,#0b5fff); text-decoration: none; }
 .link:hover { text-decoration: underline; }

@@ -18,18 +18,20 @@ export default function dashboardRouter({ DATA_DIR }) {
   const ordersFile = path.join(DATA_DIR, "orders.json");
   const invoicesFile = path.join(DATA_DIR, "invoices.json");
   const purchasesFile = path.join(DATA_DIR, "purchases.json");
+  const purchaseOrdersFile = path.join(DATA_DIR, "purchaseorders.json");
   async function readList(file, defVal = []) {
     return (await readJson(file, defVal)) || defVal;
   }
   router.get("/", async (_req, res) => {
     try {
-      const [clients, contacts, estimates, orders, invoices, purchases] = await Promise.all([
+      const [clients, contacts, estimates, orders, invoices, purchases, purchaseOrders] = await Promise.all([
         readList(clientsFile),
         readList(contactsFile),
         readList(estimatesFile),
         readList(ordersFile),
         readList(invoicesFile),
         readList(purchasesFile),
+        readList(purchaseOrdersFile),
       ]);
 
       // ==== Helpers ====
@@ -174,6 +176,7 @@ export default function dashboardRouter({ DATA_DIR }) {
           orders: orders.length,
           invoices: invoices.length,
           purchases: purchases.length,
+          purchaseOrders: purchaseOrders.length,
         },
         totals: { sales: totalSales, purchases: totalPurchases },
         balances: { outstanding },

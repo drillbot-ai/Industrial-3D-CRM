@@ -18,6 +18,8 @@ import ordersRouter from "./routes/orders.js";
 import invoicesRouter from "./routes/invoices.js";
 import projectsRouter from "./routes/projects.js";
 import purchasesRouter from "./routes/purchases.js";
+import purchaseOrdersRouter from "./routes/purchaseorders.js";
+import vendorsRouter from "./routes/vendors.js";
 import externalQuotesRouter from "./routes/externalquotes.js";
 import receivedPickupRouter from "./routes/receivedpickup.js";
 import ulserviceRouter from "./routes/ulservice.js";
@@ -26,7 +28,7 @@ import dashboardRouter from "./routes/dashboard.js";
 import settingsRouter from "./routes/settings.js";
 import adminRouter from "./routes/admin.js";
 import samplesRouter from "./routes/samples.js";
-import puppeteer from "puppeteer";
+// Nota: import dinámico de puppeteer más abajo (después de configurar cache dir) para evitar descargas en ruta protegida.
 
 // ===== Configuration (server | client mode) =====
 // Reads ./config.json if present. Allows packaging a single executable that can act as server or client.
@@ -42,6 +44,7 @@ try {
   console.error('Failed to read config.json:', e.message);
 }
 const MODE = (process.env.MODE || __APP_CONFIG.mode || 'server').toLowerCase();
+console.log('[init] MODE =', MODE);
 if (!['server','client'].includes(MODE)) {
   console.warn('Unknown MODE in config.json, defaulting to server');
 }
@@ -74,6 +77,23 @@ if (MODE === 'client') {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+// Ensure Puppeteer cache dir is writable when installed under Program Files (Windows)
+try {
+  if (process.platform === 'win32') {
+    const cwd = process.cwd();
+    if (/Program Files/i.test(cwd)) {
+      const local = process.env.LOCALAPPDATA || process.env.TEMP || './';
+      const cacheDir = path.join(local, 'CRMApp', 'chromium-cache');
+      fs.mkdirSync(cacheDir, { recursive: true });
+      if (!process.env.PUPPETEER_CACHE_DIR) process.env.PUPPETEER_CACHE_DIR = cacheDir;
+      if (!process.env.PUPPETEER_CONFIG) {
+        // Newer Puppeteer uses JSON config; setting env is enough for download path.
+      }
+      console.log('[init] Puppeteer cache directory:', process.env.PUPPETEER_CACHE_DIR);
+    }
+  }
+} catch(e) { console.warn('[init] Failed to setup Puppeteer cache dir:', e.message); }
+
 const app = express();
 
 const PORT = process.env.PORT || __APP_CONFIG.port || 4000;
@@ -91,6 +111,8 @@ if(!fs.existsSync(PUBLIC_DIR)){
 app.set("DATA_DIR", DATA_DIR);
 
 app.use(cors());
+// Global minimal request logger (diagnóstico 404)
+app.use((req,res,next)=>{ console.log('[req]', req.method, req.url); next(); });
 app.use(express.json({ limit: "10mb" }));
 app.use("/uploads", express.static(UPLOADS_DIR));
 app.use("/api/uploads", express.static(UPLOADS_DIR));
@@ -133,6 +155,10 @@ app.use("/api/orders",     ordersRouter(app));
 app.use("/api/invoices",   invoicesRouter(app));
 app.use("/api/projects",   projectsRouter(app));
 app.use("/api/purchases",  purchasesRouter({ DATA_DIR }));
+app.use("/api/vendors",    vendorsRouter({ DATA_DIR }));
+// Purchase Orders (external) main API + convenience alias without /api for tools that omit prefix
+app.use("/api/purchaseorders", purchaseOrdersRouter({ DATA_DIR }));
+app.use("/purchaseorders", purchaseOrdersRouter({ DATA_DIR }));
 app.use("/api/externalquotes", externalQuotesRouter(app));
 app.use("/api/receivedpickup", receivedPickupRouter({ DATA_DIR }));
 app.use("/api/accounting", accountingRouter({ DATA_DIR }));
@@ -142,6 +168,41 @@ app.use("/api/samples",    samplesRouter({ DATA_DIR }));
 app.use("/api/settings", (req,res,next)=> settingsRouter(app)(req,res,next));
 app.use("/api/admin",      adminRouter(app));
 app.use("/api/ulservice", ulserviceRouter);
+// Numbering preview endpoint (centralizado) – devuelve el próximo número sin crear registro
+import { generateNextNumber } from "./util/numbering.js";
+app.get('/api/numbering/next', async (req,res)=> {
+  try {
+    const type = String(req.query.type||'').toLowerCase();
+    if(!type) return res.status(400).json({ error:'Missing type param' });
+    const DATA_DIR = app.get('DATA_DIR');
+    const map = {
+      estimate: { file: 'estimates.json', key:'estimates' },
+      estimates:{ file: 'estimates.json', key:'estimates' },
+      invoice:  { file: 'invoices.json', key:'invoices' },
+      invoices: { file: 'invoices.json', key:'invoices' },
+      workorder:{ file: 'orders.json', key:'workOrders', filter: it=> it.type==='Work Order' },
+      workorders:{ file: 'orders.json', key:'workOrders', filter: it=> it.type==='Work Order' },
+      pickup:   { file: 'orders.json', key:'pickups', filter: it=> it.type==='Pick Up' },
+      pickups:  { file: 'orders.json', key:'pickups', filter: it=> it.type==='Pick Up' },
+      order:    { file: 'orders.json', key:'workOrders', filter: it=> it.type==='Work Order' },
+      ul:       { file: 'ulservice.json', key:'ul' },
+      purchaseorder: { file: 'purchaseorders.json', key:'purchaseOrders' },
+      purchaseorders:{ file: 'purchaseorders.json', key:'purchaseOrders' }
+    };
+    const cfg = map[type];
+    if(!cfg) return res.status(400).json({ error:'Unsupported type' });
+    const list = await readJson(path.join(DATA_DIR, cfg.file), []);
+    const settings = await readJson(path.join(DATA_DIR,'settings.json'), {});
+    const numCfg = settings?.numbering?.[cfg.key];
+    if(!numCfg || typeof numCfg!=='object') {
+      return res.json({ next: null, configured:false });
+    }
+    const next = generateNextNumber(list, numCfg, cfg.filter);
+    res.json({ next, configured:true });
+  } catch(e){
+    res.status(500).json({ error: e.message });
+  }
+});
 
 /** ===== Generic HTML -> (HTML/PDF) render ===== */
 app.post('/api/render/html', async (req, res) => {
@@ -156,11 +217,58 @@ app.post('/api/render/html', async (req, res) => {
   }
 });
 
+// Render Word (.doc) – máximo parecido al HTML original (sin conversión a DOCX)
+app.post('/api/render/word', async (req, res) => {
+  try {
+    const { html, title = 'Document' } = req.body || {};
+    if (!html) return res.status(400).json({ error: 'Missing html' });
+    const safe = title.replace(/[^a-z0-9._-]+/gi,'_') || 'document';
+    const docHtml = `<!DOCTYPE html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>${title}</title><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom><w:DoNotOptimizeForBrowser/></w:WordDocument></xml><![endif]--><style>body{font-family:Arial,Helvetica,sans-serif;font-size:12pt;} table{border-collapse:collapse;} td,th{border:1px solid #444;padding:4px;} img{max-width:100%;}</style></head><body>${html}</body></html>`;
+    res.status(200)
+      .set({
+        'Content-Type':'application/msword; charset=utf-8',
+        'Content-Disposition':`attachment; filename="${safe}.doc"`,
+        'Cache-Control':'no-store'
+      })
+      .send(docHtml);
+  } catch(e){
+    console.error('WORD render error', e);
+    res.status(500).json({ error: e.message });
+  }
+});
+
 app.post('/api/render/pdf', async (req, res) => {
   try {
   const { html, title = 'Document', emulate = 'screen', format = 'A4', fullBleed = false, simple = false } = req.body || {};
     if (!html) return res.status(400).json({ error: 'Missing html' });
-    const browser = await puppeteer.launch();
+    // Importar puppeteer aquí para asegurar que variables de entorno de cache ya están establecidas
+    const puppeteer = (await import('puppeteer')).default;
+    console.log('[pdf] cacheDir=', process.env.PUPPETEER_CACHE_DIR || 'default', 'cwd=', process.cwd());
+    let browser;
+    const launchOpts = { headless: true };
+    // Fallback: si no existe el Chromium descargado intentar Edge o Chrome del sistema
+    if (process.platform === 'win32') {
+      const cand = [];
+      const pf = process.env['PROGRAMFILES'] || 'C\\\\Program Files';
+      const pfx = process.env['PROGRAMFILES(X86)'] || 'C\\\\Program Files (x86)';
+      cand.push(path.join(pf, 'Microsoft', 'Edge', 'Application', 'msedge.exe'));
+      cand.push(path.join(pfx, 'Microsoft', 'Edge', 'Application', 'msedge.exe'));
+      cand.push(path.join(pf, 'Google', 'Chrome', 'Application', 'chrome.exe'));
+      cand.push(path.join(pfx, 'Google', 'Chrome', 'Application', 'chrome.exe'));
+      const found = cand.find(p => { try { return fs.existsSync(p); } catch { return false; } });
+      if (found) {
+        launchOpts.executablePath = found;
+        console.log('[pdf] Using system browser executable:', found);
+      } else {
+        console.log('[pdf] No system Edge/Chrome found, relying on bundled Chromium (if present)');
+      }
+    }
+    try {
+      browser = await puppeteer.launch(launchOpts);
+    } catch(launchErr){
+      console.error('[pdf] launch error', launchErr);
+      return res.status(500).json({ error: 'Launch failed: ' + launchErr.message });
+    }
     try {
       const page = await browser.newPage();
       await page.setViewport({ width: 1300, height: 1800, deviceScaleFactor: 2 });
@@ -191,11 +299,11 @@ app.post('/api/render/pdf', async (req, res) => {
         })
         .end(pdf);
     } finally {
-      await browser.close();
+      try { await browser?.close(); } catch {}
     }
   } catch (e) {
-    console.error('PDF render error', e);
-    res.status(500).json({ error: e.message });
+    console.error('PDF render error', e.stack || e);
+    res.status(500).json({ error: 'PDF error: ' + e.message });
   }
 });
 
@@ -203,8 +311,8 @@ app.post('/api/render/pdf', async (req, res) => {
 app.post("/api/admin/reset", async (_req, res) => {
   const files = [
     "clients.json","contacts.json","components.json","products.json",
-    "estimates.json","orders.json","invoices.json","projects.json","purchases.json",
-  "receivedpickup.json",
+    "estimates.json","orders.json","invoices.json","projects.json","purchases.json","purchaseorders.json",
+    "receivedpickup.json",
   ];
   for (const f of files) await writeJson(path.join(DATA_DIR, f), []);
   await writeJson(path.join(DATA_DIR, "settings.json"), {
@@ -273,4 +381,10 @@ app.use((req,res,next)=>{
     return res.sendFile(path.join(PUBLIC_DIR,'index.html'));
   }
   next();
+});
+
+// Final 404 (diagnóstico)
+app.use((req,res)=> {
+  console.log('[404]', req.method, req.url);
+  res.status(404).json({ error: 'Not found', path: req.url });
 });

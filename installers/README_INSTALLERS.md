@@ -2,8 +2,8 @@
 
 Two example installer scripts (you can rename them to remove brand traces):
 
-1. `LunvyrCRM.iss`  (Inno Setup) – choose Server or Client mode (rename to `CRM.iss` if white‑labeling).
-2. `LunvyrCRM.nsi`  (NSIS) – alternative script (rename to `CRM.nsi`).
+1. `CRM.iss`  (Inno Setup) – choose Server or Client mode.
+2. `CRM.nsi`  (NSIS) – alternative script.
 
 Both create a `config.json` at install time.
 
@@ -36,7 +36,7 @@ release/config.client.template.json
 ## Inno Setup Usage
 
 1. Install Inno Setup.
-2. Open `LunvyrCRM.iss` (rename to `CRM.iss` if desired).
+2. Open `CRM.iss`.
 3. Adjust `SourceExePath` if needed.
 4. Compile → output `Output/CRMSetup.exe`.
 
@@ -48,7 +48,7 @@ Wizard steps:
 ## NSIS Usage
 
 1. Install NSIS 3+.
-2. Open `LunvyrCRM.nsi` (or renamed `CRM.nsi`).
+2. Open `CRM.nsi`.
 3. Adjust `!define EXE_SOURCE` if path differs.
 4. Compile → `CRMSetup.exe`.
 

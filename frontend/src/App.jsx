@@ -41,6 +41,8 @@ const PAGES = {
   Projects: lazyPage("Projects.jsx", "Projects"),
   ExternalQuotes: lazyPage("ExternalQuotes.jsx", "External Quotes"),
   Purchases: lazyPage("Purchases.jsx", "Purchases"),
+  PurchaseOrders: lazyPage("PurchaseOrders.jsx", "Purchase Orders"),
+  Vendors: lazyPage("Vendors.jsx", "Vendors"),
   Accounting: lazyPage("Accounting.jsx", "Accounting"),
   Settings: lazyPage("Settings.jsx", "Settings"),
   ULService: lazyPage("ULService.jsx", "UL Service"),
@@ -53,7 +55,7 @@ const NavItem = ({ to, children }) => (
   <NavLink
     to={to}
     className={({ isActive }) => `navitem${isActive ? " active" : ""}`}
-    style={{ display: "block", padding: "10px 14px", borderRadius: 10, textDecoration: "none", color: "inherit" }}
+    style={{ textDecoration: "none", color: "inherit" }}
   >
     {children}
   </NavLink>
@@ -91,16 +93,18 @@ function Layout({ children }) {
           {enabled('dashboard') && <NavItem to="/dashboard">Dashboard</NavItem>}
           {enabled('clients') && <NavItem to="/clients">Clients</NavItem>}
           {enabled('contacts') && <NavItem to="/contacts">Contacts</NavItem>}
+          {enabled('vendors') && <NavItem to="/vendors">Vendors</NavItem>}
           {enabled('components') && <NavItem to="/components">Components</NavItem>}
             {enabled('products') && <NavItem to="/products">Products</NavItem>}
           {enabled('inventory') && <NavItem to="/inventory">Inventory</NavItem>}
           {enabled('estimates') && <NavItem to="/estimates">Estimates</NavItem>}
           {enabled('orders') && <NavItem to="/orders">Orders</NavItem>}
+          {enabled('purchaseorders') && <NavItem to="/purchaseorders">Purchase Orders</NavItem>}
           {enabled('invoices') && <NavItem to="/invoices">Invoices</NavItem>}
+          {enabled('ulservice') && <NavItem to="/ulservice">UL Service</NavItem>}
           {enabled('projects') && <NavItem to="/projects">Projects</NavItem>}
           {enabled('externalquotes') && <NavItem to="/externalquotes">External Quotes</NavItem>}
           {enabled('purchases') && <NavItem to="/purchases">Purchases</NavItem>}
-          {enabled('ulservice') && <NavItem to="/ulservice">UL Service</NavItem>}
           {enabled('accounting') && <NavItem to="/accounting">Accounting</NavItem>}
           {enabled('receivedpickup') && <NavItem to="/receivedpickup">Received/Pickup</NavItem>}
           {enabled('samples') && <NavItem to="/samples">Samples</NavItem>}
@@ -132,6 +136,8 @@ export default function App() {
           <Route path="/projects" element={<Guard mod="projects" comp={<PAGES.Projects />} />} />
           <Route path="/externalquotes" element={<Guard mod="externalquotes" comp={<PAGES.ExternalQuotes />} />} />
           <Route path="/purchases" element={<Guard mod="purchases" comp={<PAGES.Purchases />} />} />
+          <Route path="/purchaseorders" element={<Guard mod="purchaseorders" comp={<PAGES.PurchaseOrders />} />} />
+          <Route path="/vendors" element={<Guard mod="vendors" comp={<PAGES.Vendors />} />} />
           <Route path="/accounting" element={<Guard mod="accounting" comp={<PAGES.Accounting />} />} />
           <Route path="/settings" element={<Guard mod="settings" comp={<PAGES.Settings />} />} />
           <Route path="/samples" element={<Guard mod="samples" comp={<PAGES.Samples />} />} />

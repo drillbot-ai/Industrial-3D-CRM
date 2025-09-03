@@ -23,8 +23,8 @@ export async function backupData() {
   const files = [
     'clients.json','components.json','contacts.json','estimates.json',
     'inventory.json','invoices.json','orders.json','products.json',
-    'projects.json','purchases.json','settings.json','lunvyr.sqlite3',
-    'lunvyr.sqlite3-shm','lunvyr.sqlite3-wal'
+  'projects.json','purchases.json','purchaseorders.json','settings.json','crm.sqlite3',
+  'crm.sqlite3-shm','crm.sqlite3-wal'
   ];
   for (const f of files) {
     const src = path.join(DATA_DIR, f);

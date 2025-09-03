@@ -83,6 +83,7 @@ export default function ULService() {
   const [selectedEstimate, setSelectedEstimate] = useState("");
   const [ulItems, setUlItems] = useState([]);
   const [selectedUlItem, setSelectedUlItem] = useState("");
+  const [nextNumber,setNextNumber] = useState('');
 
   async function reload() {
     setItems(await api.ulservice());
@@ -101,14 +102,28 @@ export default function ULService() {
     }
     fetchData();
   },[]);
+  // Fetch next number preview (non-reserved) when modal opens in create mode
+  useEffect(()=> {
+    if(open && !editId){
+      let cancelled = false;
+      (async () => {
+        try {
+          const r = await api.nextNumber?.('ul');
+          if(!cancelled && r && r.next) setNextNumber(r.next);
+        } catch(_){}
+      })();
+      return () => { cancelled = true; };
+    }
+  },[open,editId]);
 
   function openNew() {
-  setForm(DEFAULT_ITEM);
-  setEditId(null);
-  setSelectedEstimate("");
-  setUlItems([]);
-  setSelectedUlItem("");
-  setOpen(true);
+    setForm(DEFAULT_ITEM);
+    setEditId(null);
+    setSelectedEstimate("");
+    setUlItems([]);
+    setSelectedUlItem("");
+    setNextNumber('');
+    setOpen(true);
   }
   function openEdit(item) {
     // Find the latest saved data for this item in UL service
@@ -139,7 +154,8 @@ export default function ULService() {
       setSelectedUlItem("");
     }
     setEditId(item.id);
-    setOpen(true);
+  setNextNumber('');
+  setOpen(true);
   }
   async function onSave() {
     try {
@@ -178,6 +194,7 @@ export default function ULService() {
               <button className="btn" onClick={()=>setOpen(false)}>Close</button>
             </div>
             <div className="modal-body">
+              {/* Removed separate next-number preview per new requirement (no explicit number field here) */}
               {/* Always show estimate and UL item selection in modal */}
               <>
                 {/* Step 1: Select estimate with Work Order */}

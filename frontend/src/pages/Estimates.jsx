@@ -169,7 +169,7 @@ function ItemRow({ it, i, products, onUpdate, onRemove }) {
 
           <div className="row">
             <button className="btn small ghost" onClick={()=>setShowSpecs(s=>!s)}>{showSpecs ? "Hide" : "Show"} specs</button>
-            <input className="input" placeholder="Notes" value={it.notes || ""} onChange={(e)=>set("notes", e.target.value)} />
+            <textarea className="input" style={{minHeight:50, resize:'vertical'}} placeholder="Notes" value={it.notes || ""} onChange={(e)=>set("notes", e.target.value)} />
           </div>
 
           {showSpecs && it.type !== 'lampshade' && (
@@ -192,15 +192,39 @@ function ItemRow({ it, i, products, onUpdate, onRemove }) {
               <label><span>Sockets qty</span>
                 <input className="input" value={it.specsSnapshot?.sockets||""} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, sockets:e.target.value}})} />
               </label>
-              <label><span>Width</span>
-                <input className="input" value={it.specsSnapshot?.dimensions?.w||""} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, dimensions:{...it.specsSnapshot.dimensions, w:e.target.value}}})} />
+              <label><span>Shape</span>
+                <select className="input" value={it.specsSnapshot?.genShape||'rectangular'} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, genShape:e.target.value}})}>
+                  <option value="rectangular">Rectangular (W×H×D)</option>
+                  <option value="round">Round (Diameter×H)</option>
+                  <option value="taper">Taper (Top×Bottom×H)</option>
+                  <option value="oval">Oval (Side1×Side2×H)</option>
+                  <option value="custom">Custom</option>
+                </select>
               </label>
-              <label><span>Height</span>
-                <input className="input" value={it.specsSnapshot?.dimensions?.h||""} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, dimensions:{...it.specsSnapshot.dimensions, h:e.target.value}}})} />
-              </label>
-              <label><span>Depth</span>
-                <input className="input" value={it.specsSnapshot?.dimensions?.d||""} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, dimensions:{...it.specsSnapshot.dimensions, d:e.target.value}}})} />
-              </label>
+              {(() => {
+                const sp = it.specsSnapshot||{}; const sh = sp.genShape||'rectangular';
+                if (sh === 'rectangular') return (<>
+                  <label><span>Width</span><input className="input" value={sp.dimensions?.w||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, dimensions:{...(sp.dimensions||{}), w:e.target.value}}})} /></label>
+                  <label><span>Height</span><input className="input" value={sp.dimensions?.h||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, dimensions:{...(sp.dimensions||{}), h:e.target.value}}})} /></label>
+                  <label><span>Depth</span><input className="input" value={sp.dimensions?.d||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, dimensions:{...(sp.dimensions||{}), d:e.target.value}}})} /></label>
+                </>);
+                if (sh === 'round') return (<>
+                  <label><span>Diameter</span><input className="input" value={sp.dimensions?.diameter||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, dimensions:{...(sp.dimensions||{}), diameter:e.target.value}}})} /></label>
+                  <label><span>Height</span><input className="input" value={sp.dimensions?.h||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, dimensions:{...(sp.dimensions||{}), h:e.target.value}}})} /></label>
+                </>);
+                if (sh === 'taper') return (<>
+                  <label><span>Top</span><input className="input" value={sp.dimensions?.top||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, dimensions:{...(sp.dimensions||{}), top:e.target.value}}})} /></label>
+                  <label><span>Bottom</span><input className="input" value={sp.dimensions?.bottom||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, dimensions:{...(sp.dimensions||{}), bottom:e.target.value}}})} /></label>
+                  <label><span>Height</span><input className="input" value={sp.dimensions?.h||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, dimensions:{...(sp.dimensions||{}), h:e.target.value}}})} /></label>
+                </>);
+                if (sh === 'oval') return (<>
+                  <label><span>Side 1</span><input className="input" value={sp.dimensions?.side1||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, dimensions:{...(sp.dimensions||{}), side1:e.target.value}}})} /></label>
+                  <label><span>Side 2</span><input className="input" value={sp.dimensions?.side2||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, dimensions:{...(sp.dimensions||{}), side2:e.target.value}}})} /></label>
+                  <label><span>Height</span><input className="input" value={sp.dimensions?.h||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, dimensions:{...(sp.dimensions||{}), h:e.target.value}}})} /></label>
+                </>);
+                if (sh === 'custom') return (<label style={{gridColumn:'span 3'}}><span>Custom Dimensions</span><input className="input" value={sp.dimensions?.custom||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, dimensions:{...(sp.dimensions||{}), custom:e.target.value}}})} /></label>);
+                return null;
+              })()}
               <label><span>Unit</span>
                 <input className="input" value={it.specsSnapshot?.dimensions?.unit||""} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, dimensions:{...it.specsSnapshot.dimensions, unit:e.target.value}}})} />
               </label>
@@ -360,6 +384,17 @@ export default function Estimates() {
       }
     ]
   });
+  const [nextNumber, setNextNumber] = useState(''); // stored but no separate preview
+
+  useEffect(()=>{
+    if(!open) return;
+    if(form.number !== '(auto)') { setNextNumber(''); return; }
+    let cancelled=false;
+    (async ()=>{
+      try { const r = await api.nextNumber('estimate'); if(!cancelled){ const nxt=r?.next||''; setNextNumber(nxt); if(nxt) setForm(f=> f.number==='(auto)'? { ...f, number:nxt }: f); } } catch {}
+    })();
+    return ()=>{ cancelled=true; };
+  },[open, form.number]);
 
   useEffect(() => {
     (async () => {
@@ -728,7 +763,10 @@ export default function Estimates() {
 
               <div className="grid-2">
                 <div>
-                  <div className="row"><div className="input" style={{width:"100%"}} readOnly>{form.number}</div></div>
+                  <div className="row" style={{alignItems:'center',gap:8}}>
+                    <div className="input" style={{width:"100%"}} readOnly>{form.number}</div>
+                  </div>
+                  {/* Preview removed; number field shows resolved value */}
                 </div>
                 <div>
                   <input className="input" type="date" value={form.date} onChange={(e)=>setField("date", e.target.value)} />
@@ -955,7 +993,7 @@ export default function Estimates() {
                 <button disabled={previewLoading || !previewHtml} className="btn small" title="Download PDF" onClick={async()=>{ try { if(!previewHtml) return; const base= import.meta.env?.VITE_API_BASE || 'http://localhost:4000/api'; const attempt= async(simpleFlag)=>{ const res= await fetch(`${base}/render/pdf`,{method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ html: previewHtml, title: previewTitle, simple: simpleFlag })}); if(!res.ok) throw new Error('Render failed'); return res.blob();}; let blob; try{ blob= await attempt(false);} catch{ blob= await attempt(true);} const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=`${(previewTitle||'document').replace(/\s+/g,'_')}.pdf`; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(url); a.remove();},100);} catch(e){ alert(e.message);} }}>
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="14" height="14" rx="2"/><path d="M17 7h4v13a1 1 0 0 1-1 1H7v-4"/><path d="M12 11v6"/><path d="M9 14h6"/></svg>
                 </button>
-                <button disabled={previewLoading || !previewHtml} className="btn small" title="Export Word" onClick={()=>{ if(!previewHtml) return; const blob=new Blob([`<!DOCTYPE html><html><head><meta charset='utf-8'></head><body>${previewHtml}</body></html>`],{type:'application/msword'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=(previewTitle||'document').replace(/\s+/g,'_')+'.doc'; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(url); a.remove();},100); }}>
+                <button disabled={previewLoading || !previewHtml} className="btn small" title="Export Word" onClick={async()=>{ if(!previewHtml) return; try { const blob= await api.renderWord(previewHtml, previewTitle||'document'); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=(previewTitle||'document').replace(/\s+/g,'_')+'.doc'; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(url); a.remove();},200); } catch(e){ alert(e.message);} }}>
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h16v16H4z"/><path d="M8 8l2 8 2-5 2 5 2-8"/></svg>
                 </button>
                 <button disabled={previewLoading} className="btn small" title="Send" onClick={()=>{ if(!previewRecord) return; const base= import.meta.env?.VITE_API_BASE || 'http://localhost:4000/api'; const link=`${base}/estimates/${previewRecord.id}/html`; const subj= encodeURIComponent(previewTitle); const body= encodeURIComponent(`Please review: ${link}`); window.location.href=`mailto:?subject=${subj}&body=${body}`; }}>
