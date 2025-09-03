@@ -63,13 +63,14 @@ export default function ordersRouter(app) {
   else if (!cfgWO.prefix && cfgWO.year) order.number = `${y}-${padded}`;
   else if (cfgWO.prefix && !cfgWO.year) order.number = `${cfgWO.prefix}-${padded}`;
   else order.number = `${cfgWO.prefix}-${y}-${padded}`;
-      order.startDate = now.toISOString();
-      order.dueDate = new Date(now.getTime() + 8 * 7 * 24 * 60 * 60 * 1000).toISOString(); // 8 semanas
-      order.date = now.toISOString().slice(0,10);
+  // Start date: today (date-only). Due date: 4 weeks ahead (requested change from 8 weeks to 4).
+  order.startDate = now.toISOString().slice(0,10);
+  order.dueDate = new Date(now.getTime() + 4 * 7 * 24 * 60 * 60 * 1000).toISOString().slice(0,10);
+  order.date = now.toISOString().slice(0,10);
     }
 
     // Pick Up: número, solo startDate
-    if (order.type === "Pick Up") {
+  if (order.type === "Pick Up") {
       const y = now.getFullYear();
       const basePref = cfgPU.year ? `${cfgPU.prefix}-${y}-` : `${cfgPU.prefix}-`;
   const seqs = list
@@ -83,7 +84,7 @@ export default function ordersRouter(app) {
   else if (!cfgPU.prefix && cfgPU.year) order.number = `${y}-${padded}`;
   else if (cfgPU.prefix && !cfgPU.year) order.number = `${cfgPU.prefix}-${padded}`;
   else order.number = `${cfgPU.prefix}-${y}-${padded}`;
-      order.startDate = now.toISOString();
+  order.startDate = now.toISOString().slice(0,10);
       order.dueDate = undefined;
       order.date = now.toISOString().slice(0,10);
     }
@@ -92,6 +93,19 @@ export default function ordersRouter(app) {
   order.sidemark = req.body.sidemark || order.sidemark || "";
   order.po = req.body.po || order.po || "";
   order.createdBy = req.body.createdBy || order.createdBy || "";
+
+  // Auto-inherit or generate sidemark
+  if ((!order.sidemark || !String(order.sidemark).trim()) && order.estimateId) {
+    try {
+      const estimates = await readJson(ESTIMATES_FILE, []);
+      const est = estimates.find(e => String(e.id) === String(order.estimateId));
+      if (est && est.sidemark) order.sidemark = est.sidemark;
+      else if (est && est.number && !order.sidemark) order.sidemark = est.number;
+    } catch {}
+  }
+  if (!order.sidemark || !String(order.sidemark).trim()) {
+    order.sidemark = order.number || `ORDER-${order.id}`;
+  }
   list.push(order);
     await writeJson(FILE, list);
     res.json(order);
@@ -184,7 +198,9 @@ export default function ordersRouter(app) {
         <div style="font-size:1.2em;font-weight:700;font-family:'Cinzel',serif;">${companyLine}</div>
         ${addressLine ? `<div>${addressLine}</div>` : ""}
         ${cityStateZip ? `<div>${cityStateZip}</div>` : ""}
-        ${s.phone ? `<div>${s.phone}</div>` : ""}
+  ${s.phone ? `<div>${s.phone}</div>` : ""}
+  ${s.email ? `<div>${s.email}</div>` : ""}
+  ${s.website ? `<div>${s.website}</div>` : ""}
       </div>
     `;
   }
@@ -246,17 +262,30 @@ export default function ordersRouter(app) {
         <td>
           <div><strong>${it.description || it.name || (it.type === "product" ? "Product" : "Custom item")}</strong></div>
           <div class="specs">${specLines(it.specsSnapshot || {})}</div>
-          ${it.notes ? `<div class="notes"><span class="label">Work Notes</span><br>${it.notes}</div>` : ""}
         </td>
         <td class="center" style="width:70px">${Number(it.qty || 0)}</td>
-        <td class="center" style="width:120px"><input type="checkbox"> QC</td>
-        <td class="center" style="width:160px"><div style="min-height:20px"></div></td>
+        <td style="width:250px">${it.notes ? `<div class="notes">${it.notes}</div>` : `<div style='min-height:24px'></div>`}</td>
       </tr>
     `).join("");
     const leadTime = estimate.leadTime || "—";
     const targetDate = order.dueDate ? (order.dueDate || "").slice(0,10) : (estimate.date || "—");
 
-    return `
+  const sloganHtml = settings.slogan ? `<div style='font-size:12px;color:#555;margin-top:4px;'>${settings.slogan}</div>` : '';
+  // Revert: show Created by in header (removed from Company Info)
+  const createdByHtml = order.createdBy ? `<div style='margin-top:6px;font-size:12px;'>Created by: <strong>${order.createdBy}</strong></div>` : '';
+  function fontAssets(settings){
+    const map = {'Cinzel':'Cinzel:wght@400;500;600;700;900','Merriweather':'Merriweather:wght@300;400;700','Playfair Display':'Playfair+Display:wght@400;500;600;700','Libre Baskerville':'Libre+Baskerville:wght@400;700','Cormorant Garamond':'Cormorant+Garamond:wght@400;500;600;700','Inter':'Inter:wght@300;400;500;600;700','Roboto':'Roboto:wght@300;400;500;700','Lato':'Lato:wght@300;400;700','Source Sans 3':'Source+Sans+3:wght@300;400;600;700','Montserrat':'Montserrat:wght@400;500;600;700','Poppins':'Poppins:wght@400;500;600;700','Raleway':'Raleway:wght@300;400;500;600;700','Nunito':'Nunito:wght@300;400;600;700','Open Sans':'Open+Sans:wght@300;400;600;700'};
+    const raw=[settings.fontTitle,settings.fontSubtitle,settings.fontBody,settings.fontAccent].filter(Boolean);
+    const names=[...new Set(raw.map(f=> (f||'').split(',')[0].replace(/"/g,'').trim()))];
+    const fam=names.map(n=> map[n]).filter(Boolean);
+    if(!fam.length) return '';
+    return `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?${fam.map(f=> 'family='+f).join('&')}&display=swap" rel="stylesheet">`;
+  }
+  const titleFont = settings.fontTitle || 'Cinzel, serif';
+  const bodyFont = settings.fontBody || 'Inter, system-ui, sans-serif';
+  const subtitleFont = settings.fontSubtitle || titleFont;
+  const accentFont = settings.fontAccent || titleFont;
+  return `
 <!doctype html>
 <html>
 <head>
@@ -264,33 +293,39 @@ export default function ordersRouter(app) {
 <title>Work Order – ${order.number || order.id}</title>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <style>${cssBase()}</style>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&display=swap" rel="stylesheet">
+${fontAssets(settings)}
+<style>
+  body{font-family:${bodyFont};}
+  .company-name,.doc-title,h3,table.items th{font-family:${titleFont};}
+  h3{font-family:${subtitleFont};}
+  .specs,.notes{font-family:${bodyFont};}
+  .badge{font-family:${accentFont};}
+</style>
 </head>
 <body>
   <div class="wrap">
     <header>
-      <div class="brand">
+      <div class="brand" style="flex:1;min-width:220px;">
         ${settings.logoUrl ? `<img src="${settings.logoUrl}" style="height:54px;object-fit:contain" />` : ""}
         <div class="company-name" style="margin-top:8px;">${settings.company || settings.legalName || ""}</div>
+        ${sloganHtml}
       </div>
-      <div class="meta">
+      <div class="meta" style="text-align:right;min-width:220px;">
         <div class="doc-title">Work Order</div>
-  ${order.number ? `<div style="margin-top:4px">Order <span class="badge">${order.number}</span></div>` : ""}
-  ${order.po ? `<div style="margin-top:2px">PO: <strong>${order.po}</strong></div>` : ""}
-        ${estimate.number ? `<div class="muted" style="margin-top:2px">From Estimate <span class="badge">${estimate.number}</span></div>` : ""}
-        <div style="margin-top:6px">Created: <strong>${(order.date || "").slice(0,10)}</strong></div>
+        ${order.number ? `<div style="margin-top:4px">No. <span class="badge">${order.number}</span></div>` : ""}
+        ${estimate.number ? `<div class="muted" style="margin-top:2px">Estimate <span class="badge">${estimate.number}</span></div>` : ""}
+        <div style="margin-top:6px">Date: <strong>${(order.date || "").slice(0,10)}</strong></div>
       </div>
     </header>
 
     <div class="grid" style="margin-top:16px">
       <div class="card">
-        <h3>Bill to</h3>
+  <h3>Bill To</h3>
         <div class="billto">${billTo}</div>
       </div>
       <div class="card">
         <h3>Company Info</h3>
-        ${companyBlock(settings)}
+  ${companyBlock(settings)}
         <div class="kv">
           <div class="k">Lead time</div>
           <div class="v">${leadTime}</div>
@@ -304,10 +339,9 @@ export default function ordersRouter(app) {
       <thead>
         <tr>
           <th>Photo</th>
-          <th>Work Description & Specs</th>
+          <th>Description</th>
           <th class="center">Qty</th>
-          <th class="center">QC</th>
-          <th class="center">Technician / Notes</th>
+          <th>Technician Notes</th>
         </tr>
       </thead>
       <tbody>${itemsRows}</tbody>
@@ -372,13 +406,26 @@ export default function ordersRouter(app) {
           <div class="specs">${specLines(it.specsSnapshot || {})}</div>
         </td>
         <td class="center" style="width:70px">${Number(it.qty || 0)}</td>
-        <td style="width:200px"><div style="min-height:20px"></div></td>
-        <td style="width:200px"><div style="min-height:20px"></div></td>
+        <td style="width:250px"><div style="min-height:24px"></div></td>
       </tr>
     `).join("");
     const windowTxt = estimate.leadTime || "Preferred window: —";
 
-    return `
+  const sloganHtml = settings.slogan ? `<div style='font-size:12px;color:#555;margin-top:4px;'>${settings.slogan}</div>` : '';
+  const createdByHtml = order.createdBy ? `<div style='margin-top:6px;font-size:12px;'>Created by: <strong>${order.createdBy}</strong></div>` : '';
+  function fontAssets(settings){
+    const map = {'Cinzel':'Cinzel:wght@400;500;600;700;900','Merriweather':'Merriweather:wght@300;400;700','Playfair Display':'Playfair+Display:wght@400;500;600;700','Libre Baskerville':'Libre+Baskerville:wght@400;700','Cormorant Garamond':'Cormorant+Garamond:wght@400;500;600;700','Inter':'Inter:wght@300;400;500;600;700','Roboto':'Roboto:wght@300;400;500;700','Lato':'Lato:wght@300;400;700','Source Sans 3':'Source+Sans+3:wght@300;400;600;700','Montserrat':'Montserrat:wght@400;500;600;700','Poppins':'Poppins:wght@400;500;600;700','Raleway':'Raleway:wght@300;400;500;600;700','Nunito':'Nunito:wght@300;400;600;700','Open Sans':'Open+Sans:wght@300;400;600;700'};
+    const raw=[settings.fontTitle,settings.fontSubtitle,settings.fontBody,settings.fontAccent].filter(Boolean);
+    const names=[...new Set(raw.map(f=> (f||'').split(',')[0].replace(/"/g,'').trim()))];
+    const fam=names.map(n=> map[n]).filter(Boolean);
+    if(!fam.length) return '';
+    return `<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\"><link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin><link href=\"https://fonts.googleapis.com/css2?${fam.map(f=> 'family='+f).join('&')}&display=swap\" rel=\"stylesheet\">`;
+  }
+  const titleFont = settings.fontTitle || 'Cinzel, serif';
+  const bodyFont = settings.fontBody || 'Inter, system-ui, sans-serif';
+  const subtitleFont = settings.fontSubtitle || titleFont;
+  const accentFont = settings.fontAccent || titleFont;
+  return `
 <!doctype html>
 <html>
 <head>
@@ -386,33 +433,39 @@ export default function ordersRouter(app) {
 <title>Pick Up Order – ${order.number || order.id}</title>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <style>${cssBase()}</style>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&display=swap" rel="stylesheet">
+${fontAssets(settings)}
+<style>
+  body{font-family:${bodyFont};}
+  .company-name,.doc-title,h3,table.items th{font-family:${titleFont};}
+  h3{font-family:${subtitleFont};}
+  .specs,.notes{font-family:${bodyFont};}
+  .badge{font-family:${accentFont};}
+</style>
 </head>
 <body>
   <div class="wrap">
     <header>
-      <div class="brand">
+      <div class="brand" style="flex:1;min-width:220px;">
         ${settings.logoUrl ? `<img src="${settings.logoUrl}" style="height:54px;object-fit:contain" />` : ""}
         <div class="company-name" style="margin-top:8px;">${settings.company || settings.legalName || ""}</div>
+        ${sloganHtml}
       </div>
-      <div class="meta">
+      <div class="meta" style="text-align:right;min-width:220px;">
         <div class="doc-title">Pick Up Order</div>
-  ${order.number ? `<div style="margin-top:4px">Order <span class="badge">${order.number}</span></div>` : ""}
-  ${order.po ? `<div style="margin-top:2px">PO: <strong>${order.po}</strong></div>` : ""}
-        ${estimate.number ? `<div class="muted" style="margin-top:2px">From Estimate <span class="badge">${estimate.number}</span></div>` : ""}
+        ${order.number ? `<div style="margin-top:4px">No. <span class="badge">${order.number}</span></div>` : ""}
+        ${estimate.number ? `<div class="muted" style="margin-top:2px">Estimate <span class="badge">${estimate.number}</span></div>` : ""}
         <div style="margin-top:6px">Date: <strong>${(order.date || "").slice(0,10)}</strong></div>
       </div>
     </header>
 
     <div class="grid" style="margin-top:16px">
       <div class="card">
-        <h3>Pick Up From</h3>
+  <h3>Bill To</h3>
         <div class="billto">${pickFrom}</div>
       </div>
       <div class="card">
         <h3>Logistics</h3>
-        ${companyBlock(settings)}
+  ${companyBlock(settings)}
         <div class="kv">
           <div class="k">Pickup Window</div>
           <div class="v">${windowTxt}</div>
@@ -426,10 +479,9 @@ export default function ordersRouter(app) {
       <thead>
         <tr>
           <th>Photo</th>
-          <th>Item Description & Specs</th>
+          <th>Description</th>
           <th class="center">Qty</th>
-          <th>Packaging</th>
-          <th>Remarks</th>
+          <th>Technician Notes</th>
         </tr>
       </thead>
       <tbody>${itemsRows}</tbody>

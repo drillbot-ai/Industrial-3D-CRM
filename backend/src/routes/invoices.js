@@ -81,6 +81,19 @@ export default function invoicesRouter(app) {
   createdBy: req.body.createdBy || "",
     };
 
+    // Auto sidemark inheritance/generation
+    if ((!inv.sidemark || !String(inv.sidemark).trim()) && inv.estimateId) {
+      try {
+        const ests = await readJson(ESTIMATES_FILE, []);
+        const est = ests.find(e => String(e.id) === String(inv.estimateId));
+        if (est && est.sidemark) inv.sidemark = est.sidemark;
+        else if (est && est.number && !inv.sidemark) inv.sidemark = est.number;
+      } catch {}
+    }
+    if (!inv.sidemark || !String(inv.sidemark).trim()) {
+      inv.sidemark = inv.number || `INV-${inv.id}`;
+    }
+
     list.push(inv);
     await writeJson(FILE, list);
     res.json(inv);
@@ -231,13 +244,17 @@ export default function invoicesRouter(app) {
       </tr>
     `).join("");
 
-    // totals: usar flags del estimate (discount/shipping/tax) pero con items del invoice
+    // totals: PRIORIDAD a flags del invoice; fallback a estimate si faltan
+    const effDiscount = (inv.discount !== undefined ? inv.discount : est.discount);
+    const effShipping = (inv.shipping !== undefined ? inv.shipping : est.shipping);
+    const effApplyTaxes = (inv.applyTaxes !== undefined ? inv.applyTaxes : est.applyTaxes);
+    const effTaxRate = (inv.taxRate !== undefined ? inv.taxRate : est.taxRate);
     const t = totalsFromBase({
       items,
-      discount: est.discount,
-      shipping: est.shipping,
-      applyTaxes: !!est.applyTaxes,
-      taxRate: Number(est.taxRate || 0),
+      discount: effDiscount,
+      shipping: effShipping,
+      applyTaxes: !!effApplyTaxes,
+      taxRate: Number(effTaxRate || 0),
     });
 
     const payments = Array.isArray(inv.payments) ? inv.payments : [];
@@ -254,7 +271,22 @@ export default function invoicesRouter(app) {
         </tr>`).join("")
       : `<tr><td colspan="4" class="muted">No payments recorded</td></tr>`;
 
-    return `
+  const sloganHtml = settings.slogan ? `<div style="font-size:12px;color:#555;margin-top:4px;">${settings.slogan}</div>` : "";
+  function fontAssets(settings){
+    const map = {'Cinzel':'Cinzel:wght@400;500;600;700;900','Merriweather':'Merriweather:wght@300;400;700','Playfair Display':'Playfair+Display:wght@400;500;600;700','Libre Baskerville':'Libre+Baskerville:wght@400;700','Cormorant Garamond':'Cormorant+Garamond:wght@400;500;600;700','Inter':'Inter:wght@300;400;500;600;700','Roboto':'Roboto:wght@300;400;500;700','Lato':'Lato:wght@300;400;700','Source Sans 3':'Source+Sans+3:wght@300;400;600;700','Montserrat':'Montserrat:wght@400;500;600;700','Poppins':'Poppins:wght@400;500;600;700','Raleway':'Raleway:wght@300;400;500;600;700','Nunito':'Nunito:wght@300;400;600;700','Open Sans':'Open+Sans:wght@300;400;600;700'};
+    const raw=[settings.fontTitle,settings.fontSubtitle,settings.fontBody,settings.fontAccent].filter(Boolean);
+    const names=[...new Set(raw.map(f=> (f||'').split(',')[0].replace(/"/g,'').trim()))];
+    const fam=names.map(n=> map[n]).filter(Boolean);
+    if(!fam.length) return '';
+    return `<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\"><link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin><link href=\"https://fonts.googleapis.com/css2?${fam.map(f=> 'family='+f).join('&')}&display=swap\" rel=\"stylesheet\">`;
+  }
+  const titleFont = settings.fontTitle || 'Cinzel, serif';
+  const bodyFont = settings.fontBody || 'Inter, system-ui, sans-serif';
+  const subtitleFont = settings.fontSubtitle || titleFont;
+  const accentFont = settings.fontAccent || titleFont;
+  // Revert: show Created by in header
+  const createdByHtml = inv.createdBy ? `<div style='margin-top:6px;font-size:12px;'>Created by: <strong>${inv.createdBy}</strong></div>` : '';
+  return `
 <!doctype html>
 <html>
 <head>
@@ -262,21 +294,27 @@ export default function invoicesRouter(app) {
 <title>Invoice – ${inv.number || inv.id}</title>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <style>${cssBase()}</style>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&display=swap" rel="stylesheet">
+${fontAssets(settings)}
+<style>
+  body{font-family:${bodyFont};}
+  .company-name,.doc-title,h3,table.items th{font-family:${titleFont};}
+  h3{font-family:${subtitleFont};}
+  .specs,.notes{font-family:${bodyFont};}
+  .badge{font-family:${accentFont};}
+</style>
 </head>
 <body>
   <div class="wrap">
     <header>
-      <div class="brand">
+      <div class="brand" style="flex:1;min-width:220px;">
         ${settings.logoUrl ? `<img src="${settings.logoUrl}" style="height:54px;object-fit:contain" />` : ""}
         <div class="company-name" style="margin-top:8px;">${settings.company || settings.legalName || ""}</div>
+        ${sloganHtml}
       </div>
-      <div class="meta">
-        <div class="doc-title">INVOICE</div>
-  ${inv.number ? `<div style="margin-top:4px">No. <span class="badge">${inv.number}</span></div>` : ""}
-  ${inv.po ? `<div style=\"margin-top:2px\">PO: <strong>${inv.po}</strong></div>` : ""}
-        ${est.number ? `<div class="muted" style="margin-top:2px">From Estimate <span class="badge">${est.number}</span></div>` : ""}
+      <div class="meta" style="text-align:right;min-width:220px;">
+        <div class="doc-title">Invoice</div>
+        ${inv.number ? `<div style="margin-top:4px">No. <span class="badge">${inv.number}</span></div>` : ""}
+        ${est.number ? `<div class="muted" style="margin-top:2px">Estimate <span class="badge">${est.number}</span></div>` : ""}
         <div style="margin-top:6px">Date: <strong>${(inv.date || "").slice(0,10)}</strong></div>
         <div style="margin-top:6px">Status: <strong>${inv.status || "Draft"}</strong></div>
       </div>
@@ -284,18 +322,20 @@ export default function invoicesRouter(app) {
 
     <div class="grid" style="margin-top:16px">
       <div class="card">
-        <h3>Bill to</h3>
+  <h3>Bill To</h3>
         <div class="billto">${billTo}</div>
       </div>
       <div class="card">
         <h3>Company Info</h3>
         <div class="company">
-          ${settings.addressLine1 ? `<div>${settings.addressLine1}</div>` : ""}
-          ${settings.addressLine2 ? `<div>${settings.addressLine2}</div>` : ""}
-          ${[settings.city, settings.state, settings.zip].filter(Boolean).join(", ")}
-          ${settings.phone ? `<div>${settings.phone}</div>` : ""}
+          ${(settings.company?.name || settings.company || settings.legalName || "") ? `<div><strong>${settings.company?.name || settings.company || settings.legalName || ""}</strong></div>` : ""}
+          ${settings.slogan ? `<div style='font-size:12px;color:#555;margin-top:2px;'>${settings.slogan}</div>` : ''}
+          ${settings.company?.address ? `<div>${settings.company.address}</div>` : (settings.addressLine1 ? `<div>${settings.addressLine1}</div>` : "")}
+          ${settings.company?.city || settings.company?.state || settings.company?.zip ? `<div>${[settings.company?.city || settings.city, settings.company?.state || settings.state, settings.company?.zip || settings.zip].filter(Boolean).join(', ')}</div>` : (([settings.city, settings.state, settings.zip].filter(Boolean).length)? `<div>${[settings.city, settings.state, settings.zip].filter(Boolean).join(', ')}</div>` : "")}
+          ${(settings.company?.phone || settings.phone) ? `<div>${settings.company?.phone || settings.phone}</div>` : ""}
+          ${(settings.email) ? `<div>${settings.email}</div>` : ''}
+          ${(settings.website) ? `<div>${settings.website}</div>` : ''}
         </div>
-        ${est.leadTime ? `<div class="notes" style="margin-top:8px"><span class="label">Lead Time</span><br>${est.leadTime}</div>` : ""}
       </div>
     </div>
 
@@ -303,9 +343,9 @@ export default function invoicesRouter(app) {
       <thead>
         <tr>
           <th>Photo</th>
-          <th>Description & Specs</th>
+          <th>Description</th>
           <th class="center">Qty</th>
-          <th class="right">Unit</th>
+          <th class="right">Unit Price</th>
           <th class="right">Subtotal</th>
         </tr>
       </thead>
@@ -316,11 +356,11 @@ export default function invoicesRouter(app) {
       <table>
         <tbody>
           <tr><td>Subtotal</td><td class="right">$${t.subtotal.toFixed(2)}</td></tr>
-          <tr><td>Discount</td><td class="right">-$${t.discount.toFixed(2)}</td></tr>
-          <tr><td>Shipping</td><td class="right">$${t.shipping.toFixed(2)}</td></tr>
-          <tr><td>Tax</td><td class="right">$${t.tax.toFixed(2)}</td></tr>
+          ${t.discount > 0 ? `<tr><td>Discount</td><td class="right">- $${t.discount.toFixed(2)}</td></tr>` : ''}
+          ${t.shipping > 0 ? `<tr><td>Shipping</td><td class="right">$${t.shipping.toFixed(2)}</td></tr>` : ''}
+          ${effApplyTaxes && t.tax > 0 ? `<tr><td>Tax</td><td class="right">$${t.tax.toFixed(2)}</td></tr>` : ''}
           <tr class="total"><td>Total</td><td class="right">$${t.total.toFixed(2)}</td></tr>
-          <tr><td>Payments received</td><td class="right">-$${paymentsTotal.toFixed(2)}</td></tr>
+          ${paymentsTotal>0 ? `<tr><td>Payments received</td><td class="right">- $${paymentsTotal.toFixed(2)}</td></tr>`: ''}
           <tr class="total"><td><strong>Balance due</strong></td><td class="right"><strong>$${balanceDue.toFixed(2)}</strong></td></tr>
         </tbody>
       </table>

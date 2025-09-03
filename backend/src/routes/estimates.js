@@ -152,23 +152,41 @@ export default function estimatesRouter(arg) {
     ].filter(l => l && String(l).trim().length > 0);
     const billTo = billToLines.map((l, i) => i === 0 ? `<strong>${l}</strong>` : l).join("<br>");
 
+    function fontAssets(settings){
+      const map = {
+        'Cinzel':'Cinzel:wght@400;500;600;700;900', 'Merriweather':'Merriweather:wght@300;400;700',
+        'Playfair Display':'Playfair+Display:wght@400;500;600;700', 'Libre Baskerville':'Libre+Baskerville:wght@400;700',
+        'Cormorant Garamond':'Cormorant+Garamond:wght@400;500;600;700', 'Inter':'Inter:wght@300;400;500;600;700',
+        'Roboto':'Roboto:wght@300;400;500;700', 'Lato':'Lato:wght@300;400;700', 'Source Sans 3':'Source+Sans+3:wght@300;400;600;700',
+        'Montserrat':'Montserrat:wght@400;500;600;700', 'Poppins':'Poppins:wght@400;500;600;700', 'Raleway':'Raleway:wght@300;400;500;600;700',
+        'Nunito':'Nunito:wght@300;400;600;700', 'Open Sans':'Open+Sans:wght@300;400;600;700'
+      };
+      const raw = [settings.fontTitle, settings.fontSubtitle, settings.fontBody, settings.fontAccent].filter(Boolean);
+      const baseNames = [...new Set(raw.map(f=> (f||'').split(',')[0].replace(/"/g,'').trim()))];
+      const families = baseNames.map(n=> map[n]).filter(Boolean);
+      if(!families.length) return '';
+      return `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?${families.map(f=> 'family='+f).join('&')}&display=swap" rel="stylesheet">`;
+    }
+    const titleFont = settings.fontTitle || 'Cinzel, serif';
+    const bodyFont = settings.fontBody || 'Inter, system-ui, sans-serif';
+    const subtitleFont = settings.fontSubtitle || titleFont;
+    const accentFont = settings.fontAccent || titleFont;
     const style = `
+      ${fontAssets(settings)}
       <style>
-        @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&display=swap');
-        body { font-family: 'Inter', Arial, sans-serif; color: #222; margin: 0; }
-        .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; }
-        .company-name, .estimate-title, h3, .info-block h4, .table th, .desc-title, .notes-block h4, .terms-block h4 { font-family: 'Cinzel', serif !important; }
+        body { font-family: ${bodyFont}; color: #222; margin: 0; }
+        .company-name, .estimate-title, h3, .info-block h4, .table th, .desc-title, .notes-block h4, .terms-block h4 { font-family: ${titleFont}; }
         .company-name { font-size: 2.2rem; font-weight: 700; letter-spacing: 1px; }
         .estimate-title { font-size: 1.5rem; font-weight: 600; text-align: right; }
         .info-blocks { display: flex; gap: 16px; margin-bottom: 18px; }
         .info-block { flex: 1; border: 1px solid #e3e3e3; border-radius: 12px; padding: 16px 18px; background: #fff; }
-        .info-block h4 { margin: 0 0 8px 0; font-size: 1.05rem; font-weight: 700; letter-spacing: 0.5px; }
+        .info-block h4 { margin: 0 0 8px 0; font-size: 1.05rem; font-weight: 700; letter-spacing: 0.5px; font-family:${subtitleFont}; }
         .info-block strong { font-size: 1.08rem; }
         .table { width: 100%; border-collapse: collapse; margin-top: 12px; }
         .table th, .table td { padding: 10px 8px; border-bottom: 1px solid #e3e3e3; vertical-align: top; }
         .table th { font-size: 1rem; font-weight: 600; color: #222; background: #fff; }
         .table td { font-size: 0.98rem; }
-        .desc-title { font-weight: 600; font-size: 1.05rem; margin-bottom: 2px; }
+        .desc-title { font-weight: 600; font-size: 1.05rem; margin-bottom: 2px; font-family:${accentFont}; }
         .desc-specs { font-size: 0.97rem; color: #444; white-space: pre-line; }
         .notes-block, .terms-block { margin-top: 18px; font-size: 0.98rem; }
         .notes-block h4, .terms-block h4 { font-size: 1.05rem; font-weight: 700; margin-bottom: 6px; }
@@ -182,10 +200,12 @@ export default function estimatesRouter(arg) {
     const cityStateZip = [s.city, s.state, s.zip].filter(Boolean).join(", ");
     // Company summary block (only required fields: name, address, city/state/zip, phone)
     const summaryBlock = `
-      <div style="font-size:1.2em;font-weight:700;font-family:'Cinzel',serif;">${companyLine || ''}</div>
+      <div style=\"font-size:1.2em;font-weight:700;font-family:'Cinzel',serif;\">${companyLine || ''}</div>
       ${addressLine ? `<div>${addressLine}</div>` : ''}
       ${cityStateZip ? `<div>${cityStateZip}</div>` : ''}
       ${s.phone ? `<div>${s.phone}</div>` : ''}
+      ${s.email ? `<div>${s.email}</div>` : ''}
+      ${s.website ? `<div>${s.website}</div>` : ''}
     `;
 
     function specLines(sp) {
@@ -233,7 +253,9 @@ export default function estimatesRouter(arg) {
     const defaultTerms = `This estimate is valid for ${validityDays} days from the issue date.`;
     const termsBlock = (estimate.terms?.trim() ? estimate.terms : defaultTerms).trim();
 
-    return `
+  const sloganHtml = s.slogan ? `<div style="font-size:12px;color:#555;margin-top:4px;">${s.slogan}</div>` : '';
+  const createdByHtml = estimate.createdBy ? `<div style='margin-top:6px;font-size:12px;'>Created by: <strong>${estimate.createdBy}</strong></div>` : '';
+  return `
 <!doctype html>
 <html>
 <head>
@@ -249,22 +271,23 @@ ${style}
       <div style="flex:1;min-width:220px;">
         ${s.logoUrl ? `<img src="${s.logoUrl}" style="height:54px;object-fit:contain" />` : ""}
         <div style="font-size:2.2em;font-weight:900;margin-top:8px;font-family:'Cinzel',serif;">${companyLine}</div>
+        ${sloganHtml}
       </div>
       <div style="text-align:right;min-width:220px;">
         <div style="font-size:1.5em;font-weight:700;font-family:'Cinzel',serif;">Estimate</div>
-        <div style="margin-top:2px;font-size:1.1em;">${estimate.number ? `<span class="badge">${estimate.number}</span>` : ""}</div>
-        <div style="margin-top:8px;">Date: <strong>${estimate.date || ""}</strong></div>
-        ${estimate.po ? `<div style="margin-top:4px">PO: <strong>${estimate.po}</strong></div>` : ""}
+        <div style="margin-top:4px;">${estimate.number ? `<span class=\"badge\">${estimate.number}</span>` : ""}</div>
+        <div style="margin-top:6px;">Date: <strong>${estimate.date || ""}</strong></div>
+        ${createdByHtml}
       </div>
     </header>
 
     <div style="display:flex; gap:18px; margin-top:16px;">
   <div class="card" style="flex:1;background:#fff;">
-        <h3>Bill to</h3>
+  <h3>Bill To</h3>
         <div class="billto">${billTo}</div>
   </div>
   <div class="card" style="flex:1;background:#fff;">
-        <h3>Company Info</h3>
+  <h3>Company Info</h3>
         <div class="company">${summaryBlock}</div>
       </div>
     </div>
@@ -275,7 +298,7 @@ ${style}
           <th style="width:150px">Photo</th>
           <th>Description</th>
           <th class="right" style="width:90px">Qty</th>
-          <th class="right" style="width:100px">Unit</th>
+          <th class="right" style="width:100px">Unit Price</th>
           <th class="right" style="width:120px">Subtotal</th>
         </tr>
       </thead>
@@ -308,11 +331,11 @@ ${style}
       <div class="summary">
         <table>
           <tr><td>Subtotal</td><td class="right">$${subtotal.toFixed(2)}</td></tr>
-          <tr><td>Discount</td><td class="right">-$${discount.toFixed(2)}</td></tr>
-          <tr><td>Shipping</td><td class="right">$${shipping.toFixed(2)}</td></tr>
-          <tr><td>Tax</td><td class="right">$${tax.toFixed(2)}</td></tr>
+          ${discount>0 ? `<tr><td>Discount</td><td class="right">- $${discount.toFixed(2)}</td></tr>`:''}
+          ${shipping>0 ? `<tr><td>Shipping</td><td class="right">$${shipping.toFixed(2)}</td></tr>`:''}
+          ${(estimate.applyTaxes && tax>0) ? `<tr><td>Tax</td><td class="right">$${tax.toFixed(2)}</td></tr>`:''}
           <tr class="total"><td>Total</td><td class="right accent">$${total.toFixed(2)}</td></tr>
-          <tr><td>Deposit</td><td class="right">-$${deposit.toFixed(2)}</td></tr>
+          ${deposit>0 ? `<tr><td>Deposit</td><td class="right">- $${deposit.toFixed(2)}</td></tr>`:''}
           <tr><td>Balance</td><td class="right">$${balance.toFixed(2)}</td></tr>
         </table>
       </div>
@@ -400,6 +423,11 @@ ${style}
       terms: req.body.terms || "",
       items: Array.isArray(req.body.items) ? req.body.items : [],
     };
+
+    // Auto-generate sidemark if empty
+    if (!est.sidemark || !String(est.sidemark).trim()) {
+      est.sidemark = est.number || `EST-${est.id}`;
+    }
 
     list.push(est);
     await writeJson(FILE, list);

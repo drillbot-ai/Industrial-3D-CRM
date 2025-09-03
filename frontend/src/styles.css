@@ -24,6 +24,18 @@
   --font-accent-weight: 600;
   --font-body-line:1.4;
 }
+
+/* Dark theme overrides */
+[data-theme='dark']{
+  --color-bg:#0f1216;
+  --color-surface:#1a1f25;
+  --color-brand:#b39556;
+  --color-accent:#d9b46a;
+  --color-text:#f5f5f5;
+  --color-text-muted:#a1a1aa;
+  --color-border:#2d3540;
+  --shadow:0 12px 32px rgba(0,0,0,.6);
+}
 *{box-sizing:border-box} html,body,#root{height:100%}
 body{margin:0;background:var(--color-bg);color:var(--color-text);font-family:var(--font-body);line-height:var(--font-body-line)}
 h1,h2,h3{font-family:var(--font-title);margin:0;font-weight:var(--font-title-weight)}
@@ -72,9 +84,11 @@ aside{
 
 /* UI */
 .card{background:var(--white);border-radius:14px;box-shadow:var(--shadow);padding:16px;margin-bottom:14px}
+body[data-theme='dark'] .card{background:var(--color-surface);}
 .metrics{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
 .small{opacity:.85;font-size:12px}
 .btn{background:var(--color-brand);border:0;color:var(--white);padding:8px 14px;border-radius:14px;cursor:pointer}
+body[data-theme='dark'] .btn.ghost{border-color:var(--color-border);color:var(--color-text)}
 .btn.ghost{background:transparent;border:1px solid #ccc;color:var(--coal)}
 .btn.danger{background:#b3261e}
 .tbl{width:100%;border-collapse:collapse}

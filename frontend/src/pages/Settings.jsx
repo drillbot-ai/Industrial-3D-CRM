@@ -152,21 +152,40 @@ export default function Settings(){
 
   /* ----- Section bodies ----- */
   const secCompany = (
-    <div className="grid-2">
-      <label><div>Company</div><input className="input" value={s.company} onChange={e=> on('company', e.target.value)} /></label>
-  <label><div>Logo URL</div><input className="input" placeholder="/uploads/logo.png" value={s.logoUrl} onChange={e=> on('logoUrl', e.target.value)} /></label>
-      <label><div>Email</div><input className="input" value={s.email} onChange={e=> on('email', e.target.value)} /></label>
-      <label><div>Phone</div><input className="input" value={s.phone} onChange={e=> on('phone', e.target.value)} /></label>
-      <label><div>Website</div><input className="input" value={s.website} onChange={e=> on('website', e.target.value)} /></label>
-      <div />
-  <label><div>Tax Rate (NYC)</div><input className="input" value={s.taxRateNYC} onChange={e=> on('taxRateNYC', e.target.value)} /></label>
-  <div />
-      <label><div>Address 1</div><input className="input" value={s.addressLine1} onChange={e=> on('addressLine1', e.target.value)} /></label>
-      <label><div>Address 2</div><input className="input" value={s.addressLine2} onChange={e=> on('addressLine2', e.target.value)} /></label>
-      <label><div>City</div><input className="input" value={s.city} onChange={e=> on('city', e.target.value)} /></label>
-      <label><div>State</div><input className="input" value={s.state} onChange={e=> on('state', e.target.value)} /></label>
-      <label><div>ZIP</div><input className="input" value={s.zip} onChange={e=> on('zip', e.target.value)} /></label>
-      <label><div>Country</div><input className="input" value={s.country} onChange={e=> on('country', e.target.value)} /></label>
+    <div style={{display:'flex', flexDirection:'column', gap:28}}>
+      <section>
+        <h4 style={{margin:'0 0 10px 0'}}>Identity</h4>
+        <div style={{display:'grid', gap:16, gridTemplateColumns:'repeat(auto-fit,minmax(240px,1fr))'}}>
+          <label><div>Company</div><input className="input" value={s.company} onChange={e=> on('company', e.target.value)} /></label>
+          <label><div>Slogan</div><input className="input" placeholder="Quality Lighting Solutions" value={s.slogan||''} onChange={e=> on('slogan', e.target.value)} /></label>
+          <label style={{gridColumn:'1 / -1'}}><div>Logo URL</div><input className="input" placeholder="/uploads/logo.png" value={s.logoUrl} onChange={e=> on('logoUrl', e.target.value)} /></label>
+        </div>
+      </section>
+      <section>
+        <h4 style={{margin:'0 0 10px 0'}}>Contact</h4>
+        <div style={{display:'grid', gap:16, gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))'}}>
+          <label><div>Email</div><input className="input" value={s.email} onChange={e=> on('email', e.target.value)} /></label>
+          <label><div>Phone</div><input className="input" value={s.phone} onChange={e=> on('phone', e.target.value)} /></label>
+          <label><div>Website</div><input className="input" value={s.website} onChange={e=> on('website', e.target.value)} /></label>
+        </div>
+      </section>
+      <section>
+        <h4 style={{margin:'0 0 10px 0'}}>Address</h4>
+        <div style={{display:'grid', gap:16, gridTemplateColumns:'repeat(auto-fit,minmax(260px,1fr))'}}>
+          <label style={{gridColumn:'1 / -1'}}><div>Address Line 1</div><input className="input" value={s.addressLine1} onChange={e=> on('addressLine1', e.target.value)} /></label>
+          <label style={{gridColumn:'1 / -1'}}><div>Address Line 2</div><input className="input" value={s.addressLine2} onChange={e=> on('addressLine2', e.target.value)} /></label>
+          <label><div>City</div><input className="input" value={s.city} onChange={e=> on('city', e.target.value)} /></label>
+          <label><div>State</div><input className="input" value={s.state} onChange={e=> on('state', e.target.value)} /></label>
+          <label><div>ZIP</div><input className="input" value={s.zip} onChange={e=> on('zip', e.target.value)} /></label>
+          <label><div>Country</div><input className="input" value={s.country} onChange={e=> on('country', e.target.value)} /></label>
+        </div>
+      </section>
+      <section>
+        <h4 style={{margin:'0 0 10px 0'}}>Tax</h4>
+        <div style={{display:'grid', gap:16, gridTemplateColumns:'repeat(auto-fit,minmax(200px,1fr))'}}>
+          <label><div>Tax Rate (NYC)</div><input className="input" value={s.taxRateNYC} onChange={e=> on('taxRateNYC', e.target.value)} /></label>
+        </div>
+      </section>
     </div>
   );
 
@@ -193,6 +212,13 @@ export default function Settings(){
             </div>
           ))}
         </div>
+      </section>
+      <section>
+        <h4 style={{margin:'4px 0'}}>Theme Mode</h4>
+        <label style={{display:'flex', gap:8, alignItems:'center'}}>
+          <input type="checkbox" checked={!!s.darkMode} onChange={e=> on('darkMode', e.target.checked)} /> Dark mode
+        </label>
+        <small style={{opacity:.65}}>Activa un esquema de colores oscuros en la interfaz (no afecta todavía los documentos PDF).</small>
       </section>
       <section>
         <h4 style={{margin:'4px 0'}}>Typography</h4>
@@ -337,7 +363,7 @@ export default function Settings(){
     <div>
   <p>Enable / disable modules. Sidebar and routes will hide after saving.</p>
       <div className="grid-2" style={{maxWidth:520}}>
-  {['dashboard','clients','contacts','components','products','inventory','estimates','orders','invoices','projects','externalquotes','purchases','ulservice','accounting','receivedpickup','samples','settings'].map(m=> (
+  {['dashboard','clients','contacts','components','products','inventory','estimates','orders','invoices','projects','externalquotes','purchases','purchaseorders','vendors','ulservice','accounting','receivedpickup','samples','settings'].map(m=> (
           <label key={m} style={{display:'flex', gap:6, alignItems:'center'}}>
             <input type="checkbox" checked={!!modules[m]} onChange={()=> setModules(x=> ({...x, [m]: !x[m]}))} /> {m}
           </label>
@@ -532,7 +558,8 @@ export default function Settings(){
             ['invoices','Invoices'],
             ['workOrders','Work Orders'],
             ['pickups','Pick Up Orders'],
-            ['ul','UL Service']
+            ['ul','UL Service'],
+            ['purchaseOrders','Purchase Orders']
           ].map(([key,label])=> {
             const cfg = numbering[key] || {}; const y=new Date().getFullYear();
             const pad = Number(cfg.pad||3);

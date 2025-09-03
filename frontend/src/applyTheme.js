@@ -24,6 +24,12 @@ function applyThemeFromSettings(s){
     if(s[`${kind}Weight`]) r.style.setProperty(`--font-${kind}-weight`, s[`${kind}Weight`]);
   });
   if(s.lineHeight) r.style.setProperty('--font-body-line', s.lineHeight);
+  // Dark / Light
+  if(s.darkMode){
+    r.setAttribute('data-theme','dark');
+  } else {
+    r.removeAttribute('data-theme');
+  }
   // Force repaint for some browsers
   r.classList.add('theme-applied');
 }
