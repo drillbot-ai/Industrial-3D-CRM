@@ -2,21 +2,30 @@
 function applyThemeFromSettings(s){
   if(!s) return;
   const r = document.documentElement;
-  if(s.brandColor) r.style.setProperty('--color-accent', s.brandColor);
-  if(s.accentColor) r.style.setProperty('--color-accent', s.accentColor);
-  if(s.fontFamily) r.style.setProperty('--font-body', s.fontFamily);
-  if(s.fontTitle) r.style.setProperty('--font-title', s.fontTitle);
-  if(s.fontSubtitle) r.style.setProperty('--font-subtitle', s.fontSubtitle);
-  if(s.fontAccent) r.style.setProperty('--font-accent', s.fontAccent);
-  ['title','subtitle','body','accent'].forEach(kind=> {
-    if(s[`${kind}Size`]) r.style.setProperty(`--${kind}-size`, s[`${kind}Size`]);
-    if(s[`${kind}Weight`]) r.style.setProperty(`--${kind}-weight`, s[`${kind}Weight`]);
-  });
+  // Colors
   if(s.backgroundColor) r.style.setProperty('--color-bg', s.backgroundColor);
   if(s.surfaceColor) r.style.setProperty('--color-surface', s.surfaceColor);
+  if(s.brandColor) r.style.setProperty('--color-brand', s.brandColor);
+  if(s.accentColor) r.style.setProperty('--color-accent', s.accentColor);
   if(s.textColor) r.style.setProperty('--color-text', s.textColor);
   if(s.textMutedColor) r.style.setProperty('--color-text-muted', s.textMutedColor);
   if(s.borderColor) r.style.setProperty('--color-border', s.borderColor);
+  // Typography families
+  if(s.fontBody || s.fontFamily) r.style.setProperty('--font-body', s.fontBody || s.fontFamily);
+  if(s.fontTitle) r.style.setProperty('--font-title', s.fontTitle);
+  if(s.fontSubtitle) r.style.setProperty('--font-subtitle', s.fontSubtitle);
+  if(s.fontAccent) r.style.setProperty('--font-accent', s.fontAccent);
+  // Typography sizes & weights
+  ['title','subtitle','body','accent'].forEach(kind=> {
+    if(s[`${kind}Size`]){
+      const val = /px$/.test(s[`${kind}Size`])? s[`${kind}Size`]: s[`${kind}Size`] + 'px';
+      r.style.setProperty(`--font-${kind}-size`, val);
+    }
+    if(s[`${kind}Weight`]) r.style.setProperty(`--font-${kind}-weight`, s[`${kind}Weight`]);
+  });
+  if(s.lineHeight) r.style.setProperty('--font-body-line', s.lineHeight);
+  // Force repaint for some browsers
+  r.classList.add('theme-applied');
 }
 
 // initial fetch

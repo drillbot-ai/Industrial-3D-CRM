@@ -1,17 +1,42 @@
 :root{
-  --brass:#B2956D; --brass2:#8C774E; --coal:#1C222B; --paper:#F2F0EB;
-  --ash:#666; --white:#fff; --radius:14px; --shadow:0 12px 32px rgba(0,0,0,.08)
+  /* Base palette defaults (overridden by settings) */
+  --color-bg:#F2F0EB;
+  --color-surface:#ffffff;
+  --color-brand:#B2956D;
+  --color-accent:#8C774E;
+  --color-text:#1C222B;
+  --color-text-muted:#666666;
+  --color-border:#d4d4d8;
+  --white:#fff;
+  --radius:14px; --shadow:0 12px 32px rgba(0,0,0,.08);
+  /* Typography tokens */
+  --font-body: Inter, system-ui, sans-serif;
+  --font-title: Cinzel, serif;
+  --font-subtitle: Cinzel, serif;
+  --font-accent: Cinzel, serif;
+  --font-title-size: 28px;
+  --font-subtitle-size: 18px;
+  --font-body-size: 14px;
+  --font-accent-size: 14px;
+  --font-title-weight: 600;
+  --font-subtitle-weight: 500;
+  --font-body-weight: 400;
+  --font-accent-weight: 600;
+  --font-body-line:1.4;
 }
 *{box-sizing:border-box} html,body,#root{height:100%}
-body{margin:0;background:var(--paper);color:var(--coal);font-family:Inter,system-ui}
-h1,h2,h3{font-family:Cinzel,serif;margin:0}
+body{margin:0;background:var(--color-bg);color:var(--color-text);font-family:var(--font-body);line-height:var(--font-body-line)}
+h1,h2,h3{font-family:var(--font-title);margin:0;font-weight:var(--font-title-weight)}
+h1{font-size:var(--font-title-size)}
+h2{font-size:calc(var(--font-title-size) * .8)}
+h3{font-size:calc(var(--font-title-size) * .65)}
 
 .app{display:flex;height:100%}
 
-/* Sidebar estilo LUNVYR */
+/* Sidebar styles */
 aside{
   width:260px;background:linear-gradient(180deg,#141922,#1C222B);
-  color:var(--paper);padding:18px 16px;display:flex;flex-direction:column;gap:8px
+  color:var(--white);padding:18px 16px;display:flex;flex-direction:column;gap:8px
 }
 .brand{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
 .brand .logo{font-family:Cinzel,serif;font-weight:700;letter-spacing:.5px;color:var(--white)}
@@ -23,7 +48,7 @@ aside{
 }
 .nav a:hover{background:rgba(255,255,255,.04)}
 .nav a.active{
-  background:linear-gradient(180deg,var(--brass),var(--brass2));
+  background:linear-gradient(180deg,var(--color-brand),var(--color-accent));
   color:#1a1204;border-color:transparent;box-shadow:0 10px 22px rgba(178,149,109,.28)
 }
 .nav a .dot{
@@ -49,19 +74,19 @@ aside{
 .card{background:var(--white);border-radius:14px;box-shadow:var(--shadow);padding:16px;margin-bottom:14px}
 .metrics{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
 .small{opacity:.85;font-size:12px}
-.btn{background:var(--brass);border:0;color:var(--paper);padding:8px 14px;border-radius:14px;cursor:pointer}
+.btn{background:var(--color-brand);border:0;color:var(--white);padding:8px 14px;border-radius:14px;cursor:pointer}
 .btn.ghost{background:transparent;border:1px solid #ccc;color:var(--coal)}
 .btn.danger{background:#b3261e}
 .tbl{width:100%;border-collapse:collapse}
 .tbl th,.tbl td{padding:10px;border-bottom:1px solid rgba(0,0,0,.08)}
 .thumb{width:42px;height:42px;border-radius:10px;background:#ddd;background-size:cover;background-position:center}
 .row{display:flex;gap:12px;align-items:center}
-.input{width:100%;padding:9px 12px;border-radius:12px;border:1px solid #ccc;background:var(--paper)}
+.input{width:100%;padding:9px 12px;border-radius:12px;border:1px solid var(--color-border);background:var(--color-surface);color:var(--color-text)}
 .grid2{display:grid;gap:12px;grid-template-columns:1fr 1fr}
 .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:50}
 .modal{background:var(--paper);width:min(960px,94vw);max-height:90vh;overflow:auto;padding:18px;border-radius:14px;box-shadow:var(--shadow)}
 .sticky{position:sticky;bottom:0;background:var(--paper);padding-top:10px}
-.tag{background:rgba(178,149,109,.18);color:#6b5638;padding:3px 8px;border-radius:999px;font-size:12px}
+.tag{background:rgba(178,149,109,.18);color:#6b5638;padding:3px 8px;border-radius:999px;font-size:12px;font-family:var(--font-accent);font-weight:var(--font-accent-weight)}
 .lang{border:1px solid #aaa;border-radius:999px;padding:4px 10px;cursor:pointer;margin-left:8px}
 
 aside{
