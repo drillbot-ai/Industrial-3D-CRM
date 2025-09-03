@@ -251,6 +251,21 @@ export default function Settings(){
                   </button>
                 ))}
               </div>
+              <div style={{display:'flex', gap:8, flexWrap:'wrap'}}>
+                <button
+                  type="button"
+                  className="btn"
+                  style={{padding:'4px 10px', fontSize:12, background:'#f3f4f6'}}
+                  onClick={()=> {
+                    const root = document.documentElement;
+                    // remove explicit overrides so palette / brand derived takes over
+                    ['--sidebar-bg-solid','--sidebar-bg','--sidebar-item','--sidebar-text','--sidebar-title','--sidebar-fg'].forEach(v=> root.style.removeProperty(v));
+                    setS(x=> ({...x, sidebarBgColor:'', sidebarTitleColor:'', sidebarItemColor:''}));
+                    const draft = { ...s, sidebarBgColor:'', sidebarTitleColor:'', sidebarItemColor:'' };
+                    window.dispatchEvent(new CustomEvent('settings:changed',{detail:{settings:draft, optimistic:true}}));
+                  }}
+                >Reset Sidebar Colors</button>
+              </div>
             </div>
           );
         })()}
