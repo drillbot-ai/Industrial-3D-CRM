@@ -4,6 +4,7 @@ import path from "path";
 import puppeteer from "puppeteer";
 import { readJson, writeJson, nextId } from "../util/db.js";
 import { generateNextNumber } from "../util/numbering.js";
+import { fontAssets, resolveFonts, resolveColorVars } from "../util/typography.js";
 
 /**
  * Orders Router

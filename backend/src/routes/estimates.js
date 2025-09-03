@@ -5,6 +5,7 @@ import path from "path";
 import { readJson, writeJson, nextId } from "../util/db.js";
 import { generateNextNumber } from "../util/numbering.js";
 import puppeteer from "puppeteer";
+import { fontAssets, resolveFonts, resolveColorVars } from "../util/typography.js";
 
 /**
  * Acepta `app` (legacy) o { DATA_DIR } (flex).
@@ -161,19 +162,8 @@ export default function estimatesRouter(arg) {
       if(!families.length) return '';
       return `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?${families.map(f=> 'family='+f).join('&')}&display=swap" rel="stylesheet">`;
     }
-    const titleFont = settings.fontTitle || 'Cinzel, serif';
-    const bodyFont = settings.fontBody || 'Inter, system-ui, sans-serif';
-    const subtitleFont = settings.fontSubtitle || titleFont;
-    const accentFont = settings.fontAccent || titleFont;
-    const colorVars = {
-      backgroundColor: settings.backgroundColor || '#ffffff',
-      surfaceColor: settings.surfaceColor || '#ffffff',
-      textColor: settings.textColor || '#222222',
-      textMutedColor: settings.textMutedColor || '#555555',
-      borderColor: settings.borderColor || '#e3e3e3',
-      brandColor: settings.brandColor || '#111827',
-      accentColor: settings.accentColor || settings.brandColor || '#c4a962'
-    };
+  const { titleFont, bodyFont, subtitleFont, accentFont } = resolveFonts(settings);
+  const colorVars = resolveColorVars(settings);
     const style = `
       ${fontAssets(settings)}
       <style>
@@ -204,7 +194,7 @@ export default function estimatesRouter(arg) {
     const cityStateZip = [s.city, s.state, s.zip].filter(Boolean).join(", ");
     // Company summary block (only required fields: name, address, city/state/zip, phone)
     const summaryBlock = `
-      <div style=\"font-size:1.2em;font-weight:700;font-family:'Cinzel',serif;\">${companyLine || ''}</div>
+  <div style=\"font-size:1.2em;font-weight:700;font-family:${titleFont};color:var(--brand);\">${companyLine || ''}</div>
       ${addressLine ? `<div>${addressLine}</div>` : ''}
       ${cityStateZip ? `<div>${cityStateZip}</div>` : ''}
       ${s.phone ? `<div>${s.phone}</div>` : ''}
@@ -274,11 +264,11 @@ ${style}
     <header style="display:flex;justify-content:space-between;align-items:flex-start;gap:32px;">
       <div style="flex:1;min-width:220px;">
         ${s.logoUrl ? `<img src="${s.logoUrl}" style="height:54px;object-fit:contain" />` : ""}
-        <div style="font-size:2.2em;font-weight:900;margin-top:8px;font-family:'Cinzel',serif;">${companyLine}</div>
+  <div style="font-size:2.2em;font-weight:900;margin-top:8px;font-family:${titleFont};color:var(--brand);">${companyLine}</div>
         ${sloganHtml}
       </div>
       <div style="text-align:right;min-width:220px;">
-        <div style="font-size:1.5em;font-weight:700;font-family:'Cinzel',serif;">Estimate</div>
+  <div style="font-size:1.5em;font-weight:700;font-family:${titleFont};color:var(--brand);">Estimate</div>
         <div style="margin-top:4px;">${estimate.number ? `<span class=\"badge\">${estimate.number}</span>` : ""}</div>
         <div style="margin-top:6px;">Date: <strong>${estimate.date || ""}</strong></div>
         ${createdByHtml}
