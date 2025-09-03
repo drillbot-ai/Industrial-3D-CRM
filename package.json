@@ -25,14 +25,14 @@
   "dependencies": {
     "fs-extra": "^11.3.1",
     "html2pdf.js": "^0.11.2",
-    "recharts": "^3.1.2"
+    "recharts": "^3.1.2",
+    "adm-zip": "^0.5.10"
   },
   "devDependencies": {
-  "pkg": "^5.8.1",
-  "esbuild": "^0.23.0",
-  "@babel/cli": "^7.25.0",
-  "@babel/core": "^7.25.0",
-  "@babel/preset-env": "^7.25.0",
-  "adm-zip": "^0.5.10"
+    "pkg": "^5.8.1",
+    "esbuild": "^0.23.0",
+    "@babel/cli": "^7.25.0",
+    "@babel/core": "^7.25.0",
+    "@babel/preset-env": "^7.25.0"
   }
 }
