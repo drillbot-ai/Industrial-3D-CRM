@@ -265,6 +265,20 @@ export default function Settings(){
                     window.dispatchEvent(new CustomEvent('settings:changed',{detail:{settings:draft, optimistic:true}}));
                   }}
                 >Reset Sidebar Colors</button>
+                <button
+                  type="button"
+                  className="btn"
+                  style={{padding:'4px 10px', fontSize:12, background:'#f3f4f6'}}
+                  onClick={()=> {
+                    // Classic palette defaults
+                    const classic = { backgroundColor:'#f2f0eb', surfaceColor:'#ffffff', brandColor:'#B2956D', accentColor:'#8C774E', textColor:'#1C222B', textMutedColor:'#666666', borderColor:'#d4d4d8' };
+                    const root = document.documentElement;
+                    ['--sidebar-bg-solid','--sidebar-bg','--sidebar-item','--sidebar-text','--sidebar-title','--sidebar-fg'].forEach(v=> root.style.removeProperty(v));
+                    const next = { ...s, ...classic, paletteId:'classic', sidebarBgColor:'', sidebarTitleColor:'', sidebarItemColor:'' };
+                    setS(next);
+                    window.dispatchEvent(new CustomEvent('settings:changed',{detail:{settings:next, optimistic:true}}));
+                  }}
+                >Reset All Theme Colors</button>
               </div>
             </div>
           );
