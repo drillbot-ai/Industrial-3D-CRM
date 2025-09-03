@@ -17,6 +17,15 @@ export default function Settings(){
   company: "",
     brandColor: "#111827",
     accentColor: '#e8d9b8',
+  backgroundColor:'#f8f4ec',
+  surfaceColor:'#ffffff',
+  textColor:'#1c222b',
+  textMutedColor:'#6b7280',
+  borderColor:'#d4d4d8',
+  sidebarBgColor:'#141922',
+  sidebarTitleColor:'#ffffff',
+  sidebarItemColor:'#e8e8e8',
+  paletteId:'custom',
     taxRateNYC: 0.08875,
     email:"", phone:"", website:"",
     addressLine1:"", addressLine2:"", city:"", state:"", zip:"", country:"",
@@ -193,6 +202,47 @@ export default function Settings(){
     <div style={{display:'flex', flexDirection:'column', gap:24}}>
       <section>
         <h4 style={{margin:'4px 0'}}>Colors</h4>
+        {(() => {
+          const palettes = [
+            { id:'classic', name:'Classic', values:{ backgroundColor:'#f2f0eb', surfaceColor:'#ffffff', brandColor:'#B2956D', accentColor:'#8C774E', textColor:'#1C222B', textMutedColor:'#666666', borderColor:'#d4d4d8' }},
+            { id:'slate', name:'Slate', values:{ backgroundColor:'#f1f5f9', surfaceColor:'#ffffff', brandColor:'#1e293b', accentColor:'#334155', textColor:'#0f172a', textMutedColor:'#64748b', borderColor:'#cbd5e1' }},
+            { id:'emerald', name:'Emerald', values:{ backgroundColor:'#f0fdf4', surfaceColor:'#ffffff', brandColor:'#047857', accentColor:'#059669', textColor:'#064e3b', textMutedColor:'#378269', borderColor:'#a7f3d0' }},
+            { id:'indigo', name:'Indigo', values:{ backgroundColor:'#eef2ff', surfaceColor:'#ffffff', brandColor:'#3730a3', accentColor:'#6366f1', textColor:'#1e1b4b', textMutedColor:'#6366f1', borderColor:'#c7d2fe' }},
+            { id:'rose', name:'Rose', values:{ backgroundColor:'#fff1f2', surfaceColor:'#ffffff', brandColor:'#be123c', accentColor:'#e11d48', textColor:'#881337', textMutedColor:'#fb7185', borderColor:'#fecdd3' }},
+            { id:'mono', name:'Mono', values:{ backgroundColor:'#f5f5f5', surfaceColor:'#ffffff', brandColor:'#111111', accentColor:'#444444', textColor:'#111111', textMutedColor:'#666666', borderColor:'#cccccc' }},
+            { id:'darkgold', name:'Dark Gold', values:{ backgroundColor:'#0f1216', surfaceColor:'#1a1f25', brandColor:'#b39556', accentColor:'#d9b46a', textColor:'#f5f5f5', textMutedColor:'#a1a1aa', borderColor:'#2d3540' }},
+          ];
+          function applyPalette(id){
+            if(id==='custom'){ on('paletteId','custom'); return; }
+            const p = palettes.find(p=> p.id===id); if(!p) return;
+            on('paletteId', id);
+            Object.entries(p.values).forEach(([k,v])=> on(k,v));
+            // Optimistic dispatch so user sees change instantly
+            const draft = { ...s, paletteId:id, ...p.values };
+            window.dispatchEvent(new CustomEvent('settings:changed', { detail:{ settings:draft, optimistic:true }}));
+          }
+          function currentMatches(id){
+            const p = palettes.find(p=> p.id===id); if(!p) return false;
+            return Object.entries(p.values).every(([k,v])=> (s[k]||'').toLowerCase() === v.toLowerCase());
+          }
+          const effectivePalette = s.paletteId !== 'custom' && currentMatches(s.paletteId)? s.paletteId : (palettes.find(p=> currentMatches(p.id))?.id || 'custom');
+          if(effectivePalette !== s.paletteId) on('paletteId', effectivePalette);
+          return (
+            <div style={{display:'flex', flexDirection:'column', gap:12, marginBottom:12}}>
+              <label style={{fontSize:12,fontWeight:600}}>Predefined Palette</label>
+              <div style={{display:'flex', gap:10, flexWrap:'wrap'}}>
+                <button type="button" onClick={()=> applyPalette('custom')} style={{padding:'6px 10px', borderRadius:8, border: s.paletteId==='custom' ? '2px solid var(--color-brand)' : '1px solid #ccc', background:'#f8f9fa', cursor:'pointer'}}>Custom</button>
+                {palettes.map(p=> (
+                  <button type="button" key={p.id} onClick={()=> applyPalette(p.id)} title={p.name} style={{display:'flex', alignItems:'center', gap:6, padding:'4px 8px', borderRadius:8, border: s.paletteId===p.id? '2px solid var(--color-brand)' : '1px solid #ccc', background:'#fff', cursor:'pointer'}}>
+                    <span style={{width:14,height:14,borderRadius:4,background:p.values.brandColor,boxShadow:'0 0 0 1px #0002'}}></span>
+                    <span style={{width:14,height:14,borderRadius:4,background:p.values.accentColor,boxShadow:'0 0 0 1px #0002'}}></span>
+                    <span style={{fontSize:12}}>{p.name}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
         <div className="grid-2" style={{alignItems:'end'}}>
           {[
             ['backgroundColor','Background','--color-bg'],
@@ -202,6 +252,9 @@ export default function Settings(){
             ['textColor','Text','--color-text'],
             ['textMutedColor','Text Muted','--color-text-muted'],
             ['borderColor','Border','--color-border'],
+            ['sidebarBgColor','Sidebar BG','--sidebar-bg-solid'],
+            ['sidebarTitleColor','Sidebar Title','--sidebar-title'],
+            ['sidebarItemColor','Sidebar Items','--sidebar-item'],
           ].map(([key,label,varName])=> (
             <div key={key} style={{display:'flex', flexDirection:'column', gap:4}}>
               <label style={{fontSize:12, fontWeight:600}}>{label}</label>
@@ -218,7 +271,7 @@ export default function Settings(){
         <label style={{display:'flex', gap:8, alignItems:'center'}}>
           <input type="checkbox" checked={!!s.darkMode} onChange={e=> on('darkMode', e.target.checked)} /> Dark mode
         </label>
-        <small style={{opacity:.65}}>Activa un esquema de colores oscuros en la interfaz (no afecta todavía los documentos PDF).</small>
+  <small style={{opacity:.65}}>Enables a dark UI scheme. (Documents/PDFs currently use light backgrounds.)</small>
       </section>
       <section>
         <h4 style={{margin:'4px 0'}}>Typography</h4>
