@@ -26,9 +26,21 @@ function applyThemeFromSettings(s){
   if(s.lineHeight) r.style.setProperty('--font-body-line', s.lineHeight);
   // Dark / Light
   if(s.darkMode){
+    // Set explicit dark palette regardless of saved light colors
+    const darkVars = {
+      '--color-bg':'#0f1216',
+      '--color-surface':'#1a1f25',
+      '--color-text':'#f5f5f5',
+      '--color-text-muted':'#a1a1aa',
+      '--color-border':'#2d3540',
+      '--white':'#1a1f25'
+    };
+    Object.entries(darkVars).forEach(([k,v])=> r.style.setProperty(k,v));
     r.setAttribute('data-theme','dark');
+    if(document.body) document.body.setAttribute('data-theme','dark');
   } else {
     r.removeAttribute('data-theme');
+    if(document.body) document.body.removeAttribute('data-theme');
   }
   // Force repaint for some browsers
   r.classList.add('theme-applied');

@@ -58,7 +58,7 @@ body{margin:0;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,Seg
 }
 
 h1,h2,h3,.title {
-  font-family: 'Cinzel', serif;
+  font-family: var(--font-title);
   letter-spacing: .02em;
 }
 
@@ -82,10 +82,10 @@ h1,h2,h3,.title {
     --radius-sm:6px;
     --radius-md:10px;
     --radius-lg:16px;
-    --font-title:"Cinzel", serif;
-    --font-subtitle:"Cinzel", serif;
+  --font-title:var(--font-title, "Cinzel", serif);
+  --font-subtitle:var(--font-subtitle, var(--font-title));
     --font-body:system-ui, sans-serif;
-    --font-accent:"Cinzel", serif;
+  --font-accent:var(--font-accent, var(--font-title));
     --title-weight:600;
     --subtitle-weight:500;
     --body-weight:400;
@@ -122,7 +122,7 @@ body {
 
 /* Marca/título app en sidebar */
 .app-layout aside .brand {
-  font-family: "Cinzel", serif;
+  font-family: var(--font-title);
   font-weight: 700;
   letter-spacing: .5px;
   margin-bottom: 16px;
