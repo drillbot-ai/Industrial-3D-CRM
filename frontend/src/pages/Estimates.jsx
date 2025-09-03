@@ -1,17 +1,82 @@
-  // ...existing code...
-  // Add new fields to item specs
-  // Categoria, Rated, UL Listed, label and test
-// frontend/src/pages/Estimates.jsx
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Cropper from 'cropperjs';
 import 'cropperjs/dist/cropper.css';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { api, estimateHtmlUrl, estimatePdfUrl, toFileUrl, uploadFile } from "../api"; // api.addOrder used to create Work Order
+import { api, estimateHtmlUrl, estimatePdfUrl, toFileUrl, uploadFile } from "../api";
 import "./estimates.css";
 
 const uid = () => (crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 const DEFAULT_TAX = 0.08875;
 const money = (n) => `$${Number(n || 0).toFixed(2)}`;
+
+// ---- Auto pricing configuration ----
+const AUTO_PRICE = {
+  tableLamp: { UL:{1:500,2:550,3:600}, nonUL:{1:400,2:450,3:500} },
+  floorLamp: { UL:{1:550,2:600,3:625}, nonUL:{1:500,2:525,3:570} },
+  sconce: { UL:775, nonUL:{ min:650, max:700, default:675 }}, // we will assume UL for sconces per user note
+  chandelier: { perArm:175 },
+  pendant: 975,
+  lampshade: {
+    // size buckets based on largest dimension in inches
+    buckets:[
+      { name:'XS', min:3, max:6, base:{ Paper:[225,225], Linen:[275,275], Silk:[325,325] }, diffuser:null, trim:[50,100] },
+      { name:'S',  min:7, max:10, base:{ Paper:[300,300], Linen:[350,350], Silk:[400,400] }, diffuser:[100,150], trim:[50,100] },
+      { name:'M',  min:11, max:14, base:{ Paper:[350,350], Linen:[400,400], Silk:[450,450] }, diffuser:[100,150], trim:[50,100] },
+      { name:'L',  min:15, max:19, base:{ Paper:[400,400], Linen:[450,450], Silk:[500,500] }, diffuser:[125,175], trim:[75,150] },
+      { name:'XL', min:20, max:25, base:{ Paper:[450,500], Linen:[500,550], Silk:[550,600] }, diffuser:[150,200], trim:[100,175] }
+    ]
+  }
+};
+
+function midpoint(pair){ if(!pair) return 0; const [a,b]=pair; return Math.round(((a??0)+(b??a??0))/2); }
+
+function computeLampshadeLargest(sp){
+  const nums=[]; if(!sp) return null;
+  // gather potential numeric dimension fields
+  const candKeys=['lsDimDiameter','lsDimHeight','lsDimTop','lsDimBottom','lsDimSide1Top','lsDimSide2Top','lsDimSide1Bottom','lsDimSide2Bottom','lsDimSideA','lsDimSideB'];
+  for(const k of candKeys){ const v=parseFloat(sp[k]); if(!isNaN(v)) nums.push(v); }
+  if(sp.lsDimCustom){ const matches= String(sp.lsDimCustom).match(/\d+(?:\.\d+)?/g); if(matches) matches.forEach(m=>{ const v=parseFloat(m); if(!isNaN(v)) nums.push(v); }); }
+  if(!nums.length) return null; return Math.max(...nums);
+}
+
+function autoPriceForItem(it){
+  const cat=(it.specsSnapshot?.categoria||'').toLowerCase();
+  const sockets= Number(it.specsSnapshot?.sockets||1)||1;
+  const ul= (it.specsSnapshot?.ulListed||'').toUpperCase()==='YES';
+  if(cat.includes('table lamp')){
+    const table = ul? AUTO_PRICE.tableLamp.UL : AUTO_PRICE.tableLamp.nonUL; return table[sockets] || table[1];
+  }
+  if(cat.includes('floor lamp')){
+    const table = ul? AUTO_PRICE.floorLamp.UL : AUTO_PRICE.floorLamp.nonUL; return table[sockets] || table[1];
+  }
+  if(cat.includes('sconce')){ // assume UL per user (except table/floor we respect)
+    return AUTO_PRICE.sconce.UL;
+  }
+  if(cat.includes('chandelier')){
+    return sockets * AUTO_PRICE.chandelier.perArm;
+  }
+  if(cat.includes('pendant')){
+    return AUTO_PRICE.pendant;
+  }
+  if(it.type==='lampshade'){
+    const sp = it.specsSnapshot||{}; const largest= computeLampshadeLargest(sp); if(!largest) return 0;
+    const b = AUTO_PRICE.lampshade.buckets.find(b=> largest>=b.min && largest<=b.max); if(!b) return 0;
+    const material = sp.lsMaterial || 'Paper';
+    const basePair = b.base[material] || b.base.Paper; const base= midpoint(basePair);
+    let total= base;
+    if(sp.lsDiffuser){ total += midpoint(b.diffuser); }
+    if(sp.lsTrim){ total += midpoint(b.trim); }
+    return total;
+  }
+  return 0;
+}
+
+// Compute how many active (non-Closed) per-item Work Orders exist for a given estimate
+function workOrderCoverage(orders, estimateId){
+  const rel = orders.filter(o=> o.type==='Work Order' && String(o.estimateId)===String(estimateId) && o.status!=='Closed');
+  const idxs = new Set(rel.filter(o=> typeof o.itemIndex==='number').map(o=> Number(o.itemIndex)));
+  return { count: idxs.size, idxs };
+}
 
 function ItemImage({ value, onChange }) {
   const inputRef = useRef(null);
@@ -63,270 +128,229 @@ function ItemImage({ value, onChange }) {
     if(!canvas) return;
     canvas.toBlob(async (blob)=>{ if(!blob) return; try { const file = new File([blob], `cropped-${Date.now()}.png`, { type: 'image/png' }); const res = await uploadFile(file); onChange(res.url || res.path); } catch(e){ alert('Upload failed: '+ e.message);} finally { setCropModal(null); } }, 'image/png', 0.92);
   }
-
-  return (<>
-  <div className="imgbox" tabIndex={0} ref={boxRef} title="Click, paste (Ctrl+V), drag or drop image">
-  {value ? <img src={toFileUrl(value)} alt="" style={{cursor:'pointer'}} onClick={recropExisting} /> : <div className="ph">Drop / Paste / Click</div>}
-      <div className="imgactions">
+  return (
+    <>
+      <div
+        className="imgbox"
+        tabIndex={0}
+        ref={boxRef}
+        title="Click / Enter, Paste (Ctrl+V), Drag or Drop image"
+        onClick={()=>{ if(value) recropExisting(); else inputRef.current?.click(); }}
+        onKeyDown={e=>{ if(e.key==='Enter' || e.key===' '){ e.preventDefault(); if(value) recropExisting(); else inputRef.current?.click(); }} }
+      >
+        {value ? <img src={toFileUrl(value)} alt="" style={{cursor:'pointer'}} onClick={recropExisting} /> : <div className="ph">Drop / Paste / Click</div>}
+        <input ref={inputRef} type="file" accept="image/*" style={{display:'none'}} onChange={onPick} />
+      </div>
+      <div className="imgactions" style={{position:'static', marginTop:4, display:'flex', gap:6, justifyContent:'center'}}>
         <button className="btn small" onClick={()=>inputRef.current?.click()}>Upload</button>
         {value && <button className="btn small danger" onClick={()=>onChange('')}>Remove</button>}
+        {value && <button className="btn small ghost" onClick={recropExisting}>Recrop</button>}
       </div>
-      <input ref={inputRef} type="file" accept="image/*" style={{display:'none'}} onChange={onPick} />
-    </div>
-    {cropModal && (
-      <div className="modal-backdrop" style={{zIndex:2000}} onClick={()=>setCropModal(null)}>
-        <div className="modal" style={{width:'min(760px,90vw)', maxWidth:'90vw'}} onClick={e=>e.stopPropagation()}>
-          <div className="modal-head"><strong>Crop image</strong><button className="btn small" onClick={()=>setCropModal(null)}>Close</button></div>
-          <div className="modal-body" style={{maxHeight:'70vh', overflow:'auto'}}>
-            <img ref={cropperRef} src={cropModal.src} onLoad={initCropper} alt="crop" style={{maxWidth:'100%'}} />
-          </div>
-          <div className="modal-foot" style={{display:'flex', justifyContent:'space-between'}}>
-            <div style={{fontSize:12,color:'#6b7280'}}>Adjust the crop and press Apply</div>
-            <div className="row" style={{gap:8}}>
-              <button className="btn" onClick={()=>setCropModal(null)}>Cancel</button>
-              <button className="btn primary" onClick={applyCrop}>Apply</button>
+      {cropModal && (
+        <div className="modal-backdrop" style={{zIndex:2000}} onClick={()=>setCropModal(null)}>
+          <div className="modal" style={{width:'min(760px,90vw)', maxWidth:'90vw'}} onClick={e=>e.stopPropagation()}>
+            <div className="modal-head"><strong>Crop image</strong><button className="btn small" onClick={()=>setCropModal(null)}>Close</button></div>
+            <div className="modal-body" style={{maxHeight:'70vh', overflow:'auto'}}>
+              <img ref={cropperRef} src={cropModal.src} onLoad={initCropper} alt="crop" style={{maxWidth:'100%'}} />
+            </div>
+            <div className="modal-foot" style={{display:'flex', justifyContent:'space-between'}}>
+              <div style={{fontSize:12,color:'#6b7280'}}>Adjust the crop and press Apply</div>
+              <div className="row" style={{gap:8}}>
+                <button className="btn" onClick={()=>setCropModal(null)}>Cancel</button>
+                <button className="btn primary" onClick={applyCrop}>Apply</button>
+              </div>
             </div>
           </div>
         </div>
-      </div>
-    )}
-  </>);
+      )}
+    </>
+  );
 }
-
-function ItemRow({ it, i, products, onUpdate, onRemove }) {
+function ItemRow({ it, i, products, onUpdate, onRemove, onAddBlank, onClear }) {
   const isProduct = it.type === "product";
-  const set = (k, v) => onUpdate({ ...it, [k]: v });
-
-  function onPickProduct(e) {
+  const set = (k,v)=> onUpdate({ ...it, [k]: v });
+  function onPickProduct(e){
     const id = e.target.value;
-  // ensure flexible comparison (number vs string)
-    const p = products.find(x => String(x.id) === String(id));
-    if (!p) {
-      set("productId", null);
-      return;
-    }
-    const specs = p.specs || {};
-    const dims = specs.dims || specs.dimensions || {};
+    const p = products.find(x=> String(x.id)===String(id));
+    if(!p){ set('productId', null); return; }
+    const specs = p.specs || {}; const dims = specs.dims || specs.dimensions || {};
     const snapshot = {
-      dimensions: { w: dims.w || "", h: dims.h || "", d: dims.d || "", unit: dims.unit || dims.u || "in" },
-      material: specs.material || "",
-      finish: specs.finish || "",
-      voltage: specs.voltage || "",
-      wattage: specs.wattage || "",
+      dimensions:{ w:dims.w||"", h:dims.h||"", d:dims.d||"", unit:dims.unit||dims.u||"in" },
+      material: specs.material||"",
+      finish: specs.finish||"",
+      voltage: specs.voltage||"",
+      wattage: specs.wattage||"",
       socket: specs.socket || specs.sockets?.type || "",
       sockets: specs.sockets?.qty || "",
       categoria: specs.categoria || specs.category || "",
       rated: specs.rated || "",
-      ulListed: specs.ulListed || specs.ul || ""
+      ulListed: specs.ulListed || specs.ul || "",
+      fabrication:"", rewireAmerican:"", retrofitMounting:"", switchDistance:"", adjustableCenterRod:"", cordType:"", keepOverallHeight:"", chainLength:"", chainType:"", canopyAction:"", canopyStyle:"", candleSleeveMaterial:"", candleSleeveHeight:"", finishCode:"", finishWithLacquer:"", finishNoLacquer:"", matchColorBody:"", showShadePricing:""
     };
-    onUpdate({
-      ...it,
-      type: "product",
-      productId: p.id,
-      description: p.name || p.title || p.description || "",
-      price: Number(p.price || 0),
-      imageUrl: p.imageUrl || p.image || it.imageUrl || "",
-      specsSnapshot: { ...(it.specsSnapshot||{}), ...snapshot }
-    });
+    onUpdate({ ...it, type:'product', productId:p.id, description:p.name||p.title||p.description||"", price:Number(p.price||0), imageUrl:p.imageUrl||p.image||it.imageUrl||"", specsSnapshot:{ ...(it.specsSnapshot||{}), ...snapshot } });
   }
-
   const [showSpecs, setShowSpecs] = useState(true);
-
   return (
     <div className="item-block">
       <div className="item-head">
-        <div className="img-col">
-          <ItemImage value={it.imageUrl} onChange={(v) => set("imageUrl", v)} />
-        </div>
+        <div className="img-col"><ItemImage value={it.imageUrl} onChange={v=>set('imageUrl', v)} /></div>
         <div style={{flex:1}}>
           <div className="row">
-            <select className="input" value={it.type} onChange={(e)=>{
-              const val = e.target.value;
-              if (val === 'lampshade' && !it.specsSnapshot?.lsShape) {
-                set("specsSnapshot", { ...(it.specsSnapshot||{}), lsShape: 'drum' });
-              }
-              set("type", val);
-            }}>
+            <select className="input" value={it.type} onChange={e=>{ const val=e.target.value; if(val==='lampshade' && !it.specsSnapshot?.lsShape){ set('specsSnapshot', { ...(it.specsSnapshot||{}), lsShape:'drum'});} set('type', val); }}>
               <option value="product">product</option>
               <option value="custom">custom</option>
               <option value="lampshade">lampshade</option>
             </select>
-
             {isProduct ? (
-              <select className="input" value={it.productId || ""} onChange={onPickProduct}>
+              <select className="input" value={it.productId||''} onChange={onPickProduct}>
                 <option value="">— select product —</option>
-                {products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                {products.map(p=> <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             ) : (
-              <input className="input" placeholder="Description" value={it.description || ""} onChange={(e)=>set("description", e.target.value)} />
+              <input className="input" placeholder="Description" value={it.description||''} onChange={e=>set('description', e.target.value)} />
             )}
-
-            <input className="input" style={{width:72}} placeholder="Qty" value={it.qty} onChange={(e)=>set("qty", e.target.value)} />
-            <input className="input" style={{width:110}} placeholder="Price" value={it.price} onChange={(e)=>set("price", e.target.value)} />
-            <div style={{minWidth:90, textAlign:"right"}}>{money((Number(it.qty)||0)*(Number(it.price)||0))}</div>
-            <button className="btn danger small" onClick={onRemove}>Remove</button>
-          </div>
-
-          <div className="row">
-            <button className="btn small ghost" onClick={()=>setShowSpecs(s=>!s)}>{showSpecs ? "Hide" : "Show"} specs</button>
-            <textarea className="input" style={{minHeight:50, resize:'vertical'}} placeholder="Notes" value={it.notes || ""} onChange={(e)=>set("notes", e.target.value)} />
-          </div>
-
-          {showSpecs && it.type !== 'lampshade' && (
-            <div className="estimates-modal specsgrid">
-              <label><span>Material</span>
-                <input className="input" value={it.specsSnapshot?.material||""} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, material:e.target.value}})} />
-              </label>
-              <label><span>Finish</span>
-                <input className="input" value={it.specsSnapshot?.finish||""} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, finish:e.target.value}})} />
-              </label>
-              <label><span>Voltage</span>
-                <input className="input" value={it.specsSnapshot?.voltage||""} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, voltage:e.target.value}})} />
-              </label>
-              <label><span>Wattage</span>
-                <input className="input" value={it.specsSnapshot?.wattage||""} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, wattage:e.target.value}})} />
-              </label>
-              <label><span>Socket type</span>
-                <input className="input" value={it.specsSnapshot?.socket||""} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, socket:e.target.value}})} />
-              </label>
-              <label><span>Sockets qty</span>
-                <input className="input" value={it.specsSnapshot?.sockets||""} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, sockets:e.target.value}})} />
-              </label>
-              <label><span>Shape</span>
-                <select className="input" value={it.specsSnapshot?.genShape||'rectangular'} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, genShape:e.target.value}})}>
-                  <option value="rectangular">Rectangular (W×H×D)</option>
-                  <option value="round">Round (Diameter×H)</option>
-                  <option value="taper">Taper (Top×Bottom×H)</option>
-                  <option value="oval">Oval (Side1×Side2×H)</option>
-                  <option value="custom">Custom</option>
-                </select>
-              </label>
-              {(() => {
-                const sp = it.specsSnapshot||{}; const sh = sp.genShape||'rectangular';
-                if (sh === 'rectangular') return (<>
-                  <label><span>Width</span><input className="input" value={sp.dimensions?.w||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, dimensions:{...(sp.dimensions||{}), w:e.target.value}}})} /></label>
-                  <label><span>Height</span><input className="input" value={sp.dimensions?.h||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, dimensions:{...(sp.dimensions||{}), h:e.target.value}}})} /></label>
-                  <label><span>Depth</span><input className="input" value={sp.dimensions?.d||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, dimensions:{...(sp.dimensions||{}), d:e.target.value}}})} /></label>
-                </>);
-                if (sh === 'round') return (<>
-                  <label><span>Diameter</span><input className="input" value={sp.dimensions?.diameter||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, dimensions:{...(sp.dimensions||{}), diameter:e.target.value}}})} /></label>
-                  <label><span>Height</span><input className="input" value={sp.dimensions?.h||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, dimensions:{...(sp.dimensions||{}), h:e.target.value}}})} /></label>
-                </>);
-                if (sh === 'taper') return (<>
-                  <label><span>Top</span><input className="input" value={sp.dimensions?.top||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, dimensions:{...(sp.dimensions||{}), top:e.target.value}}})} /></label>
-                  <label><span>Bottom</span><input className="input" value={sp.dimensions?.bottom||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, dimensions:{...(sp.dimensions||{}), bottom:e.target.value}}})} /></label>
-                  <label><span>Height</span><input className="input" value={sp.dimensions?.h||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, dimensions:{...(sp.dimensions||{}), h:e.target.value}}})} /></label>
-                </>);
-                if (sh === 'oval') return (<>
-                  <label><span>Side 1</span><input className="input" value={sp.dimensions?.side1||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, dimensions:{...(sp.dimensions||{}), side1:e.target.value}}})} /></label>
-                  <label><span>Side 2</span><input className="input" value={sp.dimensions?.side2||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, dimensions:{...(sp.dimensions||{}), side2:e.target.value}}})} /></label>
-                  <label><span>Height</span><input className="input" value={sp.dimensions?.h||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, dimensions:{...(sp.dimensions||{}), h:e.target.value}}})} /></label>
-                </>);
-                if (sh === 'custom') return (<label style={{gridColumn:'span 3'}}><span>Custom Dimensions</span><input className="input" value={sp.dimensions?.custom||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, dimensions:{...(sp.dimensions||{}), custom:e.target.value}}})} /></label>);
-                return null;
-              })()}
-              <label><span>Unit</span>
-                <input className="input" value={it.specsSnapshot?.dimensions?.unit||""} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, dimensions:{...it.specsSnapshot.dimensions, unit:e.target.value}}})} />
-              </label>
-              <label><span>Category</span>
-                <select className="input" value={it.specsSnapshot?.categoria||""} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, categoria:e.target.value}})}>
-                  <option value="">—</option>
-                  <option value="Wall sconce">Wall sconce</option>
-                  <option value="Pendant">Pendant</option>
-                  <option value="Flush Mount">Flush Mount</option>
-                  <option value="Chandelier">Chandelier</option>
-                  <option value="Table Lamp">Table Lamp</option>
-                  <option value="Floor Lamp">Floor Lamp</option>
-                </select>
-              </label>
-              <label><span>Rated</span>
-                <select className="input" value={it.specsSnapshot?.rated||""} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, rated:e.target.value}})}>
-                  <option value="">—</option>
-                  <option value="Dry">Dry</option>
-                  <option value="Damp">Damp</option>
-                  <option value="Wet">Wet</option>
-                </select>
-              </label>
-              <label><span>UL Listed</span>
-                <select className="input" value={it.specsSnapshot?.ulListed||""} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, ulListed:e.target.value}})}>
-                  <option value="">—</option>
-                  <option value="YES">YES</option>
-                  <option value="NO">NO</option>
-                </select>
+            <input className="input" style={{width:72}} placeholder="Qty" value={it.qty} onChange={e=>set('qty', e.target.value)} />
+            <div style={{display:'flex',alignItems:'center',gap:4}}>
+              <input className="input" style={{width:110}} placeholder="Price" value={it.price} onChange={e=>{ onUpdate({ ...it, price:e.target.value, autoPrice:false }); }} />
+              <label style={{fontSize:10,display:'flex',alignItems:'center',gap:2}} title="Auto actualizar precio segun categoria y specs">
+                <input type="checkbox" checked={it.autoPrice!==false} onChange={e=> onUpdate({ ...it, autoPrice:e.target.checked })} /> Auto
               </label>
             </div>
+            <div style={{minWidth:90,textAlign:'right'}}>{money((Number(it.qty)||0)*(Number(it.price)||0))}</div>
+            {onAddBlank && <button className="btn small" title="Add blank item" onClick={()=>onAddBlank(i)}>New</button>}
+            {onClear && <button className="btn small ghost" title="Clear this item" onClick={()=>onClear(i)}>Clear</button>}
+            <button className="btn danger small" onClick={onRemove}>Remove</button>
+          </div>
+          <div className="row">
+            <button className="btn small ghost" onClick={()=>setShowSpecs(s=>!s)}>{showSpecs? 'Hide':'Show'} specs</button>
+            <textarea className="input" style={{minHeight:50, resize:'vertical'}} placeholder="Notes" value={it.notes||''} onChange={e=>set('notes', e.target.value)} />
+          </div>
+          {showSpecs && it.type!=='lampshade' && (
+            <div className="specs-sections">
+              <SpecsSection title="Basics">
+                <label><span>Category</span>
+                  <select className="input" value={it.specsSnapshot?.categoria||''} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, categoria:e.target.value}})}>
+                    <option value="">—</option>
+                    <option value="Wall sconce">Wall sconce</option>
+                    <option value="Pendant">Pendant</option>
+                    <option value="Flush Mount">Flush Mount</option>
+                    <option value="Chandelier">Chandelier</option>
+                    <option value="Table Lamp">Table Lamp</option>
+                    <option value="Floor Lamp">Floor Lamp</option>
+                    <option value="Lantern">Lantern</option>
+                  </select>
+                </label>
+                <label><span>UL Listed</span>
+                  <select className="input" value={it.specsSnapshot?.ulListed||''} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, ulListed:e.target.value}})}>
+                    <option value="">—</option>
+                    <option value="YES">YES</option>
+                    <option value="NO">NO</option>
+                  </select>
+                </label>
+                <label><span>Sockets qty</span><input className="input" value={it.specsSnapshot?.sockets||''} onChange={e=>onUpdate({ ...it, specsSnapshot:{...it.specsSnapshot, sockets:e.target.value}})} /></label>
+                <label><span>Socket type</span><input className="input" value={it.specsSnapshot?.socket||''} onChange={e=>onUpdate({ ...it, specsSnapshot:{...it.specsSnapshot, socket:e.target.value}})} /></label>
+              </SpecsSection>
+              <SpecsSection title="Electrical">
+                <label><span>Voltage</span><input className="input" value={it.specsSnapshot?.voltage||''} onChange={e=>onUpdate({ ...it, specsSnapshot:{...it.specsSnapshot, voltage:e.target.value}})} /></label>
+                <label><span>Wattage</span><input className="input" value={it.specsSnapshot?.wattage||''} onChange={e=>onUpdate({ ...it, specsSnapshot:{...it.specsSnapshot, wattage:e.target.value}})} /></label>
+              </SpecsSection>
+              <SpecsSection title="Construction">
+                <label><span>Material</span><input className="input" value={it.specsSnapshot?.material||''} onChange={e=>onUpdate({ ...it, specsSnapshot:{...it.specsSnapshot, material:e.target.value}})} /></label>
+                <label><span>Finish</span><input className="input" value={it.specsSnapshot?.finish||''} onChange={e=>onUpdate({ ...it, specsSnapshot:{...it.specsSnapshot, finish:e.target.value}})} /></label>
+                <label><span>Finish Code</span><input className="input" value={it.specsSnapshot?.finishCode||''} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, finishCode:e.target.value}})} /></label>
+              </SpecsSection>
+              <SpecsSection title="Finish Flags">
+                <label><span>With Lacquer</span><input type="checkbox" checked={it.specsSnapshot?.finishWithLacquer==='yes'} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, finishWithLacquer:e.target.checked?'yes':''}})} /></label>
+                <label><span>No Lacquer</span><input type="checkbox" checked={it.specsSnapshot?.finishNoLacquer==='yes'} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, finishNoLacquer:e.target.checked?'yes':''}})} /></label>
+                <label><span>Match Color Body</span><input type="checkbox" checked={it.specsSnapshot?.matchColorBody==='yes'} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, matchColorBody:e.target.checked?'yes':''}})} /></label>
+              </SpecsSection>
+              <SpecsSection title="Adjustments">
+                <label><span>Keep Overall H.</span><input type="checkbox" checked={it.specsSnapshot?.keepOverallHeight==='yes'} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, keepOverallHeight:e.target.checked?'yes':''}})} /></label>
+                {/table lamp/i.test(it.specsSnapshot?.categoria||'') || /floor lamp/i.test(it.specsSnapshot?.categoria||'') ? (<>
+                  <label><span>Switch Distance</span><input className="input" value={it.specsSnapshot?.switchDistance||''} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, switchDistance:e.target.value}})} /></label>
+                  <label><span>Adj Center Rod</span><input type="checkbox" checked={it.specsSnapshot?.adjustableCenterRod==='yes'} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, adjustableCenterRod:e.target.checked?'yes':''}})} /></label>
+                  <label><span>Cord Type</span><input className="input" value={it.specsSnapshot?.cordType||''} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, cordType:e.target.value}})} /></label>
+                </>) : null}
+              </SpecsSection>
+              <SpecsSection title="Mounting / Chain" when={/chandelier|pendant|lantern|flush mount/i.test(it.specsSnapshot?.categoria||'')}>
+                <label><span>Chain Length</span><input className="input" value={it.specsSnapshot?.chainLength||''} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, chainLength:e.target.value}})} /></label>
+                <label><span>Chain Type</span><input className="input" value={it.specsSnapshot?.chainType||''} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, chainType:e.target.value}})} /></label>
+                <label><span>Canopy Action</span>
+                  <select className="input" value={it.specsSnapshot?.canopyAction||''} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, canopyAction:e.target.value}})}>
+                    <option value="">—</option>
+                    <option value="provide">Provide</option>
+                    <option value="replace">Replace</option>
+                  </select>
+                </label>
+                <label><span>Canopy Style</span><input className="input" value={it.specsSnapshot?.canopyStyle||''} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, canopyStyle:e.target.value}})} /></label>
+              </SpecsSection>
+              <SpecsSection title="Candle Sleeves" when={/sconce|chandelier|pendant|flush mount|lantern/i.test(it.specsSnapshot?.categoria||'')}>
+                <label><span>Sleeve Mat.</span><input className="input" value={it.specsSnapshot?.candleSleeveMaterial||''} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, candleSleeveMaterial:e.target.value}})} /></label>
+                <label><span>Sleeve Height</span><input className="input" value={it.specsSnapshot?.candleSleeveHeight||''} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, candleSleeveHeight:e.target.value}})} /></label>
+              </SpecsSection>
+              <SpecsSection title="Dynamic Flags">
+                <label><span>Fabrication</span><input type="checkbox" checked={it.specsSnapshot?.fabrication==='yes'} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, fabrication:e.target.checked?'yes':''}})} /></label>
+                <label><span>Rewire USA</span><input type="checkbox" checked={it.specsSnapshot?.rewireAmerican==='yes'} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, rewireAmerican:e.target.checked?'yes':''}})} /></label>
+                <label><span>Retrofit Mtg.</span><input type="checkbox" checked={it.specsSnapshot?.retrofitMounting==='yes'} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, retrofitMounting:e.target.checked?'yes':''}})} /></label>
+              </SpecsSection>
+            </div>
           )}
-          {showSpecs && it.type === 'lampshade' && (
-            <div className="estimates-modal specsgrid">
-              <label><span>Shape</span>
-                <select className="input" value={it.specsSnapshot?.lsShape||'drum'} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, lsShape:e.target.value}})}>
-                  <option value="drum">Drum</option>
-                  <option value="taper">Taper</option>
-                  <option value="oval">Oval</option>
-                  <option value="square">Square</option>
-                  <option value="rectangular">Rectangular</option>
-                  <option value="custom">Custom</option>
-                </select>
-              </label>
-              {(() => {
-                const sp = it.specsSnapshot||{}; const sh = sp.lsShape||'drum';
-                if (sh === 'drum') return (
-                  <>
+          {showSpecs && it.type==='lampshade' && (
+            <div className="specs-sections">
+              <SpecsSection title="Basics">
+                <label><span>Shape</span>
+                  <select className="input" value={it.specsSnapshot?.lsShape||'drum'} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, lsShape:e.target.value}})}>
+                    <option value="drum">Drum</option>
+                    <option value="taper">Taper</option>
+                    <option value="oval">Oval</option>
+                    <option value="square">Square</option>
+                    <option value="rectangular">Rectangular</option>
+                    <option value="custom">Custom</option>
+                  </select>
+                </label>
+                <label><span>Material</span>
+                  <select className="input" value={it.specsSnapshot?.lsMaterial||''} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, lsMaterial:e.target.value}})}>
+                    <option value="">—</option>
+                    <option value="Paper">Paper</option>
+                    <option value="Linen">Linen</option>
+                    <option value="Silk">Silk</option>
+                  </select>
+                </label>
+              </SpecsSection>
+              <SpecsSection title="Dimensions">
+                {(() => { const sp=it.specsSnapshot||{}; const sh=sp.lsShape||'drum';
+                  if(sh==='drum') return (<>
                     <label><span>Diameter</span><input className="input" value={sp.lsDimDiameter||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimDiameter:e.target.value}})} /></label>
                     <label><span>Height</span><input className="input" value={sp.lsDimHeight||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimHeight:e.target.value}})} /></label>
-                  </>
-                );
-                if (sh === 'taper') return (
-                  <>
+                  </>);
+                  if(sh==='taper') return (<>
                     <label><span>Top</span><input className="input" value={sp.lsDimTop||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimTop:e.target.value}})} /></label>
                     <label><span>Bottom</span><input className="input" value={sp.lsDimBottom||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimBottom:e.target.value}})} /></label>
                     <label><span>Height</span><input className="input" value={sp.lsDimHeight||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimHeight:e.target.value}})} /></label>
-                  </>
-                );
-                if (sh === 'oval') return (
-                  <>
-                    <label><span>Side 1 Top</span><input className="input" value={sp.lsDimSide1Top||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimSide1Top:e.target.value}})} /></label>
-                    <label><span>Side 2 Top</span><input className="input" value={sp.lsDimSide2Top||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimSide2Top:e.target.value}})} /></label>
-                    <label><span>Side 1 Bottom</span><input className="input" value={sp.lsDimSide1Bottom||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimSide1Bottom:e.target.value}})} /></label>
-                    <label><span>Side 2 Bottom</span><input className="input" value={sp.lsDimSide2Bottom||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimSide2Bottom:e.target.value}})} /></label>
+                  </>);
+                  if(sh==='oval') return (<>
+                    <label><span>Side1 Top</span><input className="input" value={sp.lsDimSide1Top||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimSide1Top:e.target.value}})} /></label>
+                    <label><span>Side2 Top</span><input className="input" value={sp.lsDimSide2Top||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimSide2Top:e.target.value}})} /></label>
+                    <label><span>Side1 Bot</span><input className="input" value={sp.lsDimSide1Bottom||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimSide1Bottom:e.target.value}})} /></label>
+                    <label><span>Side2 Bot</span><input className="input" value={sp.lsDimSide2Bottom||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimSide2Bottom:e.target.value}})} /></label>
                     <label><span>Height</span><input className="input" value={sp.lsDimHeight||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimHeight:e.target.value}})} /></label>
-                  </>
-                );
-                if (sh === 'square' || sh === 'rectangular') return (
-                  <>
+                  </>);
+                  if(sh==='square' || sh==='rectangular') return (<>
                     <label><span>Side A</span><input className="input" value={sp.lsDimSideA||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimSideA:e.target.value}})} /></label>
                     <label><span>Side B</span><input className="input" value={sp.lsDimSideB||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimSideB:e.target.value}})} /></label>
                     <label><span>Height</span><input className="input" value={sp.lsDimHeight||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimHeight:e.target.value}})} /></label>
-                  </>
-                );
-                if (sh === 'custom') return (
-                  <label style={{gridColumn:'span 3'}}><span>Custom Dimensions</span><input className="input" value={sp.lsDimCustom||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimCustom:e.target.value}})} /></label>
-                );
-                return null;
-              })()}
-              <label><span>Sink</span><input className="input" value={(it.specsSnapshot||{}).lsSink||''} onChange={e=>onUpdate({...it, specsSnapshot:{...(it.specsSnapshot||{}), lsSink:e.target.value}})} /></label>
-              <label><span>Material</span>
-                <select className="input" value={it.specsSnapshot?.lsMaterial||''} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, lsMaterial:e.target.value}})}>
-                  <option value="">—</option>
-                  <option value="Paper">Paper</option>
-                  <option value="Linen">Linen</option>
-                  <option value="Silk">Silk</option>
-                  <option value="Parchment">Parchment</option>
-                  <option value="Custom">Custom</option>
-                </select>
-              </label>
-              <label><span>Trim</span><input className="input" value={it.specsSnapshot?.lsTrim||''} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, lsTrim:e.target.value}})} /></label>
-              <label><span>Shade Mechanism</span>
-                <select className="input" value={it.specsSnapshot?.lsMechanism||''} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, lsMechanism:e.target.value}})}>
-                  <option value="">—</option>
-                  <option value="Harp">Harp</option>
-                  <option value="Small Euro Fitter">Small Euro Fitter</option>
-                  <option value="Medium Euro Fitter">Medium Euro Fitter</option>
-                  <option value="Large Euro Fitter">Large Euro Fitter</option>
-                </select>
-              </label>
-              <label><span>Spider Finish</span><input className="input" value={it.specsSnapshot?.lsSpiderFinish||''} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, lsSpiderFinish:e.target.value}})} /></label>
-              <label><span>Diffuser</span><input className="input" value={it.specsSnapshot?.lsDiffuser||''} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, lsDiffuser:e.target.value}})} /></label>
+                  </>);
+                  if(sh==='custom') return <label><span>Custom dims</span><input className="input" value={sp.lsDimCustom||''} onChange={e=>onUpdate({...it, specsSnapshot:{...sp, lsDimCustom:e.target.value}})} /></label>;
+                  return null; })()}
+              </SpecsSection>
+              <SpecsSection title="Extras">
+                <label><span>Trim</span><input className="input" value={it.specsSnapshot?.lsTrim||''} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, lsTrim:e.target.value}})} /></label>
+                <label><span>Diffuser</span><input className="input" value={it.specsSnapshot?.lsDiffuser||''} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, lsDiffuser:e.target.value}})} /></label>
+                <label><span>Show Pricing Table</span><input type="checkbox" checked={it.specsSnapshot?.showShadePricing==='yes'} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, showShadePricing:e.target.checked?'yes':''}})} /></label>
+              </SpecsSection>
+              <div style={{gridColumn:'1 / -1',fontSize:11,color:'#6b7280',marginTop:-4}}>
+                Auto price: mayor dimensión → bucket → material (+diffuser/trim si presentes).
+              </div>
             </div>
           )}
         </div>
@@ -335,27 +359,64 @@ function ItemRow({ it, i, products, onUpdate, onRemove }) {
   );
 }
 
+// React effect after component definition can't go inside function's body above; incorporate auto pricing in ItemRow via patching with hook below.
+// We'll wrap ItemRow with a proxy to inject auto pricing effect by re-defining it using a higher-order pattern (simpler: modify original but patch after definition):
+
+// NOTE: We redefine ItemRow to include auto pricing using original reference; keep minimal overhead.
+// (Alternative would be to merge into definition; kept separate to minimize diff risk.)
+
+const _OriginalItemRow = ItemRow;
+function ItemRowWithAutoPricing(props){
+  const { it, onUpdate } = props;
+  React.useEffect(()=>{
+    if(it.autoPrice===false) return; // manual override
+    if(it.type==='product') return; // skip products
+    const price = autoPriceForItem(it);
+    if(price && Number(it.price)!==price){ onUpdate({ ...it, price, autoPrice:true }); }
+  // dependencies: relevant spec fields
+  }, [it.type, it.specsSnapshot?.categoria, it.specsSnapshot?.sockets, it.specsSnapshot?.ulListed, it.specsSnapshot?.lsShape, it.specsSnapshot?.lsMaterial, it.specsSnapshot?.lsTrim, it.specsSnapshot?.lsDiffuser, it.specsSnapshot?.lsDimDiameter, it.specsSnapshot?.lsDimHeight, it.specsSnapshot?.lsDimTop, it.specsSnapshot?.lsDimBottom, it.specsSnapshot?.lsDimSide1Top, it.specsSnapshot?.lsDimSide2Top, it.specsSnapshot?.lsDimSide1Bottom, it.specsSnapshot?.lsDimSide2Bottom, it.specsSnapshot?.lsDimSideA, it.specsSnapshot?.lsDimSideB, it.specsSnapshot?.lsDimCustom, it.autoPrice]);
+  return <_OriginalItemRow {...props} />;
+}
+
+// Collapsible section component
+function SpecsSection({ title, children, when=true }){
+  const [open,setOpen]=React.useState(true);
+  if(!when) return null;
+  return (
+    <div className="specs-section">
+      <div className="specs-section-head" onClick={()=>setOpen(o=>!o)}>
+        <strong>{title}</strong>
+        <span style={{fontSize:11,opacity:.7}}>{open? '–':'+'}</span>
+      </div>
+      {open && <div className="specs-section-body">{children}</div>}
+    </div>
+  );
+}
+
+
 export default function Estimates() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [rows, setRows] = useState([]);
+  const [ordersCache, setOrdersCache] = useState([]); // for WO coverage & item WOs
   const [clients, setClients] = useState([]);
   const [contacts, setContacts] = useState([]);
   const [products, setProducts] = useState([]);
   const [settings, setSettings] = useState(null);
-  const securityUsers = useMemo(()=> Array.isArray(settings?.security?.users)? settings.security.users: [], [settings]);
-
-  const [q, setQ] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
+  // UI state that was referenced but not previously declared
+  const [q, setQ] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
   const [open, setOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [edit, setEdit] = useState(null);
-  // Unified preview modal (shared logic with ClientDashboard)
-  const [previewHtml, setPreviewHtml] = useState("");
+  const [saving, setSaving] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
-  const [previewTitle, setPreviewTitle] = useState("");
+  const [previewHtml, setPreviewHtml] = useState('');
+  const [previewTitle, setPreviewTitle] = useState('');
   const [previewRecord, setPreviewRecord] = useState(null);
-
+  const [toasts, setToasts] = useState([]);
+  function pushToast(t){ const id=uid(); const toast={ id, progress:0, total:t.total, ...t }; setToasts(ts=>[...ts, toast]); if(t.total){ let p=0; const int=setInterval(()=>{ p++; setToasts(ts=> ts.map(x=> x.id===id? { ...x, progress:p }: x)); if(p>=t.total) clearInterval(int); },250);} setTimeout(()=> removeToast(id), 4000); }
+  function removeToast(id){ setToasts(ts=> ts.filter(t=> t.id!==id)); }
+  const securityUsers = useMemo(()=> Array.isArray(settings?.security?.users)? settings.security.users: [], [settings]);
   const [form, setForm] = useState({
     number: "(auto)",
     date: new Date().toISOString().slice(0,10),
@@ -363,7 +424,7 @@ export default function Estimates() {
     clientName: "",
     contactId: "",
     contactName: "",
-  status: "Draft",
+    status: "Draft",
     applyTaxes: true,
     taxRate: DEFAULT_TAX,
     discount: { type:"amount", value:0 },
@@ -373,15 +434,11 @@ export default function Estimates() {
     validityWeeks: 3,
     terms: "",
     notes: "",
-  sidemark: "",
-  po: "",
-  createdBy: "",
+    sidemark: "",
+    po: "",
+    createdBy: "",
     items: [
-      {
-        id: uid(), type: "custom", description: "", qty: 1, price: 0, productId: null, imageUrl: "",
-        specsSnapshot: { dimensions:{ w:"", h:"", d:"", unit:"in" }, material:"", finish:"", voltage:"", wattage:"", socket:"", sockets:"" },
-        notes: ""
-      }
+      { id: uid(), type: "custom", description: "", qty:1, price:0, productId:null, imageUrl:"", specsSnapshot:{ dimensions:{ w:"", h:"", d:"", unit:"in" }, material:"", finish:"", voltage:"", wattage:"", socket:"", sockets:"" }, notes:"" }
     ]
   });
   const [nextNumber, setNextNumber] = useState(''); // stored but no separate preview
@@ -397,26 +454,28 @@ export default function Estimates() {
   },[open, form.number]);
 
   useEffect(() => {
+    let cancelled = false;
     (async () => {
-      const [es, cs, cts, ps, st] = await Promise.all([
-        api.estimates(), api.clients(), api.contacts(), api.products(), api.settings()
-      ]);
-  // Enrich estimates if clientName/contactName missing
-      const enriched = es.map(e => ({
-        ...e,
-        clientName: e.clientName || cs.find(c=>String(c.id)===String(e.clientId))?.name || "",
-  contactName: e.contactName || cts.find(ct=>String(ct.id)===String(e.contactId))?.name || "",
-  status: e.status || "Draft"
-      }));
-      setRows(enriched); setClients(cs); setContacts(cts); setProducts(ps); setSettings(st);
-      if (st?.tax?.defaultRate) setForm(s=>({ ...s, taxRate: st.tax.defaultRate }));
-  // Open modal if ?openEstimate=ID present
-      const openId = searchParams.get('openEstimate');
-      if (openId) {
-        const found = enriched.find(e => String(e.id) === String(openId));
-        if (found) openEdit(found);
-      }
-    })().catch(console.error);
+      try {
+        const [es, cs, cts, ps, st, ords] = await Promise.all([
+          api.estimates(), api.clients(), api.contacts(), api.products(), api.settings(), api.orders()
+        ]);
+        const enriched = es.map(e => ({
+          ...e,
+          clientName: e.clientName || cs.find(c=> String(c.id)===String(e.clientId))?.name || "",
+          contactName: e.contactName || cts.find(ct=> String(ct.id)===String(e.contactId))?.name || ""
+        }));
+        if(cancelled) return;
+        setRows(enriched);
+        setClients(cs);
+        setContacts(cts);
+        setProducts(ps);
+        setSettings(st);
+        setOrdersCache(ords);
+        if(typeof window!== 'undefined') window.__ORDERS_CACHE = ords;
+      } catch(e){ console.error('Load failed', e); }
+    })();
+    return ()=>{ cancelled = true; };
   }, []);
 
   const filtered = useMemo(() => {
@@ -428,6 +487,31 @@ export default function Estimates() {
         .some(v => String(v).toLowerCase().includes(needle));
     });
   }, [rows, q, statusFilter]);
+
+  // Sorting (clickable headers) -------------------------------------------
+  // Default: sort by number descending (most recent / highest first)
+  const [sort, setSort] = useState({ key: 'number', dir: 'desc' }); // dir asc|desc
+  function toggleSort(key){
+    setSort(s=> s.key===key ? { key, dir: s.dir==='asc'?'desc':'asc'} : { key, dir: 'asc'});
+  }
+  const sorted = useMemo(()=>{
+    const arr=[...filtered];
+    const { key, dir } = sort; const mul = dir==='asc'?1:-1;
+    arr.sort((a,b)=>{
+      let va, vb;
+  if(key==='number'){ va=a.number; vb=b.number; }
+  else if(key==='client'){ va=a.clientName; vb=b.clientName; }
+  else if(key==='date'){ va=a.date; vb=b.date; }
+  else return 0;
+      if(va==null) va=''; if(vb==null) vb='';
+      const na=Number(va), nb=Number(vb);
+      if(!isNaN(na)&&!isNaN(nb) && va!=='' && vb!=='') return (na-nb)*mul;
+      return String(va).localeCompare(String(vb))*mul;
+    });
+    return arr;
+  },[filtered, sort]);
+  // Show active arrow ▲/▼ and placeholder ↕ on other sortable columns
+  const indicator = (key)=> sort.key===key? (sort.dir==='asc'?'▲':'▼') : '↕';
 
   const client = clients.find(c => c.id === form.clientId);
   const clientContacts = useMemo(() => contacts.filter(ct => ct.clientId === form.clientId), [contacts, form.clientId]);
@@ -464,6 +548,9 @@ export default function Estimates() {
       validityWeeks: 3,
       terms: "",
       notes: "",
+      sidemark: "",
+      po: "",
+      createdBy: "",
       items: [{
         id: uid(),
         type: "custom",
@@ -472,19 +559,11 @@ export default function Estimates() {
         price: 0,
         productId: null,
         imageUrl: "",
-        specsSnapshot: {
-          dimensions: { w: "", h: "", d: "", unit: "in" },
-          material: "",
-          finish: "",
-          voltage: "",
-          wattage: "",
-          socket: "",
-          sockets: ""
-        },
+        specsSnapshot: { dimensions:{ w:"", h:"", d:"", unit:"in" }, material:"", finish:"", voltage:"", wattage:"", socket:"", sockets:"", categoria:"", rated:"", ulListed:"", fabrication:"", rewireAmerican:"", retrofitMounting:"", switchDistance:"", adjustableCenterRod:"", cordType:"", keepOverallHeight:"", chainLength:"", chainType:"", canopyAction:"", canopyStyle:"", candleSleeveMaterial:"", candleSleeveHeight:"", finishCode:"", finishWithLacquer:"", finishNoLacquer:"", matchColorBody:"", showShadePricing:"" },
         notes: ""
       }]
     });
-    setOpen(true);
+  setOpen(true);
   }
 
   function openEdit(r) {
@@ -496,18 +575,18 @@ export default function Estimates() {
       clientName: r.clientName || "",
       contactId: r.contactId || "",
       contactName: r.contactName || "",
-  workOrderId: r.workOrderId || null,
-  invoiceId: r.invoiceId || null,
-  status: r.status || "Draft",
-  sidemark: r.sidemark || "",
-  po: r.po || "",
-  createdBy: r.createdBy || "",
+      workOrderId: r.workOrderId || null,
+      invoiceId: r.invoiceId || null,
+      status: r.status || "Draft",
+      sidemark: r.sidemark || "",
+      po: r.po || "",
+      createdBy: r.createdBy || "",
       applyTaxes: !!r.applyTaxes,
       taxRate: r.taxRate ?? DEFAULT_TAX,
       discount: r.discount || {type:"amount", value:0},
       shipping: r.shipping || 0,
       deposit: r.deposit || {type:"percent", value:0},
-      leadTime: "6–8 weeks", // <-- fuerza el texto fijo
+      leadTime: "6–8 weeks",
       validityWeeks: r.validityWeeks || 3,
       terms: r.terms || "",
       notes: r.notes || "",
@@ -603,6 +682,39 @@ export default function Estimates() {
     }
   }
 
+  async function bulkGenerateWorkOrders(est){
+    try {
+      if(!est?.id) return;
+      const orders = await api.orders();
+      const cov = workOrderCoverage(orders, est.id);
+      const items = est.items||[];
+      const missing = items.map((_,i)=>i).filter(i=> !cov.idxs.has(i));
+      if(!missing.length){ return alert('All items already have an active Work Order'); }
+      if(!window.confirm(`Generate ${missing.length} Work Orders (one per remaining item)?`)) return;
+      const clientObj = clients.find(c=>String(c.id)===String(est.clientId));
+      for(const idx of missing){
+        const payload={ type:'Work Order', estimateId: est.id, clientId: est.clientId, clientName: est.clientName||clientObj?.name||'', status:'Open', itemIndex: idx };
+        try { await api.addOrder(payload); } catch(e){ console.warn('WO create failed item', idx, e); }
+      }
+  // refresh orders cache
+  const refreshed = await api.orders(); setOrdersCache(refreshed); if(typeof window!=='undefined') window.__ORDERS_CACHE=refreshed;
+  alert('Bulk generation complete');
+    } catch(e){ alert('Bulk generation failed: '+ e.message); }
+  }
+
+  async function createWorkOrderForItem(est, idx){
+    try {
+      if(!est?.id) return alert('Save estimate first');
+      const exists = ordersCache.some(o=> o.type==='Work Order' && o.status!=='Closed' && String(o.estimateId)===String(est.id) && Number(o.itemIndex)===idx);
+      if(exists) return alert('Work Order already exists for that item');
+      const clientObj = clients.find(c=>String(c.id)===String(est.clientId));
+      const payload={ type:'Work Order', estimateId: est.id, clientId: est.clientId, clientName: est.clientName||clientObj?.name||'', status:'Open', itemIndex: idx };
+      await api.addOrder(payload);
+      const refreshed = await api.orders(); setOrdersCache(refreshed); if(typeof window!=='undefined') window.__ORDERS_CACHE=refreshed;
+      pushToast({msg:`Work Order created for item ${idx+1}`});
+    } catch(e){ alert('Create WO failed: '+ e.message); }
+  }
+
   async function createInvoiceFromEstimate(est) {
     try {
       if (!est?.id) return alert('No estimate ID');
@@ -642,7 +754,8 @@ export default function Estimates() {
         price: 0,
         productId: null,
         imageUrl: "",
-        specsSnapshot: { dimensions:{w:"",h:"",d:"",unit:"in"}, material:"", finish:"", voltage:"", wattage:"", socket:"", sockets:"" },
+        specsSnapshot: { dimensions:{w:"",h:"",d:"",unit:"in"}, material:"", finish:"", voltage:"", wattage:"", socket:"", sockets:"",
+          fabrication:"", rewireAmerican:"", retrofitMounting:"", switchDistance:"", adjustableCenterRod:"", cordType:"", keepOverallHeight:"", chainLength:"", chainType:"", canopyAction:"", canopyStyle:"", candleSleeveMaterial:"", candleSleeveHeight:"", finishCode:"", finishWithLacquer:"", finishNoLacquer:"", matchColorBody:"", showShadePricing:"" },
         notes: ""
       }]
     }));
@@ -658,6 +771,28 @@ export default function Estimates() {
 
   function removeItem(i) {
     setForm(s => ({ ...s, items: s.items.filter((_,idx)=>idx!==i) }));
+  }
+
+  function blankItem(){
+    return {
+      id: uid(),
+      type: 'custom',
+      description: '',
+      qty: 1,
+      price: 0,
+      productId: null,
+      imageUrl: '',
+      specsSnapshot: { dimensions:{w:'',h:'',d:'',unit:'in'}, material:'', finish:'', voltage:'', wattage:'', socket:'', sockets:'', categoria:'', rated:'', ulListed:'', fabrication:'', rewireAmerican:'', retrofitMounting:'', switchDistance:'', adjustableCenterRod:'', cordType:'', keepOverallHeight:'', chainLength:'', chainType:'', canopyAction:'', canopyStyle:'', candleSleeveMaterial:'', candleSleeveHeight:'', finishCode:'', finishWithLacquer:'', finishNoLacquer:'', matchColorBody:'', showShadePricing:'' },
+      notes: ''
+    };
+  }
+
+  function addBlankItemAtIndex(index){
+    setForm(s=>{ const items=s.items.slice(); items.splice(index+1,0, blankItem()); return { ...s, items }; });
+  }
+
+  function clearItem(index){
+    setForm(s=>{ const items=s.items.slice(); const original=items[index]; if(!original) return s; items[index]= blankItem(); return { ...s, items }; });
   }
 
   // (Removed legacy previewHtml function; unified modal handles preview now)
@@ -699,10 +834,10 @@ export default function Estimates() {
         <thead>
           <tr>
             <th className="col-thumb">Photo</th>
-            <th>#</th>
-            <th>Client</th>
+            <th style={{cursor:'pointer'}} onClick={()=>toggleSort('number')}>Number {indicator('number')}</th>
+            <th style={{cursor:'pointer'}} onClick={()=>toggleSort('client')}>Client {indicator('client')}</th>
             <th>Contact</th>
-            <th>Date</th>
+            <th style={{cursor:'pointer'}} onClick={()=>toggleSort('date')}>Date {indicator('date')}</th>
             <th>Status</th>
             <th>Items</th>
             <th>WO</th>
@@ -712,7 +847,7 @@ export default function Estimates() {
           </tr>
         </thead>
         <tbody>
-          {filtered.length ? filtered.map(r => {
+      {sorted.length ? sorted.map(r => {
             const img = r.items?.[0]?.imageUrl || "";
             const total = r.items?.reduce((s,it)=>s+(Number(it.qty)||0)*(Number(it.price||0)),0);
             const clientName = r.clientName || clients.find(c=>String(c.id)===String(r.clientId))?.name || "";
@@ -720,14 +855,29 @@ export default function Estimates() {
             return (
               <tr key={r.id}>
                 <td>{img ? <img className="thumb" src={toFileUrl(img)} alt="" /> : "—"}</td>
-                <td className="th-sort" onClick={()=>openEdit(r)}>{r.number}</td>
-                <td className="th-sort" onClick={()=>openEdit(r)}>{clientName}</td>
-                <td className="th-sort" onClick={()=>openEdit(r)}>{contactName || "—"}</td>
-                <td className="th-sort" onClick={()=>openEdit(r)}>{r.date}</td>
-                <td className="th-sort" onClick={()=>openEdit(r)}>{r.status || 'Draft'}</td>
-                <td className="th-sort" onClick={()=>openEdit(r)}>{r.items?.length || 0}</td>
-                <td>{r.workOrderId ? <button className="btn small" onClick={()=>navigate(`/orders?openOrder=${r.workOrderId}`)}>WO</button> : '—'}</td>
-                <td>{r.invoiceId ? <button className="btn small" onClick={()=>navigate(`/invoices?openInvoice=${r.invoiceId}`)}>INV</button> : '—'}</td>
+        <td onClick={()=>openEdit(r)}>{r.number}</td>
+        <td onClick={()=>openEdit(r)}>{clientName}</td>
+        <td onClick={()=>openEdit(r)}>{contactName || "—"}</td>
+        <td onClick={()=>openEdit(r)}>{r.date}</td>
+        <td onClick={()=>openEdit(r)}>{r.status || 'Draft'}</td>
+        <td onClick={()=>openEdit(r)}>{r.items?.length || 0}</td>
+                <td>
+                  {(() => {
+                    const cov = workOrderCoverage(window.__ORDERS_CACHE||[], r.id); // may be empty until hydrated
+                    const total = (r.items||[]).length;
+                    const pct = total? Math.round((cov.count/total)*100):0;
+                    return <div style={{display:'flex',flexDirection:'column',alignItems:'flex-start',gap:4}}>
+                      {r.workOrderId && <button className="btn small" onClick={()=>navigate(`/orders?openOrder=${r.workOrderId}`)}>Legacy WO</button>}
+                      {total>0 && <div style={{fontSize:11,color:'#555'}}>{cov.count}/{total} items ({pct}%)</div>}
+                      {total>0 && cov.count<total && r.status==='Approved' && <button className="btn small" onClick={()=>bulkGenerateWorkOrders(r)}>Generate missing</button>}
+                    </div>;
+                  })()}
+                </td>
+                <td>
+                  {r.invoiceId ? (
+                    <button className="btn small" onClick={()=>navigate(`/invoices?openInvoice=${r.invoiceId}`)}>Invoice</button>
+                  ) : '—'}
+                </td>
                 <td className="nowrap">{money(total)}</td>
                 <td className="nowrap" style={{display:'flex',gap:4}}>
                   <button className="btn small" title="View" onClick={()=>openPreview(r)}>
@@ -843,27 +993,37 @@ export default function Estimates() {
                 </div>
               </div>
 
-              <div className="items-header">
-                <h4 style={{margin:"8px 0"}}>Items</h4>
-                <div className="row">
-                  <button className="btn primary" onClick={()=>addItem("product")}>+ Add product</button>
-                  <button className="btn" onClick={()=>addItem("custom")}>+ Add custom</button>
-                </div>
-              </div>
-
               <div className="items-list">
-                {form.items.map((it, i) => (
-                  <ItemRow
-                    key={it.id || i}
-                    it={it}
-                    i={i}
-                    products={products}
-                    onUpdate={(val)=>updateItem(i, val)}
-                    onRemove={()=>removeItem(i)}
-                  />
-                ))}
+                {form.items.map((it, i) => {
+                  const canCreateWO = !!edit?.id && !ordersCache.some(o=> o.type==='Work Order' && o.status!=='Closed' && String(o.estimateId)===String(edit.id) && Number(o.itemIndex)===i);
+                  return (
+                    <div key={it.id||i} style={{position:'relative'}}>
+                      <ItemRowWithAutoPricing
+                        it={it}
+                        i={i}
+                        products={products}
+                        onUpdate={(val)=>updateItem(i, val)}
+                        onRemove={()=>removeItem(i)}
+                        onAddBlank={addBlankItemAtIndex}
+                        onClear={clearItem}
+                      />
+                      {canCreateWO && form.status==='Approved' && (
+                        <div style={{position:'absolute',top:6,right:6}}>
+                          <button className="btn small" style={{background:'#2563eb'}} onClick={()=>createWorkOrderForItem(edit, i)}>Create WO</button>
+                        </div>
+                      )}
+                      {!canCreateWO && edit?.id && ordersCache.some(o=> o.type==='Work Order' && String(o.estimateId)===String(edit.id) && Number(o.itemIndex)===i) && (
+                        <div style={{position:'absolute',top:6,right:6}}>
+                          <span style={{background:'#065f46',color:'#fff',padding:'2px 6px',borderRadius:4,fontSize:11}}>WO exists</span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-
+              <div style={{marginTop:8}}>
+                <button type="button" className="btn" onClick={()=>addItem('custom')}>+ Add Item</button>
+              </div>
               <div className="meta-row" style={{marginTop:12}}>
                 <div className="card" style={{flex:1}}>
                   <div className="row">
@@ -930,8 +1090,8 @@ export default function Estimates() {
                 <div style={{fontSize:12, color:"#6b7280"}}>Internal notes</div>
                 <textarea className="input" rows={2} placeholder="Notes" value={form.notes} onChange={(e)=>setField("notes", e.target.value)} />
               </div>
-
-            </div>
+              </div>
+              {/* end modal-body */}
 
             <div className="modal-foot">
               {edit?.id && (
@@ -1007,6 +1167,23 @@ export default function Estimates() {
               {!previewLoading && previewHtml && <iframe title="preview" style={{border:0,width:'100%',height:'80vh'}} srcDoc={previewHtml} />}
             </div>
           </div>
+        </div>
+      )}
+  {toasts.length>0 && (
+        <div style={{position:'fixed',bottom:16,right:16,zIndex:4000,display:'flex',flexDirection:'column',gap:8,maxWidth:320}}>
+          {toasts.map(t=> (
+            <div key={t.id} style={{background:t.error?'#fee2e2':'#1f2937',color:t.error?'#991b1b':'#fff',padding:'10px 14px',borderRadius:8,fontSize:13,boxShadow:'0 4px 12px rgba(0,0,0,0.25)'}}>
+              <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8}}>
+                <span>{t.msg}</span>
+                <button className="btn small" style={{background:'transparent',color:'inherit',border:'none',padding:0}} onClick={()=>removeToast(t.id)}>×</button>
+              </div>
+              {typeof t.total==='number' && t.total>0 && (
+                <div style={{marginTop:6,background:'#374151',height:6,borderRadius:4,overflow:'hidden'}}>
+                  <div style={{height:'100%',width:`${(t.progress/t.total)*100}%`,background:'#10b981',transition:'width .25s'}}></div>
+                </div>
+              )}
+            </div>
+          ))}
         </div>
       )}
     </div>

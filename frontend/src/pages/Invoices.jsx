@@ -49,14 +49,23 @@ function ItemImage({ value, onChange }) {
 
   function applyCrop(){ const inst=cropperRef.current?._instance; if(!inst) return; const canvas= inst.getCroppedCanvas({ maxWidth:1600, maxHeight:1600, imageSmoothingQuality:'high'}); if(!canvas) return; canvas.toBlob(async (blob)=>{ if(!blob) return; try { const file=new File([blob], `cropped-${Date.now()}.png`, {type:'image/png'}); const res= await uploadFile(file); onChange(res.url || res.path); } catch(e){ alert('Upload failed: '+e.message);} finally { setCropModal(null);} }, 'image/png', 0.92); }
 
-  return (<>
-    <div className="imgbox" tabIndex={0} ref={boxRef} title="Click / Pega / Arrastra imagen">
+  return (<div style={{display:'flex',flexDirection:'column',alignItems:'stretch'}}>
+    <div
+      className="imgbox"
+      tabIndex={0}
+      ref={boxRef}
+      title="Click / Enter, Pegar (Ctrl+V) o Arrastrar imagen"
+      onClick={()=>{ if(value) recropExisting(); else inputRef.current?.click(); }}
+      onKeyDown={e=>{ if(e.key==='Enter' || e.key===' '){ e.preventDefault(); if(value) recropExisting(); else inputRef.current?.click(); }}}
+      style={{width:'100%'}}
+    >
       {value ? <img onClick={recropExisting} src={toFileUrl(value)} alt="" style={{maxWidth:'100%',maxHeight:'100%',objectFit:'contain',borderRadius:8,cursor:'pointer'}} /> : <div className="ph">Drop / Paste / Click</div>}
-      <div className="imgactions">
-        <button className="btn small" onClick={()=>inputRef.current?.click()}>Upload</button>
-        {value && <button className="btn small danger" onClick={()=>onChange('')}>Remove</button>}
-      </div>
       <input ref={inputRef} type="file" accept="image/*" style={{display:'none'}} onChange={onPick} />
+    </div>
+    <div className="imgactions" style={{position:'static', marginTop:4, display:'flex', gap:6, justifyContent:'center'}}>
+      <button className="btn small" onClick={()=>inputRef.current?.click()}>Upload</button>
+      {value && <button className="btn small danger" onClick={()=>onChange('')}>Remove</button>}
+      {value && <button className="btn small ghost" onClick={recropExisting}>Recrop</button>}
     </div>
     {cropModal && (
       <div className="modal-backdrop" style={{zIndex:2000}} onClick={()=>setCropModal(null)}>
@@ -75,13 +84,28 @@ function ItemImage({ value, onChange }) {
         </div>
       </div>
     )}
-  </>);
+  </div>);
 }
 
-/* ItemRow: misma estructura/clases que Estimates -> layout compacto */
-function ItemRow({ it, products, onUpdate, onRemove }) {
-  // Helper to get UL Service ID for this item
-  const [ulServiceId, setUlServiceId] = useState("");
+// ---- Auto pricing (replica de Estimates) ----
+const AUTO_PRICE = {
+  tableLamp: { UL:{1:500,2:550,3:600}, nonUL:{1:400,2:450,3:500} },
+  floorLamp: { UL:{1:550,2:600,3:625}, nonUL:{1:500,2:525,3:570} },
+  sconce: { UL:775, nonUL:{ min:650, max:700, default:675 }},
+  chandelier: { perArm:175 },
+  pendant: 975,
+  lampshade: { buckets:[ { name:'XS', min:3, max:6, base:{ Paper:[225,225], Linen:[275,275], Silk:[325,325] }, diffuser:null, trim:[50,100] }, { name:'S', min:7, max:10, base:{ Paper:[300,300], Linen:[350,350], Silk:[400,400] }, diffuser:[100,150], trim:[50,100] }, { name:'M', min:11, max:14, base:{ Paper:[350,350], Linen:[400,400], Silk:[450,450] }, diffuser:[100,150], trim:[50,100] }, { name:'L', min:15, max:19, base:{ Paper:[400,400], Linen:[450,450], Silk:[500,500] }, diffuser:[125,175], trim:[75,150] }, { name:'XL', min:20, max:25, base:{ Paper:[450,500], Linen:[500,550], Silk:[550,600] }, diffuser:[150,200], trim:[100,175] } ] }
+};
+function midpoint(pair){ if(!pair) return 0; const [a,b]=pair; return Math.round(((a??0)+(b??a??0))/2); }
+function computeLampshadeLargest(sp){ const nums=[]; if(!sp) return null; const keys=['lsDimDiameter','lsDimHeight','lsDimTop','lsDimBottom','lsDimSide1Top','lsDimSide2Top','lsDimSide1Bottom','lsDimSide2Bottom','lsDimSideA','lsDimSideB']; for(const k of keys){ const v=parseFloat(sp[k]); if(!isNaN(v)) nums.push(v);} if(sp.lsDimCustom){ const m=String(sp.lsDimCustom).match(/\d+(?:\.\d+)?/g); if(m) m.forEach(n=>{ const v=parseFloat(n); if(!isNaN(v)) nums.push(v);}); } if(!nums.length) return null; return Math.max(...nums); }
+function autoPriceForItem(it){ const cat=(it.specsSnapshot?.categoria||'').toLowerCase(); const sockets=Number(it.specsSnapshot?.sockets||1)||1; const ul=(it.specsSnapshot?.ulListed||'').toUpperCase()==='YES'; if(cat.includes('table lamp')){ const t=ul?AUTO_PRICE.tableLamp.UL:AUTO_PRICE.tableLamp.nonUL; return t[sockets]||t[1]; } if(cat.includes('floor lamp')){ const t=ul?AUTO_PRICE.floorLamp.UL:AUTO_PRICE.floorLamp.nonUL; return t[sockets]||t[1]; } if(cat.includes('sconce')) return AUTO_PRICE.sconce.UL; if(cat.includes('chandelier')) return sockets * AUTO_PRICE.chandelier.perArm; if(cat.includes('pendant')) return AUTO_PRICE.pendant; if(it.type==='lampshade'){ const sp=it.specsSnapshot||{}; const largest=computeLampshadeLargest(sp); if(!largest) return 0; const b=AUTO_PRICE.lampshade.buckets.find(b=> largest>=b.min && largest<=b.max); if(!b) return 0; const material=sp.lsMaterial||'Paper'; const base=midpoint(b.base[material]||b.base.Paper); let total=base; if(sp.lsDiffuser) total+=midpoint(b.diffuser); if(sp.lsTrim) total+=midpoint(b.trim); return total; } return 0; }
+
+function SpecsSection({ title, children, when=true }){ const [open,setOpen]=useState(true); if(!when) return null; return (<div className="specs-section"><div className="specs-section-head" onClick={()=>setOpen(o=>!o)}><strong>{title}</strong><span style={{fontSize:11,opacity:.7}}>{open?'–':'+'}</span></div>{open && <div className="specs-section-body">{children}</div>}</div>); }
+
+/* ItemRow agrupado igual que Estimates */
+function ItemRow({ it, products, onUpdate, onRemove, onAddBlank, onClear }) {
+  // Helper to get UL Service Number for this item (display only)
+  const [ulServiceNumber, setUlServiceNumber] = useState("");
   useEffect(() => {
     async function fetchULServiceId() {
       if (it.specsSnapshot?.ulListed === "YES") {
@@ -95,10 +119,10 @@ function ItemRow({ it, products, onUpdate, onRemove }) {
           if (!match && it.description) {
             match = ulData.find(u => u.name === it.description);
           }
-          setUlServiceId(match ? match.id : "");
-        } catch (e) { setUlServiceId(""); }
+          setUlServiceNumber(match ? (match.number || match.id) : "");
+        } catch (e) { setUlServiceNumber(""); }
       } else {
-        setUlServiceId("");
+        setUlServiceNumber("");
       }
     }
     fetchULServiceId();
@@ -119,8 +143,8 @@ function ItemRow({ it, products, onUpdate, onRemove }) {
             match = ulData.find(u => u.name === it.description);
           }
           if (match) {
-            // Always update ulConsecutiveNumber from UL service
-            if (it.specsSnapshot?.ulConsecutiveNumber !== match.id) {
+            const displayNumber = match.number || match.id;
+            if (it.specsSnapshot?.ulConsecutiveNumber !== displayNumber) {
               onUpdate({
                 ...it,
                 specsSnapshot: {
@@ -130,7 +154,7 @@ function ItemRow({ it, products, onUpdate, onRemove }) {
                   sockets: match.qty,
                   wattage: match.wattage,
                   rated: match.rated,
-                  ulConsecutiveNumber: match.id
+                  ulConsecutiveNumber: displayNumber
                 },
                 ulItemId: match.ulItemId || it.ulItemId
               });
@@ -201,55 +225,79 @@ function ItemRow({ it, products, onUpdate, onRemove }) {
               <input className="input" placeholder="Description" value={it.description || ""} onChange={(e) => set("description", e.target.value)} />
             )}
             <input className="input" style={{ width: 72 }} placeholder="Qty" value={it.qty} onChange={(e) => set("qty", e.target.value)} />
-            <input className="input" style={{ width: 110 }} placeholder="Price" value={it.price} onChange={(e) => set("price", e.target.value)} />
+            <div style={{display:'flex',alignItems:'center',gap:4}}>
+              <input className="input" style={{ width: 110 }} placeholder="Price" value={it.price} onChange={(e) => onUpdate({ ...it, price:e.target.value, autoPrice:false })} />
+              <label style={{fontSize:10,display:'flex',alignItems:'center',gap:2}} title="Auto pricing"><input type="checkbox" checked={it.autoPrice!==false} onChange={e=> onUpdate({ ...it, autoPrice:e.target.checked })} />Auto</label>
+            </div>
             <div style={{ minWidth: 90, textAlign: "right" }}>{money((Number(it.qty) || 0) * (Number(it.price) || 0))}</div>
+            {onAddBlank && <button className="btn small" onClick={()=>onAddBlank()}>New</button>}
+            {onClear && <button className="btn small ghost" onClick={()=>onClear()}>Clear</button>}
             <button className="btn danger small" onClick={onRemove}>Remove</button>
           </div>
           <div className="row">
             <button className="btn small ghost" onClick={() => setShowSpecs((s) => !s)}>{showSpecs ? "Hide" : "Show"} specs</button>
             <input className="input" placeholder="Notes" value={it.notes || ""} onChange={(e) => set("notes", e.target.value)} />
           </div>
-          {showSpecs && (
-            <div className="specsgrid estimates-modal" style={{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:'8px',marginTop:'8px'}}>
-              <label><span>Material</span><input className="input" placeholder="Material" value={it.specsSnapshot?.material || ""} onChange={(e) => onUpdate({ ...it, specsSnapshot: { ...it.specsSnapshot, material: e.target.value } })} /></label>
-              <label><span>Finish</span><input className="input" placeholder="Finish" value={it.specsSnapshot?.finish || ""} onChange={(e) => onUpdate({ ...it, specsSnapshot: { ...it.specsSnapshot, finish: e.target.value } })} /></label>
-              <label><span>Voltage</span><input className="input" placeholder="Voltage" value={it.specsSnapshot?.voltage || ""} onChange={(e) => onUpdate({ ...it, specsSnapshot: { ...it.specsSnapshot, voltage: e.target.value } })} /></label>
-              <label><span>Wattage</span><input className="input" placeholder="Wattage" value={it.specsSnapshot?.wattage || ""} onChange={(e) => onUpdate({ ...it, specsSnapshot: { ...it.specsSnapshot, wattage: e.target.value } })} /></label>
-              <label><span>Socket type</span><input className="input" placeholder="Socket type" value={it.specsSnapshot?.socket || ""} onChange={(e) => onUpdate({ ...it, specsSnapshot: { ...it.specsSnapshot, socket: e.target.value } })} /></label>
-              <label><span>Sockets qty</span><input className="input" placeholder="Sockets qty" value={it.specsSnapshot?.sockets || ""} onChange={(e) => onUpdate({ ...it, specsSnapshot: { ...it.specsSnapshot, sockets: e.target.value } })} /></label>
-              <label><span>Width</span><input className="input" placeholder="Width" value={it.specsSnapshot?.dimensions?.w || ""} onChange={(e) => onUpdate({ ...it, specsSnapshot: { ...it.specsSnapshot, dimensions: { ...it.specsSnapshot?.dimensions, w: e.target.value, unit: it.specsSnapshot?.dimensions?.unit || "in" } } })} /></label>
-              <label><span>Height</span><input className="input" placeholder="Height" value={it.specsSnapshot?.dimensions?.h || ""} onChange={(e) => onUpdate({ ...it, specsSnapshot: { ...it.specsSnapshot, dimensions: { ...it.specsSnapshot?.dimensions, h: e.target.value, unit: it.specsSnapshot?.dimensions?.unit || "in" } } })} /></label>
-              <label><span>Depth</span><input className="input" placeholder="Depth" value={it.specsSnapshot?.dimensions?.d || ""} onChange={(e) => onUpdate({ ...it, specsSnapshot: { ...it.specsSnapshot, dimensions: { ...it.specsSnapshot?.dimensions, d: e.target.value, unit: it.specsSnapshot?.dimensions?.unit || "in" } } })} /></label>
-              <label><span>Unit</span><input className="input" placeholder="Unit" value={it.specsSnapshot?.dimensions?.unit || "in"} onChange={(e) => onUpdate({ ...it, specsSnapshot: { ...it.specsSnapshot, dimensions: { ...it.specsSnapshot?.dimensions, unit: e.target.value } } })} /></label>
-              <label><span>Category</span>
-                <select className="input" value={it.specsSnapshot?.categoria||""} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, categoria:e.target.value}})}>
-                  <option value="">—</option>
-                  <option value="Wall sconce">Wall sconce</option>
-                  <option value="Pendant">Pendant</option>
-                  <option value="Flush Mount">Flush Mount</option>
-                  <option value="Chandelier">Chandelier</option>
-                  <option value="Table Lamp">Table Lamp</option>
-                  <option value="Floor Lamp">Floor Lamp</option>
-                </select>
-              </label>
-              <label><span>Rated</span>
-                <select className="input" value={it.specsSnapshot?.rated||""} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, rated:e.target.value}})}>
-                  <option value="">—</option>
-                  <option value="Dry">Dry</option>
-                  <option value="Damp">Damp</option>
-                  <option value="Wet">Wet</option>
-                </select>
-              </label>
-              <label><span>UL Listed</span>
-                <select className="input" value={it.specsSnapshot?.ulListed||""} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, ulListed:e.target.value}})}>
-                  <option value="">—</option>
-                  <option value="YES">YES</option>
-                  <option value="NO">NO</option>
-                </select>
-              </label>
-              <label><span>UL Consecutive Number</span>
-                <input className="input" placeholder="UL Number" value={ulServiceId || ""} readOnly />
-              </label>
+          {showSpecs && it.type!=='lampshade' && (
+            <div className="specs-sections">
+              <SpecsSection title="Basics">
+                <label><span>Category</span><select className="input" value={it.specsSnapshot?.categoria||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,categoria:e.target.value}})}><option value="">—</option><option value="Wall sconce">Wall sconce</option><option value="Pendant">Pendant</option><option value="Flush Mount">Flush Mount</option><option value="Chandelier">Chandelier</option><option value="Table Lamp">Table Lamp</option><option value="Floor Lamp">Floor Lamp</option><option value="Lantern">Lantern</option></select></label>
+                <label><span>UL Listed</span><select className="input" value={it.specsSnapshot?.ulListed||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,ulListed:e.target.value}})}><option value="">—</option><option value="YES">YES</option><option value="NO">NO</option></select></label>
+                <label><span>Sockets qty</span><input className="input" value={it.specsSnapshot?.sockets||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,sockets:e.target.value}})} /></label>
+                <label><span>Socket type</span><input className="input" value={it.specsSnapshot?.socket||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,socket:e.target.value}})} /></label>
+              </SpecsSection>
+              <SpecsSection title="Electrical">
+                <label><span>Voltage</span><input className="input" value={it.specsSnapshot?.voltage||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,voltage:e.target.value}})} /></label>
+                <label><span>Wattage</span><input className="input" value={it.specsSnapshot?.wattage||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,wattage:e.target.value}})} /></label>
+              </SpecsSection>
+              <SpecsSection title="Construction">
+                <label><span>Material</span><input className="input" value={it.specsSnapshot?.material||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,material:e.target.value}})} /></label>
+                <label><span>Finish</span><input className="input" value={it.specsSnapshot?.finish||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,finish:e.target.value}})} /></label>
+                <label><span>Finish Code</span><input className="input" value={it.specsSnapshot?.finishCode||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,finishCode:e.target.value}})} /></label>
+              </SpecsSection>
+              <SpecsSection title="Finish Flags">
+                <label><span>With Lacquer</span><input type="checkbox" checked={it.specsSnapshot?.finishWithLacquer==='yes'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,finishWithLacquer:e.target.checked?'yes':''}})} /></label>
+                <label><span>No Lacquer</span><input type="checkbox" checked={it.specsSnapshot?.finishNoLacquer==='yes'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,finishNoLacquer:e.target.checked?'yes':''}})} /></label>
+                <label><span>Match Color Body</span><input type="checkbox" checked={it.specsSnapshot?.matchColorBody==='yes'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,matchColorBody:e.target.checked?'yes':''}})} /></label>
+              </SpecsSection>
+              <SpecsSection title="Adjustments">
+                <label><span>Keep Overall H.</span><input type="checkbox" checked={it.specsSnapshot?.keepOverallHeight==='yes'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,keepOverallHeight:e.target.checked?'yes':''}})} /></label>
+                {(/table lamp/i.test(it.specsSnapshot?.categoria||'')||/floor lamp/i.test(it.specsSnapshot?.categoria||'')) && (<>
+                  <label><span>Switch Distance</span><input className="input" value={it.specsSnapshot?.switchDistance||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,switchDistance:e.target.value}})} /></label>
+                  <label><span>Adj Center Rod</span><input type="checkbox" checked={it.specsSnapshot?.adjustableCenterRod==='yes'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,adjustableCenterRod:e.target.checked?'yes':''}})} /></label>
+                  <label><span>Cord Type</span><input className="input" value={it.specsSnapshot?.cordType||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,cordType:e.target.value}})} /></label>
+                </>)}
+              </SpecsSection>
+              <SpecsSection title="Mounting / Chain" when={/chandelier|pendant|lantern|flush mount/i.test(it.specsSnapshot?.categoria||'')}>
+                <label><span>Chain Length</span><input className="input" value={it.specsSnapshot?.chainLength||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,chainLength:e.target.value}})} /></label>
+                <label><span>Chain Type</span><input className="input" value={it.specsSnapshot?.chainType||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,chainType:e.target.value}})} /></label>
+                <label><span>Canopy Action</span><select className="input" value={it.specsSnapshot?.canopyAction||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,canopyAction:e.target.value}})}><option value="">—</option><option value="provide">Provide</option><option value="replace">Replace</option></select></label>
+                <label><span>Canopy Style</span><input className="input" value={it.specsSnapshot?.canopyStyle||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,canopyStyle:e.target.value}})} /></label>
+              </SpecsSection>
+              <SpecsSection title="Candle Sleeves" when={/sconce|chandelier|pendant|flush mount|lantern/i.test(it.specsSnapshot?.categoria||'')}>
+                <label><span>Sleeve Mat.</span><input className="input" value={it.specsSnapshot?.candleSleeveMaterial||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,candleSleeveMaterial:e.target.value}})} /></label>
+                <label><span>Sleeve Height</span><input className="input" value={it.specsSnapshot?.candleSleeveHeight||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,candleSleeveHeight:e.target.value}})} /></label>
+              </SpecsSection>
+              <SpecsSection title="Dynamic Flags">
+                <label><span>Fabrication</span><input type="checkbox" checked={it.specsSnapshot?.fabrication==='yes'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,fabrication:e.target.checked?'yes':''}})} /></label>
+                <label><span>Rewire USA</span><input type="checkbox" checked={it.specsSnapshot?.rewireAmerican==='yes'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,rewireAmerican:e.target.checked?'yes':''}})} /></label>
+                <label><span>Retrofit Mtg.</span><input type="checkbox" checked={it.specsSnapshot?.retrofitMounting==='yes'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,retrofitMounting:e.target.checked?'yes':''}})} /></label>
+              </SpecsSection>
+            </div>
+          )}
+          {showSpecs && it.type==='lampshade' && (
+            <div className="specs-sections">
+              <SpecsSection title="Basics">
+                <label><span>Shape</span><select className="input" value={it.specsSnapshot?.lsShape||'drum'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,lsShape:e.target.value}})}><option value="drum">Drum</option><option value="taper">Taper</option><option value="oval">Oval</option><option value="square">Square</option><option value="rectangular">Rectangular</option><option value="custom">Custom</option></select></label>
+                <label><span>Material</span><select className="input" value={it.specsSnapshot?.lsMaterial||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,lsMaterial:e.target.value}})}><option value="">—</option><option value="Paper">Paper</option><option value="Linen">Linen</option><option value="Silk">Silk</option></select></label>
+              </SpecsSection>
+              <SpecsSection title="Dimensions">{(()=>{ const sp=it.specsSnapshot||{}; const sh=sp.lsShape||'drum'; if(sh==='drum') return (<><label><span>Diameter</span><input className="input" value={sp.lsDimDiameter||''} onChange={e=>onUpdate({...it,specsSnapshot:{...sp,lsDimDiameter:e.target.value}})} /></label><label><span>Height</span><input className="input" value={sp.lsDimHeight||''} onChange={e=>onUpdate({...it,specsSnapshot:{...sp,lsDimHeight:e.target.value}})} /></label></>); if(sh==='taper') return (<><label><span>Top</span><input className="input" value={sp.lsDimTop||''} onChange={e=>onUpdate({...it,specsSnapshot:{...sp,lsDimTop:e.target.value}})} /></label><label><span>Bottom</span><input className="input" value={sp.lsDimBottom||''} onChange={e=>onUpdate({...it,specsSnapshot:{...sp,lsDimBottom:e.target.value}})} /></label><label><span>Height</span><input className="input" value={sp.lsDimHeight||''} onChange={e=>onUpdate({...it,specsSnapshot:{...sp,lsDimHeight:e.target.value}})} /></label></>); if(sh==='oval') return (<><label><span>Side1 Top</span><input className="input" value={sp.lsDimSide1Top||''} onChange={e=>onUpdate({...it,specsSnapshot:{...sp,lsDimSide1Top:e.target.value}})} /></label><label><span>Side2 Top</span><input className="input" value={sp.lsDimSide2Top||''} onChange={e=>onUpdate({...it,specsSnapshot:{...sp,lsDimSide2Top:e.target.value}})} /></label><label><span>Side1 Bot</span><input className="input" value={sp.lsDimSide1Bottom||''} onChange={e=>onUpdate({...it,specsSnapshot:{...sp,lsDimSide1Bottom:e.target.value}})} /></label><label><span>Side2 Bot</span><input className="input" value={sp.lsDimSide2Bottom||''} onChange={e=>onUpdate({...it,specsSnapshot:{...sp,lsDimSide2Bottom:e.target.value}})} /></label><label><span>Height</span><input className="input" value={sp.lsDimHeight||''} onChange={e=>onUpdate({...it,specsSnapshot:{...sp,lsDimHeight:e.target.value}})} /></label></>); if(sh==='square'||sh==='rectangular') return (<><label><span>Side A</span><input className="input" value={sp.lsDimSideA||''} onChange={e=>onUpdate({...it,specsSnapshot:{...sp,lsDimSideA:e.target.value}})} /></label><label><span>Side B</span><input className="input" value={sp.lsDimSideB||''} onChange={e=>onUpdate({...it,specsSnapshot:{...sp,lsDimSideB:e.target.value}})} /></label><label><span>Height</span><input className="input" value={sp.lsDimHeight||''} onChange={e=>onUpdate({...it,specsSnapshot:{...sp,lsDimHeight:e.target.value}})} /></label></>); if(sh==='custom') return <label><span>Custom dims</span><input className="input" value={sp.lsDimCustom||''} onChange={e=>onUpdate({...it,specsSnapshot:{...sp,lsDimCustom:e.target.value}})} /></label>; return null; })()}</SpecsSection>
+              <SpecsSection title="Extras">
+                <label><span>Trim</span><input className="input" value={it.specsSnapshot?.lsTrim||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,lsTrim:e.target.value}})} /></label>
+                <label><span>Diffuser</span><input className="input" value={it.specsSnapshot?.lsDiffuser||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,lsDiffuser:e.target.value}})} /></label>
+                <label><span>Show Pricing Table</span><input type="checkbox" checked={it.specsSnapshot?.showShadePricing==='yes'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,showShadePricing:e.target.checked?'yes':''}})} /></label>
+              </SpecsSection>
+              <div style={{gridColumn:'1 / -1',fontSize:11,color:'#6b7280',marginTop:-4}}>Auto price: mayor dimensión → bucket → material (+diffuser/trim).</div>
             </div>
           )}
         </div>
@@ -258,6 +306,8 @@ function ItemRow({ it, products, onUpdate, onRemove }) {
   );
 }
 
+const _OriginalItemRow = ItemRow;
+function ItemRowWithAutoPricing(props){ const { it, onUpdate } = props; useEffect(()=>{ if(it.autoPrice===false) return; if(it.type==='product') return; const price=autoPriceForItem(it); if(price && Number(it.price)!==price) onUpdate({ ...it, price, autoPrice:true }); },[it.type,it.specsSnapshot?.categoria,it.specsSnapshot?.sockets,it.specsSnapshot?.ulListed,it.specsSnapshot?.lsShape,it.specsSnapshot?.lsMaterial,it.specsSnapshot?.lsTrim,it.specsSnapshot?.lsDiffuser,it.specsSnapshot?.lsDimDiameter,it.specsSnapshot?.lsDimHeight,it.specsSnapshot?.lsDimTop,it.specsSnapshot?.lsDimBottom,it.specsSnapshot?.lsDimSide1Top,it.specsSnapshot?.lsDimSide2Top,it.specsSnapshot?.lsDimSide1Bottom,it.specsSnapshot?.lsDimSide2Bottom,it.specsSnapshot?.lsDimSideA,it.specsSnapshot?.lsDimSideB,it.specsSnapshot?.lsDimCustom,it.autoPrice]); return <_OriginalItemRow {...props} />; }
 /* =================== Página principal =================== */
 export default function Invoices() {
   const [searchParams] = useSearchParams();
@@ -361,6 +411,26 @@ export default function Invoices() {
       )
     );
   }, [invoices, query]);
+
+  // Only allow sorting by number, client, date. Default number desc.
+  const [sort, setSort] = useState({ key: 'number', dir: 'desc' });
+  const sorted = useMemo(()=> {
+    const arr=[...filtered]; const { key, dir } = sort; const mul = dir==='asc'?1:-1;
+    arr.sort((a,b)=> {
+      let av,bv;
+      if(key==='number'){ av=a.number; bv=b.number; }
+      else if(key==='client'){ av=a.clientName||''; bv=b.clientName||''; }
+      else if(key==='date'){ av=a.date||''; bv=b.date||''; }
+      else return 0; // ignore other columns
+      if(av==null) av=''; if(bv==null) bv='';
+      const an=Number(av); const bn=Number(bv);
+      if(!isNaN(an)&&!isNaN(bn) && av!=='' && bv!=='') return (an-bn)*mul;
+      return String(av).localeCompare(String(bv))*mul;
+    });
+    return arr;
+  },[filtered, sort]);
+  function toggleSort(k){ if(!['number','client','date'].includes(k)) return; setSort(s=> s.key===k? { key:k, dir:s.dir==='asc'?'desc':'asc'} : { key:k, dir:'asc'}); }
+  const ind = k => ['number','client','date'].includes(k)? (sort.key===k? (sort.dir==='asc'?'▲':'▼') : '↕') : '';
 
   // Totales (idéntico a Estimates)
   const totals = useMemo(() => {
@@ -467,33 +537,8 @@ export default function Invoices() {
       items: f.items.map((it, idx) => (idx === i ? patch : it)),
     }));
   }
-  function addItem() {
-    setForm((f) => ({
-      ...f,
-      items: [
-        ...f.items,
-        {
-          id: uid(),
-          type: "custom",
-          description: "",
-          qty: 1,
-          price: 0,
-          productId: null,
-          imageUrl: "",
-          specsSnapshot: {
-            dimensions: { w: "", h: "", d: "", unit: "in" },
-            material: "",
-            finish: "",
-            voltage: "",
-            wattage: "",
-            socket: "",
-            sockets: "",
-          },
-          notes: "",
-        },
-      ],
-    }));
-  }
+  function blankItem(){ return { id:uid(), type:'custom', description:'', qty:1, price:0, productId:null, imageUrl:'', specsSnapshot:{ dimensions:{ w:'',h:'',d:'',unit:'in'}, material:'', finish:'', voltage:'', wattage:'', socket:'', sockets:'', categoria:'', rated:'', ulListed:'', fabrication:'', rewireAmerican:'', retrofitMounting:'', switchDistance:'', adjustableCenterRod:'', cordType:'', keepOverallHeight:'', chainLength:'', chainType:'', canopyAction:'', canopyStyle:'', candleSleeveMaterial:'', candleSleeveHeight:'', finishCode:'', finishWithLacquer:'', finishNoLacquer:'', matchColorBody:'', showShadePricing:'' }, notes:'' }; }
+  function addItem(){ setForm(f=> ({ ...f, items:[...f.items, blankItem()] })); }
   function removeItem(i) {
     setForm((f) => ({ ...f, items: f.items.filter((_, idx) => idx !== i) }));
   }
@@ -596,9 +641,9 @@ export default function Invoices() {
           <thead>
             <tr>
               <th>Photo</th>
-              <th>#</th>
-              <th>Date</th>
-              <th>Client</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('number')}>Number {ind('number')}</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('date')}>Date {ind('date')}</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('client')}>Client {ind('client')}</th>
               <th>Total</th>
               <th>Status</th>
               <th>Sidemark</th>
@@ -609,7 +654,7 @@ export default function Invoices() {
             </tr>
           </thead>
           <tbody>
-            {filtered.map((r) => {
+            {sorted.map((r) => {
               // calcular totales desde el snapshot del invoice
               const items = Array.isArray(r.items) ? r.items : [];
       const firstImg = items.find(it=>it.imageUrl)?.imageUrl || items[0]?.imageUrl || "";
@@ -657,7 +702,7 @@ export default function Invoices() {
                 </tr>
               );
             })}
-            {!filtered.length && (
+            {!sorted.length && (
               <tr>
                 <td colSpan={11} style={{ textAlign: "center", padding: 20 }}>
                   No invoices
@@ -670,7 +715,7 @@ export default function Invoices() {
 
       {open && (
         <div className="modal-backdrop" onClick={() => setOpen(false)}>
-          <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
+          <div className="modal modal-wide estimates-modal" onClick={(e) => e.stopPropagation()}>
             {/* Head */}
             <div className="modal-head">
               <strong>{edit ? "Edit invoice" : "New invoice"}</strong>
@@ -781,14 +826,16 @@ export default function Invoices() {
                   </div>
                 </div>
                 <div className="items-list">
-                  {form.items.map((it, i) => (
-                    <ItemRow
-                      key={it.id || i}
+                  {form.items.map((it,i)=> (
+                    <ItemRowWithAutoPricing
+                      key={it.id||i}
                       it={it}
                       i={i}
                       products={products}
-                      onUpdate={(val)=>upsertItem(i, val)}
+                      onUpdate={(val)=>upsertItem(i,val)}
                       onRemove={()=>removeItem(i)}
+                      onAddBlank={()=> setForm(f=>{ const items=f.items.slice(); items.splice(i+1,0, blankItem()); return {...f, items}; })}
+                      onClear={()=> setForm(f=>{ const items=f.items.slice(); items[i]= blankItem(); return {...f, items}; })}
                     />
                   ))}
                 </div>
