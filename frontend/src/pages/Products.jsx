@@ -105,17 +105,25 @@ export default function Products() {
 
   function addBom(compId, qty) {
     if (!compId) return;
+    // Normaliza a número para coincidir con ids numéricos del backend
+    const cidNum = isNaN(Number(compId)) ? compId : Number(compId);
     setForm(f => {
       const q = Number(qty) || 1;
-      const exists = f.bom.find(b => b.componentId === compId);
+      const exists = f.bom.find(b => String(b.componentId) === String(cidNum));
       if (exists) {
-        return { ...f, bom: f.bom.map(b => b.componentId === compId ? { ...b, qty: (Number(b.qty) || 0) + q } : b) };
+        return {
+          ...f,
+            bom: f.bom.map(b => String(b.componentId) === String(cidNum)
+              ? { ...b, qty: (Number(b.qty) || 0) + q }
+              : b)
+        };
       }
-      return { ...f, bom: [...f.bom, { componentId: compId, qty: q }] };
+      return { ...f, bom: [...f.bom, { componentId: cidNum, qty: q }] };
     });
   }
   function delBom(compId) {
-    setForm(f => ({ ...f, bom: f.bom.filter(b => b.componentId !== compId) }));
+    const cidNum = isNaN(Number(compId)) ? compId : Number(compId);
+    setForm(f => ({ ...f, bom: f.bom.filter(b => String(b.componentId) !== String(cidNum)) }));
   }
 
   async function onSave() {
@@ -152,13 +160,29 @@ export default function Products() {
           </thead>
           <tbody>
             {filtered.map(r => (
-              <tr key={r.id}>
-                <td>{r.image ? <img alt="" className="thumb" src={toFileUrl(r.image)} /> : "-"}</td>
+              <tr
+                key={r.id}
+                onClick={() => openEdit(r)}
+                style={{ cursor: 'pointer' }}
+                title="Click to view / edit"
+              >
+                <td>
+                  {r.image ? (
+                    <img
+                      alt=""
+                      className="thumb"
+                      src={toFileUrl(r.image)}
+                      onClick={e => e.stopPropagation()} // prevent opening modal when clicking the image
+                    />
+                  ) : (
+                    "-"
+                  )}
+                </td>
                 <td>{r.name}</td>
                 <td>{r.sku}</td>
                 <td>${Number(r.price || 0).toFixed(2)}</td>
                 <td>{Array.isArray(r.bom) ? r.bom.length : 0}</td>
-                <td style={{ whiteSpace: "nowrap", display:'flex',gap:4 }}>
+                <td style={{ whiteSpace: "nowrap", display:'flex',gap:4 }} onClick={e => e.stopPropagation()}>
                   <button className="btn small" title="Edit" onClick={() => openEdit(r)}>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
                   </button>
@@ -189,7 +213,16 @@ export default function Products() {
                     width: 280, height: 260, border: "1px solid #ddd", borderRadius: 8,
                     overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center", background: "#fafafa"
                   }}>
-                    {form.image ? <img className="thumb" style={{ maxWidth: "100%", maxHeight: "100%" }} src={toFileUrl(form.image)} alt="preview" /> : <span style={{ color: "#999" }}>No image</span>}
+                    {form.image ? (
+                      <img
+                        className="thumb"
+                        style={{ width: "100%", height: "100%", objectFit: "contain" }}
+                        src={toFileUrl(form.image)}
+                        alt="preview"
+                      />
+                    ) : (
+                      <span style={{ color: "#999" }}>No image</span>
+                    )}
                   </div>
                   <div style={{ marginTop: 8 }}>
                     <label className="btn">
@@ -283,7 +316,7 @@ export default function Products() {
                     <thead><tr><th>Component</th><th>Qty</th><th>Cost</th><th>Subtotal</th><th></th></tr></thead>
                     <tbody>
                       {form.bom.map(b => {
-                        const c = components.find(x => x.id === b.componentId);
+                        const c = components.find(x => String(x.id) === String(b.componentId));
                         const cost = Number(c?.cost) || 0;
                         const qty = Number(b.qty) || 0;
                         return (
