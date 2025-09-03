@@ -1,1 +1,0 @@
-import{j as e}from"./index-32Lq4_eB.js";function o({title:a="Page"}){return e.jsxs("div",{className:"card",children:[e.jsx("h2",{children:a}),e.jsx("p",{children:"Coming soon. (Se deja placeholder para que no rompa mientras implementamos la lógica.)"})]})}export{o as default};
