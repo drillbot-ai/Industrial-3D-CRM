@@ -92,8 +92,17 @@ router.get('/export/html', async (req,res)=>{
 
     const { titleFont, bodyFont, subtitleFont, accentFont } = resolveFonts(settings);
     const colors = resolveColorVars(settings);
-    const totalItems = filtered.filter(i=>i.type==='item').length;
-    const totalVisits = filtered.filter(i=>i.type==='visit').length;
+    // Counts strictly based on what will be rendered as item rows (exclude visit markers)
+  // Treat every non-visit entry as an item row (since we render a row for anything not type==='visit')
+    const totalVisits = filtered.reduce((n,it)=> n + ((it && String(it.type).toLowerCase()==='visit')?1:0), 0);
+    // Count ONLY rows that will actually display a UL # in first column: non-visit + has number/ulNumber
+    const totalItems = filtered.reduce((n,it)=>{
+      if(!it) return n;
+      const isVisit = String(it.type||'').toLowerCase()==='visit';
+      if(isVisit) return n;
+      const num = (it.number || it.ulNumber || '').toString().trim();
+      return n + (num ? 1 : 0);
+    }, 0);
 
     const rowsHtml = filtered.map(it=>{
       if(it.type==='visit'){
@@ -137,7 +146,7 @@ router.get('/export/html', async (req,res)=>{
   <div class="card"><h3>Company Info</h3><div style="font-size:12px;line-height:1.4;">${(settings.company||settings.legalName)?`<div style='font-weight:700;font-size:13px;'>${settings.company||settings.legalName}</div>`:''}${[settings.addressLine1, settings.addressLine2].filter(Boolean).length?`<div>${[settings.addressLine1, settings.addressLine2].filter(Boolean).join(', ')}</div>`:''}${[settings.city, settings.state, settings.zip].filter(Boolean).length?`<div>${[settings.city, settings.state, settings.zip].filter(Boolean).join(', ')}</div>`:''}${settings.phone?`<div>${settings.phone}</div>`:''}${settings.email?`<div>${settings.email}</div>`:''}${settings.website?`<div>${settings.website}</div>`:''}</div></div>
         <div class="card"><h3>Export Info</h3>
           <div style="font-size:13px;">Mode: <strong>${mode==='all'?'All Items':'Since Last Visit'}</strong></div>
-          <div style="font-size:13px;margin-top:4px;">Items: <strong>${totalItems}</strong></div>
+          <div style="font-size:13px;margin-top:4px;">Items (shown): <strong>${totalItems}</strong></div>
           <div style="font-size:13px;margin-top:4px;">Visit markers: <strong>${totalVisits}</strong></div>
         </div>
       </div>
