@@ -9,6 +9,7 @@ import path from 'path';
 import { readJson, writeJson, nextId } from '../util/db.js';
 import { generateNextNumber } from "../util/numbering.js";
 import { fontAssets, resolveFonts, resolveColorVars } from "../util/typography.js";
+import { formatDateOut } from "../util/dateFormat.js";
 
 console.log('[load] purchaseorders router module loaded');
 export default function purchaseOrdersRouter({ DATA_DIR }) {
@@ -67,9 +68,38 @@ export default function purchaseOrdersRouter({ DATA_DIR }) {
   async function loadSettings(){ return await readJson(SETTINGS_FILE, {}); }
 
   function poHtml(po, settings){
+    // Unified layout + typography (mirrors Orders / Estimates / Invoices)
     const { titleFont, bodyFont, subtitleFont, accentFont } = resolveFonts(settings);
     const colors = resolveColorVars(settings);
-    function css(){return `:root{--line:${colors.borderColor};--muted:${colors.textMutedColor};--brand:${colors.brandColor};--accent:${colors.accentColor};--bg:${colors.backgroundColor};--surface:${colors.surfaceColor};--ink:${colors.textColor};}*{box-sizing:border-box}body{margin:0;font-family:${bodyFont};background:var(--bg);color:var(--ink);}header{display:flex;justify-content:space-between;align-items:flex-start;gap:32px;padding-bottom:16px;border-bottom:2px solid var(--line);}h1,h2,h3{font-family:${titleFont};}table{border-collapse:collapse;width:100%;}th,td{padding:10px 8px;vertical-align:top;font-size:13px;}th{background:var(--surface);border-bottom:1px solid var(--line);text-align:left;letter-spacing:.05em;text-transform:uppercase;font-size:11px;color:var(--brand);font-family:${titleFont};font-weight:600;}td{border-bottom:1px solid var(--line);} .wrap{width:900px;max-width:100%;margin:24px auto;padding:24px;background:var(--surface);} .badge{display:inline-block;padding:3px 10px;border-radius:999px;background:var(--accent);color:#fff;font-size:12px;letter-spacing:.05em;font-family:${accentFont};} .card{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--surface);} .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px;} .muted{color:var(--muted);font-size:12px;} .right{text-align:right} .center{text-align:center} .thumb{width:120px;height:120px;object-fit:contain;border:1px solid var(--line);border-radius:8px;background:#fff;} footer{margin-top:40px;font-size:11px;color:var(--muted);border-top:1px solid var(--line);padding-top:16px;} .totals-table td{padding:6px 0;font-size:13px;} .totals-table tr td:first-child{color:var(--ink);} .totals-table tr:last-child td{border-bottom:none;} .section-title{margin:0 0 8px 0;font-size:13px;font-family:${subtitleFont};letter-spacing:.06em;text-transform:uppercase;color:var(--brand);} .summary-strong{font-weight:600;} .balance{font-size:16px;font-weight:700;} .payments-table th, .payments-table td{font-size:12px;} @media print {.wrap{margin:0;padding:16px;} .card{page-break-inside:avoid;}}`;}
+    function cssBase(){return `:root{--line:${colors.borderColor};--muted:${colors.textMutedColor};--brand:${colors.brandColor};--accent:${colors.accentColor};--bg:${colors.backgroundColor};--surface:${colors.surfaceColor};--ink:${colors.textColor};}
+*{box-sizing:border-box}
+body{margin:0;font-family:${bodyFont};background:var(--bg);color:var(--ink);}
+.wrap{width:900px;max-width:100%;margin:24px auto;padding:24px;background:var(--surface);}
+header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;border-bottom:2px solid var(--line);padding-bottom:16px;}
+.company-name{font-size:2.2rem;font-weight:900;letter-spacing:1px;font-family:${titleFont};color:var(--brand);}
+.doc-title{font-size:1.5rem;font-weight:700;font-family:${titleFont};color:var(--brand);}
+ h3{margin:0 0 8px 0;font-size:14px;letter-spacing:.06em;text-transform:uppercase;font-family:${subtitleFont};color:var(--brand);}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px;}
+.card{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--surface);}
+table.items{width:100%;border-collapse:collapse;margin-top:20px;}
+table.items th,table.items td{border-bottom:1px solid var(--line);padding:10px 8px;vertical-align:top;font-size:13px;}
+table.items th{text-align:left;letter-spacing:.06em;text-transform:uppercase;font-weight:600;font-family:${titleFont};color:var(--brand);background:var(--surface);font-size:11px;}
+.thumb{width:120px;height:120px;object-fit:contain;border:1px solid var(--line);border-radius:8px;background:#fff;}
+.right{text-align:right}.center{text-align:center}
+.badge{display:inline-block;padding:3px 10px;border-radius:999px;background:var(--accent);color:#fff;font-size:12px;letter-spacing:.05em;font-family:${accentFont};}
+.muted{color:var(--muted);font-size:12px;}
+footer{margin-top:32px;font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:16px;}
+.totals-table{width:100%;border-collapse:collapse;}
+.totals-table td{padding:6px 0;font-size:13px;border-bottom:1px solid var(--line);} 
+.totals-table tr:last-child td{border-bottom:none;}
+.balance{font-size:16px;font-weight:700;}
+.payments-table{width:100%;border-collapse:collapse;}
+.payments-table th,.payments-table td{padding:6px 4px;border-bottom:1px solid var(--line);font-size:12px;text-align:left;}
+.payments-table th.right,.payments-table td.right{text-align:right;}
+@media print{.wrap{margin:0;padding:16px;} .card{page-break-inside:avoid;}}
+`;}
+    
+    // --- helper for image cell (unchanged) ---
     function imgCell(url){ if(!url) return `<div class='thumb' style='display:flex;align-items:center;justify-content:center;color:#999;font-size:10px'>No image</div>`; const src = (url.startsWith('http')||url.startsWith('data:'))? url : `http://localhost:4000/${url.replace(/^\/+/,'')}`; return `<img class='thumb' src='${src}' />`; }
     const totals = computeTotals(po);
     const itemsRows = (po.items||[]).map(it=> {
@@ -111,7 +141,7 @@ export default function purchaseOrdersRouter({ DATA_DIR }) {
       return lines.join('');
     })();
 
-    const paymentsRows = (Array.isArray(po.payments)? po.payments: []).map(p=> `<tr><td>${p.id||''}</td><td>${p.date||''}</td><td>${p.type||''}</td><td>${p.description||''}</td><td class='right'>$${Number(p.amount||0).toFixed(2)}</td></tr>`).join('') || `<tr><td colspan='5' class='muted'>No payments</td></tr>`;
+  const paymentsRows = (Array.isArray(po.payments)? po.payments: []).map(p=> `<tr><td>${p.id||''}</td><td>${formatDateOut(p.date, settings)}</td><td>${p.type||''}</td><td>${p.description||''}</td><td class='right'>$${Number(p.amount||0).toFixed(2)}</td></tr>`).join('') || `<tr><td colspan='5' class='muted'>No payments</td></tr>`;
 
     const summaryHtml = `<table class='totals-table' style='width:100%;'>
       <tr><td>Subtotal</td><td class='right'>$${totals.subtotal.toFixed(2)}</td></tr>
@@ -126,27 +156,27 @@ export default function purchaseOrdersRouter({ DATA_DIR }) {
     const terms = (settings.terms && (settings.terms.purchase || settings.terms.order || settings.terms.invoice || settings.terms.estimate)) || '';
 
     const sloganHtml = settings.slogan ? `<div style='font-size:12px;color:#555;margin-top:4px;'>${settings.slogan}</div>` : '';
-  return `<!doctype html><html><head><meta charset='utf-8'/><title>PO ${po.number}</title><meta name='viewport' content='width=device-width,initial-scale=1'/>${fontAssets(settings)}<style>${css()}</style></head><body><div class='wrap'>
+  return `<!doctype html><html><head><meta charset='utf-8'/><title>PO ${po.number}</title><meta name='viewport' content='width=device-width,initial-scale=1'/>${fontAssets(settings)}<style>${cssBase()}</style></head><body><div class='wrap'>
       <header>
         <div style='flex:1;min-width:220px;'>
-          ${settings.logoUrl?`<img src='${settings.logoUrl}' style='height:54px;object-fit:contain' />`:''}
-      <div style='font-size:2rem;font-weight:900;font-family:${titleFont};margin-top:6px;color:var(--brand);'>${settings.company || settings.legalName || ''}</div>
+            ${settings.logoUrl?`<img src='${settings.logoUrl}' style='height:54px;object-fit:contain' />`:''}
+            <div class='company-name' style='margin-top:6px;'>${settings.company || settings.legalName || ''}</div>
           ${sloganHtml}
         </div>
-        <div style='text-align:right;min-width:220px;'>
-      <div style='font-size:1.5rem;font-weight:700;font-family:${titleFont};letter-spacing:.05em;color:var(--brand);'>Purchase Order</div>
+          <div style='text-align:right;min-width:220px;'>
+            <div class='doc-title'>Purchase Order</div>
           <div style='margin-top:4px'>No. <span class='badge'>${po.number}</span></div>
-          <div style='margin-top:6px'>Date: <strong>${po.date||''}</strong></div>
-          ${po.expectedDate?`<div style='margin-top:4px'>Expected: <strong>${po.expectedDate}</strong></div>`:''}
+          <div style='margin-top:6px'>Date: <strong>${formatDateOut(po.date, settings)}</strong></div>
+          ${po.expectedDate?`<div style='margin-top:4px'>Expected: <strong>${formatDateOut(po.expectedDate, settings)}</strong></div>`:''}
           ${po.status?`<div style='margin-top:6px'>Status: <strong>${po.status}</strong></div>`:''}
           ${po.createdBy?`<div style='margin-top:6px;font-size:12px;'>Created by: <strong>${po.createdBy}</strong></div>`:''}
         </div>
       </header>
       <div class='grid-2'>
         <div class='card'><h3 class='section-title'>Bill To</h3>${vendorHtml}</div>
-        <div class='card'><h3 class='section-title'>Company Info</h3>${companyInfo}</div>
+  <div class='card'><h3 class='section-title'>Company Info</h3><div>${companyInfo.replace('<strong','<strong').replace(/<div><strong>(.*?)<\/strong><\/div>/,'<div><strong>$1</strong></div>')}</div></div>
       </div>
-      <table style='width:100%;margin-top:20px;'>
+      <table class='items'>
         <thead><tr><th style='width:130px'>Photo</th><th>Description</th><th style='width:80px' class='center'>Qty</th><th style='width:100px' class='right'>Unit Price</th><th style='width:120px' class='right'>Subtotal</th></tr></thead>
         <tbody>${itemsRows}</tbody>
       </table>

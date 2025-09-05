@@ -6,6 +6,7 @@ import { readJson, writeJson, nextId } from "../util/db.js";
 import { generateNextNumber } from "../util/numbering.js";
 import puppeteer from "puppeteer";
 import { fontAssets, resolveFonts, resolveColorVars } from "../util/typography.js";
+import { formatDateOut } from "../util/dateFormat.js";
 
 /**
  * Acepta `app` (legacy) o { DATA_DIR } (flex).
@@ -72,43 +73,9 @@ export default function estimatesRouter(arg) {
     return { subtotal, discount, shipping, base, tax, total, deposit, balance };
   }
 
-  function css() {
-    return `
-      :root {
-        --ink: #111;
-        --muted: #6b7280;
-        --line: #e5e7eb;
-        --brand: #111827;
-        --accent: #c4a962;
-      }
-      * { box-sizing: border-box; }
-      body { margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji"; color: var(--ink); }
-      .wrap { width: 900px; margin: 24px auto; padding: 24px; }
-      header { display:flex; align-items:center; gap:16px; border-bottom: 2px solid var(--line); padding-bottom: 16px; }
-      header .brand { flex:1; }
-      header h1 { margin:0; font-size: 22px; letter-spacing: .08em; color: var(--brand); }
-      header .meta { text-align:right; font-size:14px; }
-      .muted { color: var(--muted); }
-      .grid { display:grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top:16px; }
-      .card { border:1px solid var(--line); border-radius: 12px; padding: 14px; }
-      h3 { margin:0 0 8px 0; font-size: 14px; letter-spacing:.06em; text-transform: uppercase; color: var(--brand);}
-      .billto { font-size:14px; line-height:1.4; }
-      .company { font-size:14px; line-height:1.4; }
-      table.items { width:100%; border-collapse:collapse; margin-top:18px; }
-      table.items th, table.items td { border-bottom:1px solid var(--line); padding:10px 8px; vertical-align:top; font-size:14px; }
-      table.items th { text-align:left; letter-spacing:.06em; text-transform: uppercase; color:var(--brand); font-weight:600; }
-  .thumb { width: 140px; height: 140px; object-fit: contain; background:#fff; border-radius:8px; border:1px solid var(--line); }
-      .specs { color:var(--muted); font-size:12px; margin-top:4px; line-height:1.3; white-space:pre-wrap }
-      .notes { font-size:13px; margin-top:6px; white-space: pre-wrap; }
-      .right { text-align:right; }
-      .summary { width: 380px; margin-left: auto; margin-top: 16px; border:1px solid var(--line); border-radius:12px; }
-      .summary table { width:100%; border-collapse:collapse; }
-      .summary td { padding:10px 12px; border-bottom:1px solid var(--line); font-size:14px; }
-      .summary .total td { font-weight:700; background:#fafafa; }
-      footer { margin-top:22px; font-size:12px; color:var(--muted); border-top:1px solid var(--line); padding-top:16px; }
-      .badge { display:inline-block; padding:2px 8px; border-radius:999px; background:#f3f4f6; color:#111; font-size:12px; }
-      .accent { color: var(--accent); }
-    `;
+  // Base CSS alineado con Orders (mismo layout y clases principales)
+  function cssBase() {
+    return `:root {--ink:#111;--muted:#6b7280;--line:#e5e7eb;--brand:#111827;--accent:#c4a962;}*{box-sizing:border-box}body{margin:0;color:var(--ink);background:#fff;} .wrap{width:900px;margin:24px auto;padding:24px;background:#fff;}header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;border-bottom:2px solid var(--line);padding-bottom:16px;} .company-name{font-size:2.2rem;font-weight:900;letter-spacing:1px;} .doc-title{font-size:1.5rem;font-weight:700;} h3{margin:0 0 8px 0;font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:var(--brand);} .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px;} .card{border:1px solid var(--line);border-radius:12px;padding:14px;background:#fff;} .billto,.company{font-size:14px;line-height:1.4;} table.items{width:100%;border-collapse:collapse;margin-top:18px;} table.items th,table.items td{border-bottom:1px solid var(--line);padding:10px 8px;vertical-align:top;font-size:14px;} table.items th{text-align:left;letter-spacing:.06em;text-transform:uppercase;color:var(--brand);font-weight:600;background:#fff;} .thumb{width:120px;height:120px;object-fit:contain;border-radius:8px;border:1px solid var(--line);background:#fff;} .specs{color:var(--muted);font-size:12px;margin-top:4px;line-height:1.3;white-space:pre-wrap;} .notes{font-size:13px;margin-top:6px;white-space:pre-wrap;} .right{text-align:right;} .center{text-align:center;} .summary{width:420px;margin-left:auto;margin-top:16px;border:1px solid var(--line);border-radius:12px;} .summary table{width:100%;border-collapse:collapse;} .summary td{padding:10px 12px;border-bottom:1px solid var(--line);font-size:14px;} .summary tr:last-child td{border-bottom:none;} .summary .total td{font-weight:700;background:#fafafa;} .badge{display:inline-block;padding:3px 10px;border-radius:999px;background:#f3f4f6;color:#111;font-size:12px;} footer{margin-top:22px;font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:16px;}`;
   }
 
   async function html(estimate, settings, { mode = "client", DATA } = {}) {
@@ -147,45 +114,9 @@ export default function estimatesRouter(arg) {
     ].filter(l => l && String(l).trim().length > 0);
     const billTo = billToLines.map((l, i) => i === 0 ? `<strong>${l}</strong>` : l).join("<br>");
 
-    function fontAssets(settings){
-      const map = {
-        'Cinzel':'Cinzel:wght@400;500;600;700;900', 'Merriweather':'Merriweather:wght@300;400;700',
-        'Playfair Display':'Playfair+Display:wght@400;500;600;700', 'Libre Baskerville':'Libre+Baskerville:wght@400;700',
-        'Cormorant Garamond':'Cormorant+Garamond:wght@400;500;600;700', 'Inter':'Inter:wght@300;400;500;600;700',
-        'Roboto':'Roboto:wght@300;400;500;700', 'Lato':'Lato:wght@300;400;700', 'Source Sans 3':'Source+Sans+3:wght@300;400;600;700',
-        'Montserrat':'Montserrat:wght@400;500;600;700', 'Poppins':'Poppins:wght@400;500;600;700', 'Raleway':'Raleway:wght@300;400;500;600;700',
-        'Nunito':'Nunito:wght@300;400;600;700', 'Open Sans':'Open+Sans:wght@300;400;600;700'
-      };
-      const raw = [settings.fontTitle, settings.fontSubtitle, settings.fontBody, settings.fontAccent].filter(Boolean);
-      const baseNames = [...new Set(raw.map(f=> (f||'').split(',')[0].replace(/"/g,'').trim()))];
-      const families = baseNames.map(n=> map[n]).filter(Boolean);
-      if(!families.length) return '';
-      return `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?${families.map(f=> 'family='+f).join('&')}&display=swap" rel="stylesheet">`;
-    }
   const { titleFont, bodyFont, subtitleFont, accentFont } = resolveFonts(settings);
   const colorVars = resolveColorVars(settings);
-    const style = `
-      ${fontAssets(settings)}
-      <style>
-        :root { --ink:${colorVars.textColor}; --muted:${colorVars.textMutedColor}; --line:${colorVars.borderColor}; --brand:${colorVars.brandColor}; --accent:${colorVars.accentColor}; --bg:${colorVars.backgroundColor}; --surface:${colorVars.surfaceColor}; }
-        body { font-family: ${bodyFont}; color: var(--ink); margin: 0; background:var(--bg); }
-        .company-name, .estimate-title, h3, .info-block h4, .table th, .desc-title, .notes-block h4, .terms-block h4 { font-family: ${titleFont}; color:var(--ink); }
-        .company-name { font-size: 2.2rem; font-weight: 700; letter-spacing: 1px; color:var(--brand); }
-        .estimate-title { font-size: 1.5rem; font-weight: 600; text-align: right; color:var(--brand); }
-        .info-blocks { display: flex; gap: 16px; margin-bottom: 18px; }
-        .info-block { flex: 1; border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; background: var(--surface); }
-        .info-block h4 { margin: 0 0 8px 0; font-size: 1.05rem; font-weight: 700; letter-spacing: 0.5px; font-family:${subtitleFont}; color:var(--brand); }
-        .info-block strong { font-size: 1.08rem; }
-        .table { width: 100%; border-collapse: collapse; margin-top: 12px; }
-        .table th, .table td { padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
-        .table th { font-size: 1rem; font-weight: 600; color: var(--ink); background: var(--surface); }
-        .table td { font-size: 0.98rem; }
-        .desc-title { font-weight: 600; font-size: 1.05rem; margin-bottom: 2px; font-family:${accentFont}; color:var(--brand); }
-        .desc-specs { font-size: 0.97rem; color: var(--muted); white-space: pre-line; }
-        .notes-block, .terms-block { margin-top: 18px; font-size: 0.98rem; }
-        .notes-block h4, .terms-block h4 { font-size: 1.05rem; font-weight: 700; margin-bottom: 6px; color:var(--brand); }
-      </style>
-    `;
+  const style = `\n${fontAssets(settings)}\n<style>\n:root { --ink:${colorVars.textColor}; --muted:${colorVars.textMutedColor}; --line:${colorVars.borderColor}; --brand:${colorVars.brandColor}; --accent:${colorVars.accentColor}; --bg:${colorVars.backgroundColor}; --surface:${colorVars.surfaceColor}; }\nbody{font-family:${bodyFont};background:var(--bg);color:var(--ink);} .company-name,.doc-title,h3,table.items th{font-family:${titleFont};color:var(--brand);} h3{font-family:${subtitleFont};} .badge{font-family:${accentFont};background:var(--accent);color:#fff;} table.items th,table.items td{border-bottom:1px solid var(--line);} .specs,.notes{font-family:${bodyFont};color:var(--muted);} </style>`;
 
     // Company Info
     // Usa el nombre de la empresa correctamente
@@ -194,13 +125,13 @@ export default function estimatesRouter(arg) {
     const cityStateZip = [s.city, s.state, s.zip].filter(Boolean).join(", ");
     // Company summary block (only required fields: name, address, city/state/zip, phone)
     const summaryBlock = `
-  <div style=\"font-size:1.2em;font-weight:700;font-family:${titleFont};color:var(--brand);\">${companyLine || ''}</div>
-      ${addressLine ? `<div>${addressLine}</div>` : ''}
-      ${cityStateZip ? `<div>${cityStateZip}</div>` : ''}
-      ${s.phone ? `<div>${s.phone}</div>` : ''}
-      ${s.email ? `<div>${s.email}</div>` : ''}
-      ${s.website ? `<div>${s.website}</div>` : ''}
-    `;
+    <div style=\"font-size:1.2em;font-weight:700;font-family:${titleFont};color:var(--brand);\">${companyLine || ''}</div>
+        ${addressLine ? `<div>${addressLine}</div>` : ''}
+        ${cityStateZip ? `<div>${cityStateZip}</div>` : ''}
+        ${s.phone ? `<div>${s.phone}</div>` : ''}
+        ${s.email ? `<div>${s.email}</div>` : ''}
+        ${s.website ? `<div>${s.website}</div>` : ''}
+      `;
 
     function specLines(sp) {
       if (!sp) return "";
@@ -361,99 +292,41 @@ export default function estimatesRouter(arg) {
   const sloganHtml = s.slogan ? `<div style="font-size:12px;color:#555;margin-top:4px;">${s.slogan}</div>` : '';
   const createdByHtml = estimate.createdBy ? `<div style='margin-top:6px;font-size:12px;'>Created by: <strong>${estimate.createdBy}</strong></div>` : '';
   return `
-<!doctype html>
-<html>
-<head>
-<meta charset="utf-8" />
-<title>${estimate.number || "Estimate"}</title>
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<style>${css()}</style>
-${style}
-</head>
-<body>
-  <div class="wrap">
-    <header style="display:flex;justify-content:space-between;align-items:flex-start;gap:32px;">
-      <div style="flex:1;min-width:220px;">
-        ${s.logoUrl ? `<img src="${s.logoUrl}" style="height:54px;object-fit:contain" />` : ""}
-  <div style="font-size:2.2em;font-weight:900;margin-top:8px;font-family:${titleFont};color:var(--brand);">${companyLine}</div>
-        ${sloganHtml}
-      </div>
-      <div style="text-align:right;min-width:220px;">
-  <div style="font-size:1.5em;font-weight:700;font-family:${titleFont};color:var(--brand);">Estimate</div>
-        <div style="margin-top:4px;">${estimate.number ? `<span class=\"badge\">${estimate.number}</span>` : ""}</div>
-        <div style="margin-top:6px;">Date: <strong>${estimate.date || ""}</strong></div>
-        ${createdByHtml}
-      </div>
-    </header>
-
-    <div style="display:flex; gap:18px; margin-top:16px;">
-  <div class="card" style="flex:1;background:#fff;">
-  <h3>Bill To</h3>
-        <div class="billto">${billTo}</div>
+<!doctype html><html><head><meta charset="utf-8" /><title>${estimate.number || 'Estimate'}</title><meta name="viewport" content="width=device-width,initial-scale=1" /><style>${cssBase()}</style>${style}</head><body><div class="wrap">
+<header>
+  <div class="brand" style="flex:1;min-width:220px;">
+    ${s.logoUrl ? `<img src="${s.logoUrl}" style="height:54px;object-fit:contain" />` : ''}
+    <div class="company-name" style="margin-top:8px;">${companyLine || ''}</div>
+    ${sloganHtml}
   </div>
-  <div class="card" style="flex:1;background:#fff;">
-  <h3>Company Info</h3>
-        <div class="company">${summaryBlock}</div>
-      </div>
-    </div>
-
-    <table class="items">
-      <thead>
-        <tr>
-          <th style="width:150px">Photo</th>
-          <th>Description</th>
-          <th class="right" style="width:90px">Qty</th>
-          <th class="right" style="width:100px">Unit Price</th>
-          <th class="right" style="width:120px">Subtotal</th>
-        </tr>
-      </thead>
-      <tbody>${items.map(it => {
-        const raw = it.imageUrl || "";
-        let src = raw;
-        if (raw && !(raw.startsWith('http') || raw.startsWith('data:'))) {
-          // asegurar prefijo host y quitar /api si se añadió
-            const cleaned = raw.replace(/^\/+/,'');
-            src = `http://localhost:4000/${cleaned}`;
-        }
-        const dyn = dynamicFixtureLines(it);
-        return `
-        <tr>
-          <td>
-            ${raw ? `<img class="thumb" src="${src}" alt="">` : `<div class=\"thumb\" style=\"display:flex;align-items:center;justify-content:center;color:#999;background:#fafafa\">No image</div>`}
-          </td>
-          <td>
-            <div><strong>${it.description || it.name || (it.type === "product" ? "Product" : "Custom item")}</strong></div>
-            <div class="specs">${specLines(it.specsSnapshot || {})}</div>
-            ${dyn ? `<div class="notes" style="margin-top:6px;white-space:pre-line">${dyn}</div>`: ''}
-            ${it.notes ? `<div class="notes" style="margin-top:6px;">${it.notes}</div>` : ""}
-          </td>
-          <td class="right">${Number(it.qty || 0)}</td>
-          <td class="right">$${Number(it.price || 0).toFixed(2)}</td>
-          <td class="right">$${((Number(it.qty)||0)*(Number(it.price)||0)).toFixed(2)}</td>
-        </tr>`; }).join("")}
-      </tbody>
-    </table>
-
-    <div style="display:flex; justify-content:flex-end; margin-top:16px;">
-      <div class="summary">
-        <table>
-          <tr><td>Subtotal</td><td class="right">$${subtotal.toFixed(2)}</td></tr>
-          ${discount>0 ? `<tr><td>Discount</td><td class="right">- $${discount.toFixed(2)}</td></tr>`:''}
-          ${shipping>0 ? `<tr><td>Shipping</td><td class="right">$${shipping.toFixed(2)}</td></tr>`:''}
-          ${(estimate.applyTaxes && tax>0) ? `<tr><td>Tax</td><td class="right">$${tax.toFixed(2)}</td></tr>`:''}
-          <tr class="total"><td>Total</td><td class="right accent">$${total.toFixed(2)}</td></tr>
-          ${deposit>0 ? `<tr><td>Deposit</td><td class="right">- $${deposit.toFixed(2)}</td></tr>`:''}
-          <tr><td>Balance</td><td class="right">$${balance.toFixed(2)}</td></tr>
-        </table>
-      </div>
-    </div>
-
-  <div class="card" style="margin-top:16px;background:#fff;"><strong>Notes:</strong><br/>${notesBlock.replace(/\n/g,"<br/>")}</div>
-    <footer>${termsBlock.replace(/\n/g,"<br/>")}</footer>
+  <div class="meta" style="text-align:right;min-width:220px;">
+    <div class="doc-title">Estimate</div>
+    ${estimate.number ? `<div style="margin-top:4px">No. <span class="badge">${estimate.number}</span></div>`:''}
+    <div style="margin-top:6px">Date: <strong>${formatDateOut(estimate.date, settings)}</strong></div>
+    ${createdByHtml}
   </div>
-</body>
-</html>
-    `;
+</header>
+
+<div class="grid">
+  <div class="card"><h3>Bill To</h3><div class="billto">${billTo}</div></div>
+  <div class="card"><h3>Company Info</h3><div class="company">${summaryBlock}</div></div>
+</div>
+
+<table class="items"><thead><tr><th>Photo</th><th>Description</th><th class="center">Qty</th><th class="right">Unit Price</th><th class="right">Subtotal</th></tr></thead><tbody>${items.map(it=>{const raw=it.imageUrl||'';let src=raw;if(raw && !(raw.startsWith('http')||raw.startsWith('data:'))){src=`http://localhost:4000/${raw.replace(/^\/+/, '')}`;} const dyn=dynamicFixtureLines(it);return `<tr><td>${raw?`<img class="thumb" src="${src}" alt=""/>`:`<div class=\"thumb\" style=\"display:flex;align-items:center;justify-content:center;color:#999;background:#fafafa\">No image</div>`}</td><td><div><strong>${it.description||it.name||(it.type==='product'?'Product':'Custom item')}</strong></div><div class="specs">${specLines(it.specsSnapshot||{})}</div>${dyn?`<div class=\"notes\" style=\"margin-top:6px;white-space:pre-line\">${dyn}</div>`:''}${it.notes?`<div class=\"notes\" style=\"margin-top:6px;\">${it.notes}</div>`:''}</td><td class="center">${Number(it.qty||0)}</td><td class="right">$${Number(it.price||0).toFixed(2)}</td><td class="right">$${((Number(it.qty)||0)*(Number(it.price)||0)).toFixed(2)}</td></tr>`;}).join('')}</tbody></table>
+
+<div class="summary"><table><tbody>
+  <tr><td>Subtotal</td><td class="right">$${subtotal.toFixed(2)}</td></tr>
+  ${discount>0?`<tr><td>Discount</td><td class=\"right\">- $${discount.toFixed(2)}</td></tr>`:''}
+  ${shipping>0?`<tr><td>Shipping</td><td class=\"right\">$${shipping.toFixed(2)}</td></tr>`:''}
+  ${(estimate.applyTaxes && tax>0)?`<tr><td>Tax</td><td class=\"right\">$${tax.toFixed(2)}</td></tr>`:''}
+  <tr class="total"><td>Total</td><td class="right">$${total.toFixed(2)}</td></tr>
+  ${deposit>0?`<tr><td>Deposit</td><td class=\"right\">- $${deposit.toFixed(2)}</td></tr>`:''}
+  <tr><td>Balance</td><td class="right">$${balance.toFixed(2)}</td></tr>
+</tbody></table></div>
+
+<div class="card" style="margin-top:16px"><h3 style="margin-top:0">Notes</h3><div class="notes">${notesBlock.replace(/\n/g,'<br/>')}</div></div>
+<footer>${termsBlock.replace(/\n/g,'<br/>')}</footer>
+</div></body></html>`;
   }
   // --------- CRUD ---------
   r.get("/", async (_req, res) => {

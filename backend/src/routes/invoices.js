@@ -5,6 +5,7 @@ import puppeteer from "puppeteer";
 import { readJson, writeJson, nextId } from "../util/db.js";
 import { generateNextNumber } from "../util/numbering.js";
 import { fontAssets, resolveFonts, resolveColorVars } from "../util/typography.js";
+import { formatDateOut } from "../util/dateFormat.js";
 
 /**
  * Invoices Router
@@ -140,26 +141,27 @@ export default function invoicesRouter(app) {
     return `
       :root { --ink:#111; --muted:#6b7280; --line:#e5e7eb; --brand:#111827; --accent:#c4a962; }
       *{ box-sizing:border-box }
-      body{ margin:0; font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial; color:var(--ink); background:#fff; }
+      body{ margin:0; color:var(--ink); background:#fff; }
       .wrap{ width:900px; margin:24px auto; padding:24px; }
       header{ display:flex; align-items:flex-start; justify-content:space-between; gap:16px; border-bottom:2px solid var(--line); padding-bottom:16px; }
-      .company-name{ font-size:2.2rem; font-weight:900; letter-spacing:1px; font-family:'Cinzel',serif; }
-      .doc-title{ font-size:1.5rem; font-weight:700; font-family:'Cinzel',serif; }
+      .company-name{ font-size:2.2rem; font-weight:900; letter-spacing:1px; }
+      .doc-title{ font-size:1.5rem; font-weight:700; }
       .muted{ color:var(--muted) }
       .grid{ display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:16px; }
       .card{ border:1px solid var(--line); border-radius:12px; padding:14px; background:#fff; }
-      h3{ margin:0 0 8px 0; font-size:14px; letter-spacing:.06em; text-transform:uppercase; color:var(--brand); font-family:'Cinzel',serif; }
+      h3{ margin:0 0 8px 0; font-size:14px; letter-spacing:.06em; text-transform:uppercase; color:var(--brand); }
       table.items{ width:100%; border-collapse:collapse; margin-top:18px; }
       table.items th, table.items td{ border-bottom:1px solid var(--line); padding:10px 8px; vertical-align:top; font-size:14px; }
-      table.items th{ text-align:left; letter-spacing:.06em; text-transform:uppercase; color:var(--brand); font-weight:600; font-family:'Cinzel',serif; }
+      table.items th{ text-align:left; letter-spacing:.06em; text-transform:uppercase; color:var(--brand); font-weight:600; }
       .right{ text-align:right } .center{ text-align:center }
-  .thumb{ width:120px; height:120px; object-fit:contain; border-radius:8px; border:1px solid var(--line); background:#fff; }
+      .thumb{ width:120px; height:120px; object-fit:contain; border-radius:8px; border:1px solid var(--line); background:#fff; }
       .specs{ color:var(--muted); font-size:12px; margin-top:4px; line-height:1.3; white-space:pre-wrap }
       .notes{ font-size:13px; margin-top:6px; white-space:pre-wrap }
-      .summary{ width:420px; margin-left:auto; margin-top:16px; border:1px solid var(--line); border-radius:12px; }
-      .summary table{ width:100%; border-collapse:collapse }
-      .summary td{ padding:10px 12px; border-bottom:1px solid var(--line); font-size:14px; }
-      .summary .total td{ font-weight:700; background:#fafafa; }
+  .summary{ width:420px; margin-left:auto; margin-top:16px; border:1px solid var(--line); border-radius:12px; }
+  .summary table{ width:100%; border-collapse:collapse; }
+  .summary td{ padding:10px 12px; border-bottom:1px solid var(--line); font-size:14px; }
+  .summary tr:last-child td{ border-bottom:none; }
+  .summary .total td, .summary .total-row td{ font-weight:700; background:#fafafa; }
       .badge{ display:inline-block; padding:3px 10px; border-radius:999px; background:#f3f4f6; color:#111; font-size:12px; }
       footer{ margin-top:22px; font-size:12px; color:var(--muted); border-top:1px solid var(--line); padding-top:16px; }
     `;
@@ -275,14 +277,36 @@ export default function invoicesRouter(app) {
     ].filter(l => l && String(l).trim().length > 0);
     const billTo = billToLines.map((l,i)=> i===0 ? `<strong>${l}</strong>` : l).join('<br>');
 
-    const rows = items.map(it => {
+    // Load UL service list to resolve UL numbers for listed items
+    let ulList = [];
+    try { ulList = await readJson(path.join(DATA, 'ulservice.json'), []); } catch {}
+    const ulMap = new Map();
+    ulList.filter(u=>u && u.type!== 'visit').forEach(u=>{ if(u.ulItemId) ulMap.set(String(u.ulItemId), u); });
+
+  const rows = items.map(it => {
       const dyn = dynamicFixtureLines(it);
+      const sp = it.specsSnapshot || {};
+      const ulYes = (sp.ulListed || it.ulListed || '').toString().toUpperCase()==='YES';
+      let ulLine = '';
+      if(ulYes){
+        // Prefer explicit link via ulItemId stored on item referencing UL Service list
+        const linked = it.ulItemId ? ulMap.get(String(it.ulItemId)) : ulMap.get(String(it.id));
+        // Fallback: number in snapshot (if captured at creation) or description pattern
+        let ulNum = linked?.number || linked?.ulNumber || linked?.id || sp.ulNumber || '';
+        if(!ulNum && linked && linked.name){
+          const m = /#?(\d{3,})/.exec(linked.name);
+          if(m) ulNum = m[1];
+        }
+        ulLine = `<div class=\"specs\" style=\"margin-top:4px;color:#111;\"><strong>UL Listed${ulNum?` – #${ulNum}`:''}</strong></div>`;
+      }
+      const specsHtml = specLines(sp);
       return `
       <tr>
         <td style=\"width:130px\">${imgCell(it.imageUrl)}</td>
         <td>
           <div><strong>${it.description || it.name || (it.type === "product" ? "Product" : "Custom item")}</strong></div>
-          <div class=\"specs\">${specLines(it.specsSnapshot || {})}</div>
+          ${specsHtml ? `<div class=\"specs\">${specsHtml}</div>` : ''}
+          ${ulLine}
           ${dyn ? `<div class=\"notes\" style=\"margin-top:6px;white-space:pre-line\">${dyn}</div>` : ''}
           ${it.notes ? `<div class=\"notes\"><span class=\"label\">Notes</span><br>${it.notes}</div>` : ""}
         </td>
@@ -312,137 +336,58 @@ export default function invoicesRouter(app) {
     const paymentsRows = payments.length
       ? payments.map(p => `
         <tr>
-          <td>${(p.date||"").slice(0,10)}</td>
+          <td>${formatDateOut(p.date, settings)}</td>
           <td>${p.method || "—"}</td>
           <td>${p.note || "—"}</td>
           <td class="right">$${Number(p.amount||0).toFixed(2)}</td>
         </tr>`).join("")
       : `<tr><td colspan="4" class="muted">No payments recorded</td></tr>`;
 
-  const sloganHtml = settings.slogan ? `<div style=\"font-size:12px;color:${settings.textMutedColor || '#555'};margin-top:4px;\">${settings.slogan}</div>` : "";
-  function fontAssets(settings){
-    const map = {'Cinzel':'Cinzel:wght@400;500;600;700;900','Merriweather':'Merriweather:wght@300;400;700','Playfair Display':'Playfair+Display:wght@400;500;600;700','Libre Baskerville':'Libre+Baskerville:wght@400;700','Cormorant Garamond':'Cormorant+Garamond:wght@400;500;600;700','Inter':'Inter:wght@300;400;500;600;700','Roboto':'Roboto:wght@300;400;500;700','Lato':'Lato:wght@300;400;700','Source Sans 3':'Source+Sans+3:wght@300;400;600;700','Montserrat':'Montserrat:wght@400;500;600;700','Poppins':'Poppins:wght@400;500;600;700','Raleway':'Raleway:wght@300;400;500;600;700','Nunito':'Nunito:wght@300;400;600;700','Open Sans':'Open+Sans:wght@300;400;600;700'};
-    const raw=[settings.fontTitle,settings.fontSubtitle,settings.fontBody,settings.fontAccent].filter(Boolean);
-    const names=[...new Set(raw.map(f=> (f||'').split(',')[0].replace(/"/g,'').trim()))];
-    const fam=names.map(n=> map[n]).filter(Boolean);
-    if(!fam.length) return '';
-    return `<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\"><link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin><link href=\"https://fonts.googleapis.com/css2?${fam.map(f=> 'family='+f).join('&')}&display=swap\" rel=\"stylesheet\">`;
-  }
-  const titleFont = settings.fontTitle || 'Cinzel, serif';
-  const bodyFont = settings.fontBody || 'Inter, system-ui, sans-serif';
-  const subtitleFont = settings.fontSubtitle || titleFont;
-  const accentFont = settings.fontAccent || titleFont;
-  // Revert: show Created by in header
-  const createdByHtml = inv.createdBy ? `<div style='margin-top:6px;font-size:12px;'>Created by: <strong>${inv.createdBy}</strong></div>` : '';
-  const colorVars = { backgroundColor: settings.backgroundColor || '#ffffff', surfaceColor: settings.surfaceColor || '#ffffff', textColor: settings.textColor || '#111', textMutedColor: settings.textMutedColor || '#6b7280', borderColor: settings.borderColor || '#e5e7eb', brandColor: settings.brandColor || '#111827', accentColor: settings.accentColor || settings.brandColor || '#c4a962' };
-  return `
-<!doctype html>
-<html>
-<head>
-<meta charset="utf-8" />
-<title>Invoice – ${inv.number || inv.id}</title>
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<style>${cssBase()}</style>
-${fontAssets(settings)}
-<style>
-  :root { --ink:${colorVars.textColor}; --muted:${colorVars.textMutedColor}; --line:${colorVars.borderColor}; --brand:${colorVars.brandColor}; --accent:${colorVars.accentColor}; --bg:${colorVars.backgroundColor}; --surface:${colorVars.surfaceColor}; }
-  body{font-family:${bodyFont}; background:var(--bg); color:var(--ink);} 
-  .company-name,.doc-title,h3,table.items th{font-family:${titleFont}; color:var(--brand);} 
-  h3{font-family:${subtitleFont};} 
-  table.items th, table.items td {border-bottom:1px solid var(--line);} 
-  .specs,.notes{font-family:${bodyFont}; color:var(--muted);} 
-  .badge{font-family:${accentFont}; background:var(--accent); color:#fff;} 
-</style>
-</head>
-<body>
-  <div class="wrap">
-    <header>
-      <div class="brand" style="flex:1;min-width:220px;">
-        ${settings.logoUrl ? `<img src="${settings.logoUrl}" style="height:54px;object-fit:contain" />` : ""}
-        <div class="company-name" style="margin-top:8px;">${settings.company || settings.legalName || ""}</div>
-        ${sloganHtml}
-      </div>
-      <div class="meta" style="text-align:right;min-width:220px;">
-        <div class="doc-title">Invoice</div>
-        ${inv.number ? `<div style="margin-top:4px">No. <span class="badge">${inv.number}</span></div>` : ""}
-        ${est.number ? `<div class="muted" style="margin-top:2px">Estimate <span class="badge">${est.number}</span></div>` : ""}
-        <div style="margin-top:6px">Date: <strong>${(inv.date || "").slice(0,10)}</strong></div>
-        <div style="margin-top:6px">Status: <strong>${inv.status || "Draft"}</strong></div>
-      </div>
-    </header>
-
-    <div class="grid" style="margin-top:16px">
-      <div class="card">
-  <h3>Bill To</h3>
-        <div class="billto">${billTo}</div>
-      </div>
-      <div class="card">
-        <h3>Company Info</h3>
-        <div class="company">
-          ${(settings.company?.name || settings.company || settings.legalName || "") ? `<div><strong>${settings.company?.name || settings.company || settings.legalName || ""}</strong></div>` : ""}
-          ${settings.slogan ? `<div style='font-size:12px;color:#555;margin-top:2px;'>${settings.slogan}</div>` : ''}
-          ${settings.company?.address ? `<div>${settings.company.address}</div>` : (settings.addressLine1 ? `<div>${settings.addressLine1}</div>` : "")}
-          ${settings.company?.city || settings.company?.state || settings.company?.zip ? `<div>${[settings.company?.city || settings.city, settings.company?.state || settings.state, settings.company?.zip || settings.zip].filter(Boolean).join(', ')}</div>` : (([settings.city, settings.state, settings.zip].filter(Boolean).length)? `<div>${[settings.city, settings.state, settings.zip].filter(Boolean).join(', ')}</div>` : "")}
-          ${(settings.company?.phone || settings.phone) ? `<div>${settings.company?.phone || settings.phone}</div>` : ""}
-          ${(settings.email) ? `<div>${settings.email}</div>` : ''}
-          ${(settings.website) ? `<div>${settings.website}</div>` : ''}
-        </div>
-      </div>
-    </div>
-
-    <table class="items">
-      <thead>
-        <tr>
-          <th>Photo</th>
-          <th>Description</th>
-          <th class="center">Qty</th>
-          <th class="right">Unit Price</th>
-          <th class="right">Subtotal</th>
-        </tr>
-      </thead>
-      <tbody>${rows}</tbody>
-    </table>
-
-    <div class="summary">
-      <table>
-        <tbody>
-          <tr><td>Subtotal</td><td class="right">$${t.subtotal.toFixed(2)}</td></tr>
-          ${t.discount > 0 ? `<tr><td>Discount</td><td class="right">- $${t.discount.toFixed(2)}</td></tr>` : ''}
-          ${t.shipping > 0 ? `<tr><td>Shipping</td><td class="right">$${t.shipping.toFixed(2)}</td></tr>` : ''}
-          ${effApplyTaxes && t.tax > 0 ? `<tr><td>Tax</td><td class="right">$${t.tax.toFixed(2)}</td></tr>` : ''}
-          <tr class="total"><td>Total</td><td class="right">$${t.total.toFixed(2)}</td></tr>
-          ${paymentsTotal>0 ? `<tr><td>Payments received</td><td class="right">- $${paymentsTotal.toFixed(2)}</td></tr>`: ''}
-          <tr class="total"><td><strong>Balance due</strong></td><td class="right"><strong>$${balanceDue.toFixed(2)}</strong></td></tr>
-        </tbody>
-      </table>
-    </div>
-
-    <div class="grid" style="margin-top:16px">
-      <div class="card">
-        <h3>Payments</h3>
-        <table style="width:100%; border-collapse:collapse;">
-          <thead>
-            <tr>
-              <th style="text-align:left; border-bottom:1px solid var(--line); padding:6px 4px;">Date</th>
-              <th style="text-align:left; border-bottom:1px solid var(--line); padding:6px 4px;">Method</th>
-              <th style="text-align:left; border-bottom:1px solid var(--line); padding:6px 4px;">Description</th>
-              <th style="text-align:right; border-bottom:1px solid var(--line); padding:6px 4px;">Amount</th>
-            </tr>
-          </thead>
-          <tbody>${paymentsRows}</tbody>
-        </table>
-      </div>
-      <div class="card">
-        <h3>Terms & Notes</h3>
-        <div class="notes">${(est.terms || settings.invoiceTerms || "Payment due upon receipt. Thank you for your business.").replace(/\n/g,"<br>")}</div>
-      </div>
-    </div>
-
-    <footer>Please include the invoice number on your payment. If paying by wire, confirm the account details with our office.</footer>
+    const sloganHtml = settings.slogan ? `<div style=\"font-size:12px;color:${settings.textMutedColor || '#555'};margin-top:4px;\">${settings.slogan}</div>` : '';
+    const { titleFont, bodyFont, subtitleFont, accentFont } = resolveFonts(settings);
+    const createdByHtml = inv.createdBy ? `<div style='margin-top:6px;font-size:12px;'>Created by: <strong>${inv.createdBy}</strong></div>` : '';
+    const colorVars = { backgroundColor: settings.backgroundColor || '#ffffff', surfaceColor: settings.surfaceColor || '#ffffff', textColor: settings.textColor || '#111', textMutedColor: settings.textMutedColor || '#6b7280', borderColor: settings.borderColor || '#e5e7eb', brandColor: settings.brandColor || '#111827', accentColor: settings.accentColor || settings.brandColor || '#c4a962' };
+    return `<!doctype html><html><head><meta charset="utf-8" /><title>Invoice – ${inv.number || inv.id}</title><meta name="viewport" content="width=device-width,initial-scale=1" /><style>${cssBase()}</style>${fontAssets(settings)}<style>:root{--ink:${colorVars.textColor};--muted:${colorVars.textMutedColor};--line:${colorVars.borderColor};--brand:${colorVars.brandColor};--accent:${colorVars.accentColor};--bg:${colorVars.backgroundColor};--surface:${colorVars.surfaceColor};}body{font-family:${bodyFont};background:var(--bg);color:var(--ink);} .company-name,.doc-title,h3,table.items th{font-family:${titleFont};color:var(--brand);} h3{font-family:${subtitleFont};} table.items th,table.items td{border-bottom:1px solid var(--line);} .specs,.notes{font-family:${bodyFont};color:var(--muted);} .badge{font-family:${accentFont};background:var(--accent);color:#fff;} </style></head><body><div class="wrap">
+<header>
+  <div class="brand" style="flex:1;min-width:220px;">
+    ${settings.logoUrl ? `<img src="${settings.logoUrl}" style="height:54px;object-fit:contain" />` : ''}
+    <div class="company-name" style="margin-top:8px;">${settings.company || settings.legalName || ''}</div>
+    ${sloganHtml}
   </div>
-</body>
-</html>
-    `;
+  <div class="meta" style="text-align:right;min-width:220px;">
+    <div class="doc-title">Invoice</div>
+    ${inv.number ? `<div style=\"margin-top:4px\">No. <span class=\"badge\">${inv.number}</span></div>`:''}
+    ${est.number ? `<div class=\"muted\" style=\"margin-top:2px\">Estimate <span class=\"badge\">${est.number}</span></div>`:''}
+    <div style="margin-top:6px">Date: <strong>${formatDateOut(inv.date, settings)}</strong></div>
+    <div style="margin-top:6px">Status: <strong>${inv.status || 'Draft'}</strong></div>
+    ${createdByHtml}
+  </div>
+</header>
+
+<div class="grid">
+  <div class="card"><h3>Bill To</h3><div class="billto">${billTo}</div></div>
+  <div class="card"><h3>Company Info</h3><div class="company"><div style="font-weight:700;">${settings.company || settings.legalName || ''}</div>${[settings.addressLine1, settings.addressLine2].filter(Boolean).join(', ') ? `<div>${[settings.addressLine1, settings.addressLine2].filter(Boolean).join(', ')}</div>`:''}${[settings.city, settings.state, settings.zip].filter(Boolean).join(', ') ? `<div>${[settings.city, settings.state, settings.zip].filter(Boolean).join(', ')}</div>`:''}${settings.phone?`<div>${settings.phone}</div>`:''}${settings.email?`<div>${settings.email}</div>`:''}${settings.website?`<div>${settings.website}</div>`:''}</div></div>
+</div>
+
+<table class="items"><thead><tr><th>Photo</th><th>Description</th><th class="center">Qty</th><th class="right">Unit Price</th><th class="right">Subtotal</th></tr></thead><tbody>${rows}</tbody></table>
+
+<div class="summary"><table><tbody>
+  <tr><td>Subtotal</td><td class="right">$${t.subtotal.toFixed(2)}</td></tr>
+  ${t.discount>0?`<tr><td>Discount</td><td class=\"right\">- $${t.discount.toFixed(2)}</td></tr>`:''}
+  ${t.shipping>0?`<tr><td>Shipping</td><td class=\"right\">$${t.shipping.toFixed(2)}</td></tr>`:''}
+  ${effApplyTaxes && t.tax>0?`<tr><td>Tax</td><td class=\"right\">$${t.tax.toFixed(2)}</td></tr>`:''}
+  <tr class="total"><td>Total</td><td class="right">$${t.total.toFixed(2)}</td></tr>
+  ${paymentsTotal>0?`<tr><td>Payments received</td><td class=\"right\">- $${paymentsTotal.toFixed(2)}</td></tr>`:''}
+  <tr class="total"><td><strong>Balance due</strong></td><td class="right"><strong>$${balanceDue.toFixed(2)}</strong></td></tr>
+</tbody></table></div>
+
+<div class="grid" style="margin-top:16px">
+  <div class="card"><h3>Payments</h3><table style="width:100%;border-collapse:collapse;"><thead><tr><th style="text-align:left;border-bottom:1px solid var(--line);padding:6px 4px;">Date</th><th style="text-align:left;border-bottom:1px solid var(--line);padding:6px 4px;">Method</th><th style="text-align:left;border-bottom:1px solid var(--line);padding:6px 4px;">Description</th><th style="text-align:right;border-bottom:1px solid var(--line);padding:6px 4px;">Amount</th></tr></thead><tbody>${paymentsRows}</tbody></table></div>
+  <div class="card"><h3>Terms & Notes</h3><div class="notes">${(est.terms || settings.invoiceTerms || 'Payment due upon receipt. Thank you for your business.').replace(/\n/g,'<br>')}</div></div>
+</div>
+
+<footer>Please include the invoice number on your payment. If paying by wire, confirm the account details with our office.</footer>
+</div></body></html>`;
   }
 
   // ===== Endpoints HTML/PDF =====

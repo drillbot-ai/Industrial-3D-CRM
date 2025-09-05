@@ -5,6 +5,7 @@ import puppeteer from "puppeteer";
 import { readJson, writeJson, nextId } from "../util/db.js";
 import { generateNextNumber } from "../util/numbering.js";
 import { fontAssets, resolveFonts, resolveColorVars } from "../util/typography.js";
+import { formatDateOut } from "../util/dateFormat.js";
 
 /**
  * Orders Router
@@ -170,12 +171,12 @@ export default function ordersRouter(app) {
       body { margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji"; color: var(--ink); background:#fff; }
       .wrap { width: 900px; margin: 24px auto; padding: 24px; background:#fff; }
       header { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; border-bottom: 2px solid var(--line); padding-bottom: 16px; }
-      .company-name { font-size: 2.2rem; font-weight: 900; letter-spacing: 1px; font-family:'Cinzel',serif; }
-      .doc-title { font-size: 1.5rem; font-weight: 700; font-family:'Cinzel',serif; }
+  .company-name { font-size: 2.2rem; font-weight: 900; letter-spacing: 1px; }
+  .doc-title { font-size: 1.5rem; font-weight: 700; }
       header .brand { flex:1; }
       header .meta { text-align:right; font-size:14px; }
       .muted { color: var(--muted); }
-      h3 { margin:0 0 8px 0; font-size: 14px; letter-spacing:.06em; text-transform: uppercase; color: var(--brand); font-family:'Cinzel',serif; }
+  h3 { margin:0 0 8px 0; font-size: 14px; letter-spacing:.06em; text-transform: uppercase; color: var(--brand); }
       .grid { display:grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top:16px; }
       .card { border:1px solid var(--line); border-radius: 12px; padding: 14px; background:#fff; }
       .billto, .company { font-size:14px; line-height:1.4; }
@@ -184,7 +185,7 @@ export default function ordersRouter(app) {
       .accent { color: var(--accent); }
       table.items { width:100%; border-collapse:collapse; margin-top:18px; }
       table.items th, table.items td { border-bottom:1px solid var(--line); padding:10px 8px; vertical-align:top; font-size:14px; }
-      table.items th { text-align:left; letter-spacing:.06em; text-transform: uppercase; color:var(--brand); font-weight:600; background:#fff; font-family:'Cinzel',serif; }
+  table.items th { text-align:left; letter-spacing:.06em; text-transform: uppercase; color:var(--brand); font-weight:600; background:#fff; }
       .right { text-align:right; }
       .center { text-align:center; }
   .thumb { width: 120px; height: 120px; object-fit: contain; border-radius:8px; border:1px solid var(--line); background:#fff; }
@@ -204,12 +205,12 @@ export default function ordersRouter(app) {
     const cityStateZip = [s.city, s.state, s.zip].filter(Boolean).join(", ");
     return `
       <div class="company">
-        <div style="font-size:1.2em;font-weight:700;font-family:'Cinzel',serif;">${companyLine}</div>
+        <div style="font-size:1.2em;font-weight:700;">${companyLine}</div>
         ${addressLine ? `<div>${addressLine}</div>` : ""}
         ${cityStateZip ? `<div>${cityStateZip}</div>` : ""}
-  ${s.phone ? `<div>${s.phone}</div>` : ""}
-  ${s.email ? `<div>${s.email}</div>` : ""}
-  ${s.website ? `<div>${s.website}</div>` : ""}
+        ${s.phone ? `<div>${s.phone}</div>` : ""}
+        ${s.email ? `<div>${s.email}</div>` : ""}
+        ${s.website ? `<div>${s.website}</div>` : ""}
       </div>
     `;
   }
@@ -428,7 +429,9 @@ ${fontAssets(settings)}
   <div class="doc-title">Work Order</div>
   ${order.number ? `<div style="margin-top:4px">No. <span class="badge">${order.number}</span></div>` : ""}
   ${estimate.number ? `<div class="muted" style="margin-top:2px">Estimate <span class="badge">${estimate.number}</span></div>` : ""}
-  <div style="margin-top:6px">Date: <strong>${(order.date || "").slice(0,10)}</strong></div>
+  <div style="margin-top:6px">Date: <strong>${formatDateOut(order.date, settings)}</strong></div>
+  ${order.startDate ? `<div style=\"margin-top:4px\">Start: <strong>${formatDateOut(order.startDate, settings)}</strong></div>` : ''}
+  ${order.dueDate ? `<div style=\"margin-top:4px\">Due: <strong>${formatDateOut(order.dueDate, settings)}</strong></div>` : ''}
   ${createdByHtml}
       </div>
     </header>
@@ -505,36 +508,33 @@ ${fontAssets(settings)}
       client.website || "",
     ].filter(l => l && String(l).trim());
     const pickFrom = pickLines.map((l,i)=> i===0 ? `<strong>${l}</strong>` : l).join('<br>');
-    const itemsRows = (estimate.items || []).map(it => {
-      const dyn = dynamicFixtureLines(it);
+    // Prefer the order's own items (which may contain pickup-specific subfields)
+    let sourceItems = Array.isArray(order.items) && order.items.length ? order.items : (estimate.items || []);
+    const itemsRows = sourceItems.map(it => {
+      const p = it.pickup || {};
+      const lines = [];
+      const push = (label,val)=>{ if(val && String(val).trim()) lines.push(`<div><span style='color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em;'>${label}:</span> <span>${String(val).replace(/</g,'&lt;')}</span></div>`); };
+      push('Ready', p.readyQty);
+      push('Packaging', p.packaging);
+      push('Location', p.location);
+      push('Weight', p.weight);
+      push('Condition', p.condition);
+      push('Dimensions', p.dimensions);
+      if(p.notes) lines.push(`<div style='margin-top:4px'><span style='color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em;'>Handling:</span><br><div class='notes' style='margin-top:2px'>${p.notes.replace(/\n/g,'<br>')}</div></div>`);
       return `
-      <tr>
-        <td style="width:130px">${imgCell(it.imageUrl)}</td>
-        <td>
-          <div><strong>${it.description || it.name || (it.type === "product" ? "Product" : "Custom item")}</strong></div>
-          <div class="specs">${specLines(it.specsSnapshot || {})}</div>
-          ${dyn ? `<div class=\"notes\" style=\"margin-top:6px;white-space:pre-line\">${dyn}</div>` : ''}
-        </td>
-        <td class="center" style="width:70px">${Number(it.qty || 0)}</td>
-        <td style="width:250px"><div style="min-height:24px"></div></td>
-      </tr>
-    `; }).join("");
+        <tr>
+          <td style="width:130px">${imgCell(it.imageUrl)}</td>
+          <td>
+            <div><strong>${it.description || it.name || (it.type === 'product' ? 'Product' : 'Custom item')}</strong></div>
+            ${lines.length? `<div style='margin-top:6px;display:grid;gap:2px'>${lines.join('')}</div>`:''}
+          </td>
+          <td class="center" style="width:60px">${Number(it.qty||0)||''}</td>
+        </tr>`; }).join('\n');
   const createdBy = order.createdBy || estimate.createdBy || "";
 
   const sloganHtml = settings.slogan ? `<div style='font-size:12px;color:#555;margin-top:4px;'>${settings.slogan}</div>` : '';
   const createdByHtml = createdBy ? `<div style='margin-top:6px;font-size:12px;'>Created by: <strong>${createdBy}</strong></div>` : '';
-  function fontAssets(settings){
-    const map = {'Cinzel':'Cinzel:wght@400;500;600;700;900','Merriweather':'Merriweather:wght@300;400;700','Playfair Display':'Playfair+Display:wght@400;500;600;700','Libre Baskerville':'Libre+Baskerville:wght@400;700','Cormorant Garamond':'Cormorant+Garamond:wght@400;500;600;700','Inter':'Inter:wght@300;400;500;600;700','Roboto':'Roboto:wght@300;400;500;700','Lato':'Lato:wght@300;400;700','Source Sans 3':'Source+Sans+3:wght@300;400;600;700','Montserrat':'Montserrat:wght@400;500;600;700','Poppins':'Poppins:wght@400;500;600;700','Raleway':'Raleway:wght@300;400;500;600;700','Nunito':'Nunito:wght@300;400;600;700','Open Sans':'Open+Sans:wght@300;400;600;700'};
-    const raw=[settings.fontTitle,settings.fontSubtitle,settings.fontBody,settings.fontAccent].filter(Boolean);
-    const names=[...new Set(raw.map(f=> (f||'').split(',')[0].replace(/"/g,'').trim()))];
-    const fam=names.map(n=> map[n]).filter(Boolean);
-    if(!fam.length) return '';
-    return `<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\"><link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin><link href=\"https://fonts.googleapis.com/css2?${fam.map(f=> 'family='+f).join('&')}&display=swap\" rel=\"stylesheet\">`;
-  }
-  const titleFont = settings.fontTitle || 'Cinzel, serif';
-  const bodyFont = settings.fontBody || 'Inter, system-ui, sans-serif';
-  const subtitleFont = settings.fontSubtitle || titleFont;
-  const accentFont = settings.fontAccent || titleFont;
+  const { titleFont, bodyFont, subtitleFont, accentFont } = resolveFonts(settings);
   const colorVars2 = {
     backgroundColor: settings.backgroundColor || '#ffffff',
     surfaceColor: settings.surfaceColor || '#ffffff',
@@ -575,7 +575,7 @@ ${fontAssets(settings)}
   <div class="doc-title">Pick Up Order</div>
   ${order.number ? `<div style="margin-top:4px">No. <span class="badge">${order.number}</span></div>` : ""}
   ${estimate.number ? `<div class="muted" style="margin-top:2px">Estimate <span class="badge">${estimate.number}</span></div>` : ""}
-  <div style="margin-top:6px">Date: <strong>${(order.date || "").slice(0,10)}</strong></div>
+  <div style="margin-top:6px">Date: <strong>${formatDateOut(order.date, settings)}</strong></div>
   ${createdByHtml}
       </div>
     </header>
@@ -595,9 +595,8 @@ ${fontAssets(settings)}
       <thead>
         <tr>
           <th>Photo</th>
-          <th>Description</th>
+          <th>Description / Logistics</th>
           <th class="center">Qty</th>
-          <th>Technician Notes</th>
         </tr>
       </thead>
       <tbody>${itemsRows}</tbody>
@@ -663,11 +662,11 @@ ${fontAssets(settings)}
   r.get("/preview/pickup/html", async (req, res) => {
     const settings = await loadSettings();
     const est = {
-      id: 'preview_est', number:'EST-2025-000', date:new Date().toISOString().slice(0,10), clientId:'', clientName:'Sample Client LLC', contactName:'Jane Client', leadTime:'Preferred window: AM', notes:'Pickup fragile items carefully.', items:[
-        { id:'i1', type:'product', qty:1, price:0, description:'Crated Chandelier', specsSnapshot:{ material:'Brass', finish:'Patina', voltage:'120V', wattage:'60W'} },
-        { id:'i2', type:'product', qty:3, price:0, description:'Wall Sconce', specsSnapshot:{ material:'Steel', finish:'Matte Black', voltage:'120V'} }
-      ] };
-    const order = { id:0, type:'Pick Up', number:'PU-2025-000', estimateId:est.id, date:new Date().toISOString().slice(0,10), startDate:new Date().toISOString() };
+      id: 'preview_est', number:'EST-2025-000', date:new Date().toISOString().slice(0,10), clientId:'', clientName:'Sample Client LLC', contactName:'Jane Client', leadTime:'Preferred window: AM', notes:'Pickup fragile items carefully.', items:[] };
+    const order = { id:0, type:'Pick Up', number:'PU-2025-000', estimateId:est.id, date:new Date().toISOString().slice(0,10), startDate:new Date().toISOString(), items:[
+      { id:'i1', description:'Crated Chandelier', qty:1, imageUrl:'', pickup:{ readyQty:'1', packaging:'Crate', location:'Aisle 3', weight:'45lb', condition:'OK', dimensions:'30x24x24 in', notes:'Keep upright. Heavy.' }},
+      { id:'i2', description:'Wall Sconce', qty:3, imageUrl:'', pickup:{ readyQty:'2', packaging:'Box', location:'Shelf B2', weight:'12lb', condition:'Fragile', dimensions:'12x8x6 in', notes:'Glass shades wrapped separately.' }}
+    ] };
     const html = await pickupOrderHtml(order, est, settings);
     res.setHeader('Content-Type','text/html');
     res.send(html);
