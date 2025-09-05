@@ -9,6 +9,7 @@
 import { Router } from "express";
 import path from "path";
 import { readJson } from "../util/db.js";
+import { formatDateOut } from "../util/dateFormat.js";
 
 export default function dashboardRouter({ DATA_DIR }) {
   const router = Router();
@@ -19,12 +20,13 @@ export default function dashboardRouter({ DATA_DIR }) {
   const invoicesFile = path.join(DATA_DIR, "invoices.json");
   const purchasesFile = path.join(DATA_DIR, "purchases.json");
   const purchaseOrdersFile = path.join(DATA_DIR, "purchaseorders.json");
+  const settingsFile = path.join(DATA_DIR, "settings.json");
   async function readList(file, defVal = []) {
     return (await readJson(file, defVal)) || defVal;
   }
   router.get("/", async (_req, res) => {
     try {
-  const [clients, contacts, estimates, ordersRaw, invoices, purchases, purchaseOrders] = await Promise.all([
+  const [clients, contacts, estimates, ordersRaw, invoices, purchases, purchaseOrders, settings] = await Promise.all([
         readList(clientsFile),
         readList(contactsFile),
         readList(estimatesFile),
@@ -32,6 +34,7 @@ export default function dashboardRouter({ DATA_DIR }) {
         readList(invoicesFile),
         readList(purchasesFile),
         readList(purchaseOrdersFile),
+        readJson(settingsFile, {}),
       ]);
 
   // Partition orders: exclude Pick Up (PU) orders from metrics per request
@@ -185,7 +188,7 @@ export default function dashboardRouter({ DATA_DIR }) {
           number: o.number,
             client: o.clientName || clients.find(c=> String(c.id)===String(o.clientId))?.name || '',
           daysOpen,
-          dueDate: due.toISOString().slice(0,10),
+          dueDate: formatDateOut(due.toISOString().slice(0,10), settings),
           overdue,
         };
       }).sort((a,b)=> b.daysOpen - a.daysOpen).slice(0,20);
@@ -214,7 +217,7 @@ export default function dashboardRouter({ DATA_DIR }) {
           client: client?.name || o.clientName || "",
           title: o.title || est?.title || `Order ${o.id}`,
           startDate: start.toISOString(),
-          endDate: end.toISOString(),
+          endDate: formatDateOut(end.toISOString().slice(0,10), settings),
           status: o.status || "Pending",
           progress: o.progress ?? 0,
           link: est ? `/estimates/${est.id}` : "",
