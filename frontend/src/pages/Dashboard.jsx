@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { formatDate } from '../util/formatDate';
 import { useLocation } from 'react-router-dom';
 import WorkOrdersTimelinePro from "../components/WorkOrdersTimelinePro";
 import { api } from "../api";
@@ -111,7 +112,7 @@ export default function Dashboard() {
               {recent.map((r,i)=> <li key={i} style={{display:'flex',justifyContent:'space-between',gap:8}}>
                 <span style={{textTransform:'capitalize', color:'var(--app-text)'}}>{r.type}</span>
                 <span style={{flex:1,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap', color:'var(--app-text)'}}>{r.number||r.id}</span>
-                <time style={{color:'var(--app-text-muted)'}}>{(r.date||'').slice(0,10)}</time>
+                <time style={{color:'var(--app-text-muted)'}}>{formatDate(r.date)}</time>
               </li>)}
               {!recent.length && <li style={{color:'var(--app-text-muted)'}}>No activity</li>}
             </ul>

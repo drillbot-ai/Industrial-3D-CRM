@@ -14,6 +14,7 @@ export default function Purchases() {
   const [purchases, setPurchases] = useState([]);
   const [components, setComponents] = useState([]);
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState({ key:'date', dir:'desc'});
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [edit, setEdit] = useState(null);
@@ -46,6 +47,29 @@ export default function Purchases() {
       return [p.componentName, p.vendor].some((x) => String(x || "").toLowerCase().includes(s));
     });
   }, [purchases, query]);
+
+  const sorted = useMemo(()=> {
+    const arr=[...filtered]; const { key, dir } = sort; const mul= dir==='asc'?1:-1;
+    arr.sort((a,b)=> {
+      let av,bv;
+      switch(key){
+        case 'date': av=a.date; bv=b.date; break;
+        case 'component': av=a.componentName||a.componentId||''; bv=b.componentName||b.componentId||''; break;
+        case 'qty': av=Number(a.quantity)||0; bv=Number(b.quantity)||0; return (av-bv)*mul;
+        case 'unit': av=Number(a.unitPrice)||0; bv=Number(b.unitPrice)||0; return (av-bv)*mul;
+        case 'total': av=Number(a.total || ( (Number(a.unitPrice)||0)*(Number(a.quantity)||0))); bv=Number(b.total || ( (Number(b.unitPrice)||0)*(Number(b.quantity)||0))); return (av-bv)*mul;
+        case 'vendor': av=a.vendor||''; bv=b.vendor||''; break;
+        case 'category': av=a.category||''; bv=b.category||''; break;
+        default: av=a.date; bv=b.date; break;
+      }
+      const an=Number(av); const bn=Number(bv);
+      if(!isNaN(an)&&!isNaN(bn)) return (an-bn)*mul;
+      return String(av||'').localeCompare(String(bv||''))*mul;
+    });
+    return arr;
+  }, [filtered, sort]);
+  function toggleSort(k){ setSort(s=> s.key===k? { key:k, dir:s.dir==='asc'?'desc':'asc'} : { key:k, dir:'asc'}); }
+  const ind = k => sort.key===k? (sort.dir==='asc'?'▲':'▼') : '';
 
   function openNew() {
     setEdit(null);
@@ -135,20 +159,20 @@ export default function Purchases() {
           <thead>
             <tr>
               <th>ID</th>
-              <th>Date</th>
-              <th>Component</th>
-              <th style={{textAlign:'right'}}>Qty</th>
-              <th style={{textAlign:'right'}}>Unit</th>
-              <th style={{textAlign:'right'}}>Total</th>
-              <th>Vendor</th>
-              <th>Cat</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('date')}>Date {ind('date')}</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('component')}>Component {ind('component')}</th>
+              <th style={{textAlign:'right',cursor:'pointer'}} onClick={()=>toggleSort('qty')}>Qty {ind('qty')}</th>
+              <th style={{textAlign:'right',cursor:'pointer'}} onClick={()=>toggleSort('unit')}>Unit {ind('unit')}</th>
+              <th style={{textAlign:'right',cursor:'pointer'}} onClick={()=>toggleSort('total')}>Total {ind('total')}</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('vendor')}>Vendor {ind('vendor')}</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('category')}>Cat {ind('category')}</th>
               <th>Link</th>
               <th>Invoice</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
-            {filtered.map((p) => {
+            {sorted.map((p) => {
               const isImg = p.invoiceFile && /\.(png|jpe?g|gif|webp)$/i.test(p.invoiceFile);
               const isPdf = p.invoiceFile && /\.pdf$/i.test(p.invoiceFile);
               return (
@@ -183,7 +207,7 @@ export default function Purchases() {
                 </tr>
               );
             })}
-            {!filtered.length && (
+            {!sorted.length && (
               <tr>
                 <td colSpan={11} style={{ textAlign: "center", padding: 20 }}>
                   No purchases

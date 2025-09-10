@@ -28,6 +28,7 @@ export default function Products() {
   const [rows, setRows] = useState([]);
   const [components, setComponents] = useState([]);
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState({ key:'name', dir:'asc'});
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [edit, setEdit] = useState(null);
@@ -47,6 +48,22 @@ export default function Products() {
     if (!q) return rows;
     return rows.filter(r => [r.name, r.sku].some(x => x?.toLowerCase().includes(q)));
   }, [rows, query]);
+
+  const sorted = useMemo(()=> {
+    const arr=[...filtered]; const { key, dir } = sort; const mul = dir==='asc'?1:-1;
+    arr.sort((a,b)=> {
+      let av, bv;
+      if(key==='components') { av = (a.bom||[]).length; bv = (b.bom||[]).length; return (av-bv)*mul; }
+      av = a[key]; bv = b[key];
+      if(key==='price'){ return ((Number(av)||0)-(Number(bv)||0))*mul; }
+      const an=Number(av); const bn=Number(bv);
+      if(!isNaN(an) && !isNaN(bn)) return (an-bn)*mul;
+      return String(av||'').localeCompare(String(bv||''))*mul;
+    });
+    return arr;
+  },[filtered, sort]);
+  function toggleSort(k){ setSort(s=> s.key===k? { key:k, dir:s.dir==='asc'?'desc':'asc'} : { key:k, dir:'asc'}); }
+  const indicator = k => sort.key===k? (sort.dir==='asc'?'▲':'▼') : '';
 
   function openNew() {
     setEdit(null);
@@ -156,10 +173,17 @@ export default function Products() {
       <div style={{ marginTop: 12 }}>
         <table className="table">
           <thead>
-            <tr><th>Photo</th><th>Name</th><th>SKU</th><th>Price</th><th>Components</th><th>Actions</th></tr>
+            <tr>
+              <th>Photo</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('name')}>Name {indicator('name')}</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('sku')}>SKU {indicator('sku')}</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('price')}>Price {indicator('price')}</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('components')}>Components {indicator('components')}</th>
+              <th>Actions</th>
+            </tr>
           </thead>
           <tbody>
-            {filtered.map(r => (
+            {sorted.map(r => (
               <tr
                 key={r.id}
                 onClick={() => openEdit(r)}
@@ -192,7 +216,7 @@ export default function Products() {
                 </td>
               </tr>
             ))}
-            {!filtered.length && <tr><td colSpan="6" style={{ textAlign: "center", padding: 20 }}>No products</td></tr>}
+            {!sorted.length && <tr><td colSpan="6" style={{ textAlign: "center", padding: 20 }}>No products</td></tr>}
           </tbody>
         </table>
       </div>

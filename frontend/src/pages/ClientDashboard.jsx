@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { formatDate } from '../util/formatDate';
 import { useParams, useNavigate } from "react-router-dom";
 import "../dashboardpro.css";
 import {
@@ -106,37 +107,56 @@ export default function ClientDashboard() {
       try {
         setLoading(true);
         setErr("");
-  const [clients, est, inv, ord] = await Promise.all([
+        const [clients, est, inv, ord] = await Promise.all([
           api.clients(),
-          api.estimatesByClient(id),
-          api.invoicesByClient(id),
-          api.ordersByClient(id),
+          api.estimatesByClient?.(id) ?? api.estimatesByClient(id),
+          api.invoicesByClient?.(id) ?? api.invoicesByClient(id),
+          api.ordersByClient?.(id) ?? api.ordersByClient(id),
         ]);
 
         if (!alive) return;
 
-        setClient(clients.find((cl) => String(cl.id) === String(id)) || null);
-        // Enrich estimates with computed totals (after tax) if missing or zero
-        const enrichedEst = (est||[]).map(e => {
+        const clientObj = clients.find((cl) => String(cl.id) === String(id)) || null;
+        setClient(clientObj);
+        if(!clientObj){
+          setEstimates([]); setInvoices([]); setOrders([]); setWorkOrders([]); setPickupOrders([]); return;
+        }
+
+        // Helper de coincidencia robusta (por id o por nombre si falta id)
+        const matchesClient = (r)=> {
+          if(!r) return false;
+            if(r.clientId!=null) return String(r.clientId)===String(id);
+            if(r.client?.id!=null) return String(r.client.id)===String(id);
+            const targetName = (clientObj.name||'').toLowerCase();
+            const cand = [r.clientName, r.client?.name, r.customerName, r.client];
+            return cand.filter(Boolean).some(n=> String(n).toLowerCase()===targetName);
+        };
+
+        // Asegurar que sólo se consideren registros del cliente incluso si la API devolviera más.
+        const estClient = (est||[]).filter(matchesClient);
+        const invClient = (inv||[]).filter(matchesClient);
+        const ordClient = (ord||[]).filter(matchesClient);
+
+        // Enriquecer estimates (totales) sólo para el cliente
+        const enrichedEst = estClient.map(e => {
           const items = Array.isArray(e.items) ? e.items : [];
-            const subtotal = items.reduce((s,it)=> s + (Number(it.qty)||0)*(Number(it.price)||0),0);
-            const discountVal = e.discount?.type === 'percent'
-              ? subtotal * ((Number(e.discount?.value)||0)/100)
-              : Number(e.discount?.value||0);
-            const shipping = Number(e.shipping||0);
-            const base = Math.max(subtotal - discountVal + shipping, 0);
-            const taxRate = Number(e.taxRate||0);
-            const tax = e.applyTaxes ? base * taxRate : 0;
-            const total = base + tax;
-            return { ...e, subtotal, discountVal, shipping, tax, total };
+          const subtotal = items.reduce((s,it)=> s + (Number(it.qty)||0)*(Number(it.price)||0),0);
+          const discountVal = e.discount?.type === 'percent'
+            ? subtotal * ((Number(e.discount?.value)||0)/100)
+            : Number(e.discount?.value||0);
+          const shipping = Number(e.shipping||0);
+          const base = Math.max(subtotal - discountVal + shipping, 0);
+          const taxRate = Number(e.taxRate||0);
+          const tax = e.applyTaxes ? base * taxRate : 0;
+          const total = base + tax;
+          return { ...e, subtotal, discountVal, shipping, tax, total };
         });
+
         setEstimates(enrichedEst);
-        setInvoices(inv || []);
-        setOrders(ord || []);
-        // Filtrar solo los Work Orders del cliente
-        setWorkOrders((ord || []).filter(o => o.type === "Work Order"));
-        // Filtrar solo los Pick Up del cliente
-        setPickupOrders((ord || []).filter(o => o.type === "Pick Up"));
+        setInvoices(invClient);
+        setOrders(ordClient);
+        setWorkOrders(ordClient.filter(o => o.type === "Work Order"));
+        setPickupOrders(ordClient.filter(o => o.type === "Pick Up"));
       } catch (e) {
         setErr(e?.message || String(e));
       } finally {
@@ -363,7 +383,7 @@ export default function ClientDashboard() {
                       <tr key={e.id}>
                         <td>{img ? <img className="thumb" src={(img.startsWith('http')?img:`${(import.meta.env?.VITE_API_BASE||'http://localhost:4000/api')}${img.startsWith('/')?img:`/${img}`}`)} alt="" style={{width:40,height:40,objectFit:'cover',borderRadius:6}}/> : <div style={{width:40,height:40,background:'#f3f4f6',borderRadius:6,fontSize:10,display:'flex',alignItems:'center',justifyContent:'center'}}>No</div>}</td>
                         <td>{e.number}</td>
-                        <td>{(e.date||'').slice(0,10)}</td>
+                        <td>{formatDate(e.date)}</td>
                         <td><Badge>{e.status}</Badge></td>
                         <td>{usd(e.total)}</td>
                         <td style={{display:'flex',gap:4,flexWrap:'wrap'}}>
@@ -399,7 +419,7 @@ export default function ClientDashboard() {
                       <tr key={i.id}>
                         <td>{img ? <img className="thumb" src={(img.startsWith('http')?img:`${(import.meta.env?.VITE_API_BASE||'http://localhost:4000/api')}${img.startsWith('/')?img:`/${img}`}`)} alt="" style={{width:40,height:40,objectFit:'cover',borderRadius:6}}/> : <div style={{width:40,height:40,background:'#f3f4f6',borderRadius:6,fontSize:10,display:'flex',alignItems:'center',justifyContent:'center'}}>No</div>}</td>
                         <td>{i.number}</td>
-                        <td>{(i.date||'').slice(0,10)}</td>
+                        <td>{formatDate(i.date)}</td>
                         <td><Badge>{i.status}</Badge></td>
                         <td>{usd(i.total)}</td>
                         <td style={{display:'flex',gap:4,flexWrap:'wrap'}}>
@@ -440,7 +460,7 @@ export default function ClientDashboard() {
                       <tr key={w.id}>
                         <td>{img ? <img className="thumb" src={(img.startsWith('http')?img:`${(import.meta.env?.VITE_API_BASE||'http://localhost:4000/api')}${img.startsWith('/')?img:`/${img}`}`)} alt="" style={{width:40,height:40,objectFit:'cover',borderRadius:6}}/> : <div style={{width:40,height:40,background:'#f3f4f6',borderRadius:6,fontSize:10,display:'flex',alignItems:'center',justifyContent:'center'}}>No</div>}</td>
                         <td>{w.number}</td>
-                        <td>{(w.date||'').slice(0,10)}</td>
+                        <td>{formatDate(w.date)}</td>
                         <td><Badge>{w.status}</Badge></td>
                         <td style={{display:'flex',gap:4,flexWrap:'wrap'}}>
                           <button className="dp-iconbtn" title="View" onClick={()=>openHtml('Work Order', w)}>
@@ -475,7 +495,7 @@ export default function ClientDashboard() {
                       <tr key={p.id}>
                         <td>{img ? <img className="thumb" src={(img.startsWith('http')?img:`${(import.meta.env?.VITE_API_BASE||'http://localhost:4000/api')}${img.startsWith('/')?img:`/${img}`}`)} alt="" style={{width:40,height:40,objectFit:'cover',borderRadius:6}}/> : <div style={{width:40,height:40,background:'#f3f4f6',borderRadius:6,fontSize:10,display:'flex',alignItems:'center',justifyContent:'center'}}>No</div>}</td>
                         <td>{p.number}</td>
-                        <td>{(p.date||'').slice(0,10)}</td>
+                        <td>{formatDate(p.date)}</td>
                         <td><Badge>{p.status}</Badge></td>
                         <td style={{display:'flex',gap:4,flexWrap:'wrap'}}>
                           <button className="dp-iconbtn" title="View" onClick={()=>openHtml('Pick Up', p)}>

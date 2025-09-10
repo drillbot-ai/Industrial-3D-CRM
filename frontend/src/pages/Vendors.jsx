@@ -6,6 +6,7 @@ export default function VendorsPage(){
   const [rows,setRows] = useState([]);
   const [loading,setLoading] = useState(false);
   const [search,setSearch] = useState('');
+  const [sort,setSort] = useState({ key:'name', dir:'asc'});
   const [showModal,setShowModal] = useState(false);
   const [edit,setEdit] = useState(null);
   const [form,setForm] = useState(blank());
@@ -22,9 +23,23 @@ export default function VendorsPage(){
 
   const filtered = useMemo(()=>{
     const q = search.trim().toLowerCase();
-    if(!q) return [...rows].sort((a,b)=> (a.name||'').localeCompare(b.name||''));
-  return rows.filter(r=> [r.name,r.contact,r.email,r.phone,r.website,r.city,r.state,r.zip].some(f=> String(f||'').toLowerCase().includes(q)));
+    if(!q) return rows;
+    return rows.filter(r=> [r.name,r.contact,r.email,r.phone,r.website,r.city,r.state,r.zip].some(f=> String(f||'').toLowerCase().includes(q)));
   },[rows,search]);
+
+  const sorted = useMemo(()=> {
+    const arr=[...filtered]; const { key, dir } = sort; const mul = dir==='asc'?1:-1;
+    arr.sort((a,b)=> {
+      const av = a[key] ?? '';
+      const bv = b[key] ?? '';
+      const an = Number(av); const bn = Number(bv);
+      if(!isNaN(an) && !isNaN(bn)) return (an-bn)*mul;
+      return String(av).localeCompare(String(bv))*mul;
+    });
+    return arr;
+  },[filtered, sort]);
+  function toggleSort(k){ setSort(s=> s.key===k? { key:k, dir:s.dir==='asc'?'desc':'asc'} : { key:k, dir:'asc'}); }
+  const indicator = k => sort.key===k? (sort.dir==='asc'?'▲':'▼') : '';
 
   function openNew(){ setEdit(null); setForm(blank()); setShowModal(true); }
   function openEdit(r){ setEdit(r); setForm(JSON.parse(JSON.stringify(r))); setShowModal(true); }
@@ -48,9 +63,16 @@ export default function VendorsPage(){
       <div style={{marginTop:12}}>
         {loading? <div>Loading…</div> : (
           <table className="table">
-            <thead><tr><th>Name</th><th>Contact</th><th>Email</th><th>Phone</th><th>Address</th><th>Actions</th></tr></thead>
+            <thead><tr>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('name')}>Name {indicator('name')}</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('contact')}>Contact {indicator('contact')}</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('email')}>Email {indicator('email')}</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('phone')}>Phone {indicator('phone')}</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('address')}>Address {indicator('address')}</th>
+              <th>Actions</th>
+            </tr></thead>
             <tbody>
-              {filtered.map(r=> (
+              {sorted.map(r=> (
                 <tr key={r.id} onDoubleClick={()=> openEdit(r)}>
                   <td>{r.name}</td>
                   <td>{r.contact||'—'}</td>
@@ -63,7 +85,7 @@ export default function VendorsPage(){
                   </td>
                 </tr>
               ))}
-              {!filtered.length && <tr><td colSpan={6} style={{textAlign:'center', padding:20}}>No vendors</td></tr>}
+              {!sorted.length && <tr><td colSpan={6} style={{textAlign:'center', padding:20}}>No vendors</td></tr>}
             </tbody>
           </table>
         )}

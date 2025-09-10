@@ -50,6 +50,20 @@
 .items-header { display:flex; align-items:center; justify-content:space-between; margin-top:8px; }
 .items-list { display:flex; flex-direction:column; gap:10px; }
 .item-block { border:1px solid var(--app-border,#e5e7eb); border-radius:14px; padding:12px; background:var(--app-card); color:var(--app-text); }
+.item-block-active { border-color:#2563eb; box-shadow:0 0 0 2px rgba(37,99,235,0.25); }
+.item-block-active .imgbox { border-color:#2563eb; }
+.estimates-modal .imgbox:focus { outline:2px solid #2563eb; outline-offset:2px; }
+/* Inline image tools overlay */
+.estimates-modal .imgbox .imgtools, .imgbox .imgtools { position:absolute; top:4px; right:4px; display:flex; gap:4px; opacity:0; transition:opacity .15s; }
+.estimates-modal .imgbox:hover .imgtools, .estimates-modal .imgbox:focus-within .imgtools, .imgbox:hover .imgtools, .imgbox:focus-within .imgtools { opacity:1; }
+.estimates-modal .imgbox .imgtool, .imgbox .imgtool { width:28px; height:28px; display:flex; align-items:center; justify-content:center; border:1px solid var(--app-border,#d1d5db); background:rgba(255,255,255,0.85); backdrop-filter:blur(4px); border-radius:8px; cursor:pointer; padding:0; }
+.estimates-modal .imgbox .imgtool:hover, .imgbox .imgtool:hover { background:var(--app-btn-bg-hover,#f3f4f6); }
+.dark .estimates-modal .imgbox .imgtool, .dark .imgbox .imgtool { background:rgba(30,41,59,0.85); }
+.estimates-modal .imgbox .imgtool svg, .imgbox .imgtool svg { width:14px; height:14px; stroke:currentColor; }
+
+/* Reusable active highlight */
+.item-block-active, .po-item-active, tr.item-row-active { border-color:#2563eb !important; box-shadow:0 0 0 2px rgba(37,99,235,0.25); }
+tr.item-row-active { background:rgba(37,99,235,0.06); }
 .item-head { display:flex; gap:12px; }
 .item-left { display:flex; gap:12px; }
 
@@ -101,8 +115,33 @@
    Estilos ESPECÍFICOS Estimates
    (escopados para no afectar otros módulos)
    ============================*/
+
+/* Pickup (Packing Items) redesign */
+.pickup-block { border:1px solid var(--app-border,#e5e7eb); background:var(--app-card); }
+.pickup-layout { display:flex; gap:16px; }
+.pickup-col.image { width:160px; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; }
+.pickup-col.image > * { width:100%; }
+.pickup-layout { gap:20px; }
+@media (max-width:800px){
+  .pickup-col.image { width:100%; border:none; padding:0; margin:0 auto; }
+  .pickup-layout { gap:14px; }
+}
+.pickup-col.main { flex:1; display:flex; flex-direction:column; gap:10px; }
+.pickup-field { display:flex; flex-direction:column; gap:4px; font-size:12px; flex:1; min-width:120px; }
+.pickup-field.small { max-width:120px; }
+.pickup-field > span { font-size:11px; font-weight:600; color:var(--app-text-muted,#64748b); text-transform:uppercase; letter-spacing:.05em; }
+.pickup-inline { display:flex; gap:10px; flex-wrap:wrap; }
+.pickup-inline .pickup-field.small { flex:0 0 110px; }
+.pickup-field textarea.input { resize:vertical; }
+.pickup-actions { display:flex; gap:8px; flex-wrap:wrap; }
+.pickup-field.grow { flex:1; }
+@media (max-width:800px){
+  .pickup-layout { flex-direction:column; }
+  .pickup-col.image { width:100%; }
+  .pickup-inline .pickup-field.small { flex:1 1 110px; }
+}
 .estimates-modal .imgbox   { width:160px; height:160px; border:1px solid var(--app-border,#e5e7eb); border-radius:12px; background:var(--app-card); position:relative; overflow:hidden; display:flex; align-items:center; justify-content:center; }
-.estimates-modal .imgbox img { width:100%; height:100%; object-fit:cover; }
+.estimates-modal .imgbox img { width:100%; height:100%; object-fit:contain; object-position:center; background:var(--app-card); }
 .estimates-modal .imgbox .ph { color:#9ca3af; font-size:12px; }
 .estimates-modal .imgactions { display:flex; gap:6px; }
 /* When inside .imgbox (legacy placement) keep overlay */

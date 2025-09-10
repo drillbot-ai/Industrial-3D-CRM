@@ -1,7 +1,9 @@
 // frontend/src/pages/PurchaseOrders.jsx
 import React, { useEffect, useState, useMemo } from 'react';
+import { formatDate } from '../util/formatDate';
 import api from '../api';
 import './estimates.css';
+import ItemImageAdvanced from '../components/ItemImageAdvanced.jsx';
 
 export default function PurchaseOrdersPage(){
   const [rows,setRows] = useState([]);
@@ -21,6 +23,8 @@ export default function PurchaseOrdersPage(){
   const [products,setProducts] = useState([]);
   const [ulService,setUlService] = useState([]);
   const [nextNumber,setNextNumber] = useState('');
+  // Selected item index for advanced image paste & highlight
+  const [selectedItem,setSelectedItem] = useState(null);
 
   function blank(){
   return { date: new Date().toISOString().slice(0,10), vendor:'', vendorId:'', vendorRef:'', status:'Draft', expectedDate:'', notes:'', items:[], shipping:0, discount:0, taxRate: (window.__APP_SETTINGS?.taxRateNYC ?? 0.08875), payments: [] };
@@ -38,8 +42,28 @@ export default function PurchaseOrdersPage(){
     if(vendorFilter) list = list.filter(r=> String(r.vendorId||'') === String(vendorFilter));
     const q = search.trim().toLowerCase();
     if(q) list = list.filter(r=> [r.number,r.vendor,r.vendorRef,r.status].some(f=> String(f||'').toLowerCase().includes(q)));
-    return list.sort((a,b)=> (b.createdAt||'').localeCompare(a.createdAt||''));
+    return list; // sorting applied later via sort state
   },[rows,search,vendorFilter]);
+
+  // Restrict sorting to number, vendor, date. Default number desc.
+  const [sort,setSort] = useState({ key:'number', dir:'desc'});
+  const sorted = useMemo(()=> {
+    const arr=[...filtered]; const { key, dir } = sort; const mul = dir==='asc'?1:-1;
+    arr.sort((a,b)=> {
+      let av, bv;
+      if(key==='number'){ av=a.number; bv=b.number; }
+      else if(key==='vendor'){ av=a.vendor||''; bv=b.vendor||''; }
+      else if(key==='date'){ av=a.date||a.createdAt||''; bv=b.date||b.createdAt||''; }
+      else return 0;
+      if(av==null) av=''; if(bv==null) bv='';
+      const an=Number(av); const bn=Number(bv);
+      if(!isNaN(an)&&!isNaN(bn) && av!=='' && bv!=='') return (an-bn)*mul;
+      return String(av).localeCompare(String(bv))*mul;
+    });
+    return arr;
+  },[filtered, sort]);
+  function toggleSort(k){ if(!['number','vendor','date'].includes(k)) return; setSort(s=> s.key===k? { key:k, dir:s.dir==='asc'?'desc':'asc'} : { key:k, dir:'asc'}); }
+  const ind = k => ['number','vendor','date'].includes(k)? (sort.key===k? (sort.dir==='asc'?'▲':'▼') : '↕') : '';
 
   function totalsFromItems(items){
     items = items||[];
@@ -204,14 +228,25 @@ export default function PurchaseOrdersPage(){
           <table className="table">
             <thead>
               <tr>
-                <th>Number</th><th>Date</th><th>Vendor</th><th>Status</th><th style={{textAlign:'right'}}>Items</th><th style={{textAlign:'right'}}>Ordered</th><th style={{textAlign:'right'}}>Recv%</th><th style={{textAlign:'right'}}>Subtotal</th><th style={{textAlign:'right'}}>Tax</th><th style={{textAlign:'right'}}>Total</th><th style={{textAlign:'right'}}>Balance</th><th>Export</th><th>Actions</th>
+                <th style={{cursor:'pointer'}} onClick={()=>toggleSort('number')}>Number {ind('number')}</th>
+                <th style={{cursor:'pointer'}} onClick={()=>toggleSort('date')}>Date {ind('date')}</th>
+                <th style={{cursor:'pointer'}} onClick={()=>toggleSort('vendor')}>Vendor {ind('vendor')}</th>
+                <th>Status</th>
+                <th style={{textAlign:'right'}}>Items</th>
+                <th style={{textAlign:'right'}}>Ordered</th>
+                <th style={{textAlign:'right'}}>Recv%</th>
+                <th style={{textAlign:'right'}}>Subtotal</th>
+                <th style={{textAlign:'right'}}>Tax</th>
+                <th style={{textAlign:'right'}}>Total</th>
+                <th style={{textAlign:'right'}}>Balance</th>
+                <th>Export</th><th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map(r=> (
+              {sorted.map(r=> (
                 <tr key={r.id} onClick={()=> handleRowClick(r)} style={{cursor:'pointer'}}>
                   <td>{r.number}</td>
-                  <td>{r.date}</td>
+                  <td>{formatDate(r.date)}</td>
                   <td>{r.vendor||'—'}</td>
                   <td>{r.status}</td>
                   <td style={{textAlign:'right'}}>{r.items?.length||0}</td>
@@ -232,7 +267,7 @@ export default function PurchaseOrdersPage(){
                   </td>
                 </tr>
               ))}
-              {!filtered.length && <tr><td colSpan={13} style={{textAlign:'center', padding:20, color:'#6b7280'}}>No purchase orders</td></tr>}
+              {!sorted.length && <tr><td colSpan={13} style={{textAlign:'center', padding:20, color:'#6b7280'}}>No purchase orders</td></tr>}
             </tbody>
           </table>
         )}
@@ -240,164 +275,135 @@ export default function PurchaseOrdersPage(){
 
       {showModal && (
         <div className="modal-backdrop" onClick={()=> setShowModal(false)}>
-          <div className="modal modal-wide" onClick={e=> e.stopPropagation()} style={{maxWidth:1000}}>
+          <div className="modal estimates-modal" onClick={e=> e.stopPropagation()} style={{maxWidth:1050}}>
             <div className="modal-head">
               <strong>{edit? 'Edit Purchase Order':'New Purchase Order'}</strong>
               <button className="btn" onClick={()=> setShowModal(false)}>Close</button>
             </div>
-            <div className="modal-body" style={{display:'grid', gap:12}}>
-              <div style={{display:'flex', flexWrap:'wrap', gap:12}}>
-                <label style={{flex:'1 1 140px'}}><div>Date</div><input className="input" type="date" value={form.date||''} onChange={e=> setForm(f=> ({...f, date:e.target.value}))} /></label>
-                <label style={{flex:'2 1 260px'}}><div>Vendor</div>
+            <div className="modal-body" style={{display:'flex', flexDirection:'column', gap:20}}>
+              <div className="po-header-grid" style={{display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(180px,1fr))', gap:12}}>
+                <label className="po-field"><span className="mini-label">Date</span><input className="input" type="date" value={form.date||''} onChange={e=> setForm(f=> ({...f, date:e.target.value}))} /></label>
+                <div className="po-field" style={{display:'flex', flexDirection:'column', gap:4}}>
+                  <span className="mini-label">Vendor</span>
                   <div style={{display:'flex', gap:6}}>
                     <select className="input" style={{flex:1}} value={form.vendorId||''} onChange={e=> pickVendor(e.target.value)}>
                       <option value="">— Select vendor —</option>
                       {vendors.map(v=> <option key={v.id} value={v.id}>{v.name}</option>)}
                     </select>
-                    <button type="button" className="btn" title="Quick add vendor (name only)" onClick={quickAddVendor}>+</button>
-                    <button type="button" className="btn" title="New vendor (all fields)" onClick={openVendorModal}>New</button>
+                    <button type="button" className="btn small" title="Quick add vendor (name only)" onClick={quickAddVendor}>+</button>
+                    <button type="button" className="btn small" title="New vendor (all fields)" onClick={openVendorModal}>New</button>
                   </div>
-                </label>
-                <label style={{flex:'1 1 160px'}}><div>Vendor Contact</div><input className="input" value={form.vendorContact||''} onChange={e=> setForm(f=> ({...f, vendorContact:e.target.value}))} /></label>
-                <label style={{flex:'1 1 160px'}}><div>Vendor Phone</div><input className="input" value={form.vendorPhone||''} onChange={e=> setForm(f=> ({...f, vendorPhone:e.target.value}))} /></label>
-                <label style={{flex:'1 1 200px'}}><div>Vendor Email</div><input className="input" value={form.vendorEmail||''} onChange={e=> setForm(f=> ({...f, vendorEmail:e.target.value}))} /></label>
-                <label style={{flex:'1 1 200px'}}><div>Vendor Website</div><input className="input" value={form.vendorWebsite||''} onChange={e=> setForm(f=> ({...f, vendorWebsite:e.target.value}))} /></label>
-                <label style={{flex:'1 1 100%'}}><div>Vendor Address</div><input className="input" value={form.vendorAddress||''} onChange={e=> setForm(f=> ({...f, vendorAddress:e.target.value}))} /></label>
-                <label style={{flex:'1 1 140px'}}><div>Vendor City</div><input className="input" value={form.vendorCity||''} onChange={e=> setForm(f=> ({...f, vendorCity:e.target.value}))} /></label>
-                <label style={{flex:'1 1 100px'}}><div>State</div><input className="input" value={form.vendorState||''} onChange={e=> setForm(f=> ({...f, vendorState:e.target.value}))} /></label>
-                <label style={{flex:'1 1 120px'}}><div>Zip</div><input className="input" value={form.vendorZip||''} onChange={e=> setForm(f=> ({...f, vendorZip:e.target.value}))} /></label>
-                <label style={{flex:'1 1 160px'}}><div>Vendor Ref</div><input className="input" value={form.vendorRef||''} onChange={e=> setForm(f=> ({...f, vendorRef:e.target.value}))} /></label>
-                <label style={{flex:'1 1 160px'}}><div>Expected Date</div><input className="input" type="date" value={form.expectedDate||''} onChange={e=> setForm(f=> ({...f, expectedDate:e.target.value}))} /></label>
+                </div>
+                <label className="po-field"><span className="mini-label">Vendor Contact</span><input className="input" value={form.vendorContact||''} onChange={e=> setForm(f=> ({...f, vendorContact:e.target.value}))} /></label>
+                <label className="po-field"><span className="mini-label">Vendor Phone</span><input className="input" value={form.vendorPhone||''} onChange={e=> setForm(f=> ({...f, vendorPhone:e.target.value}))} /></label>
+                <label className="po-field"><span className="mini-label">Vendor Email</span><input className="input" value={form.vendorEmail||''} onChange={e=> setForm(f=> ({...f, vendorEmail:e.target.value}))} /></label>
+                <label className="po-field"><span className="mini-label">Vendor Website</span><input className="input" value={form.vendorWebsite||''} onChange={e=> setForm(f=> ({...f, vendorWebsite:e.target.value}))} /></label>
+                <label className="po-field" style={{gridColumn:'span 2'}}><span className="mini-label">Vendor Address</span><input className="input" value={form.vendorAddress||''} onChange={e=> setForm(f=> ({...f, vendorAddress:e.target.value}))} /></label>
+                <label className="po-field"><span className="mini-label">Vendor City</span><input className="input" value={form.vendorCity||''} onChange={e=> setForm(f=> ({...f, vendorCity:e.target.value}))} /></label>
+                <label className="po-field"><span className="mini-label">State</span><input className="input" value={form.vendorState||''} onChange={e=> setForm(f=> ({...f, vendorState:e.target.value}))} /></label>
+                <label className="po-field"><span className="mini-label">Zip</span><input className="input" value={form.vendorZip||''} onChange={e=> setForm(f=> ({...f, vendorZip:e.target.value}))} /></label>
+                <label className="po-field"><span className="mini-label">Vendor Ref</span><input className="input" value={form.vendorRef||''} onChange={e=> setForm(f=> ({...f, vendorRef:e.target.value}))} /></label>
+                <label className="po-field"><span className="mini-label">Expected Date</span><input className="input" type="date" value={form.expectedDate||''} onChange={e=> setForm(f=> ({...f, expectedDate:e.target.value}))} /></label>
                 {edit ? (
-                  <div style={{flex:'1 1 160px'}}><div>Number</div><div style={{padding:'8px 10px', background:'#f3f4f6', border:'1px solid #e5e7eb', borderRadius:8, fontWeight:600}}>{edit.number}</div></div>
+                  <div className="po-field"><span className="mini-label">Number</span><div style={{padding:'8px 10px', background:'#f3f4f6', border:'1px solid #e5e7eb', borderRadius:8, fontWeight:600}}>{edit.number}</div></div>
                 ) : (
-                  <div style={{flex:'1 1 160px'}}>
-                    <div>Number</div>
-                    <div style={{padding:'8px 10px', background:'#f3f4f6', border:'1px solid #e5e7eb', borderRadius:8, fontWeight:600, display:'flex', flexDirection:'column'}}>
-                      <span>{edit? edit.number : (form.number || nextNumber || '(auto)')}</span>
-                    </div>
-                  </div>
+                  <div className="po-field"><span className="mini-label">Number</span><div style={{padding:'8px 10px', background:'#f3f4f6', border:'1px solid #e5e7eb', borderRadius:8, fontWeight:600}}>{edit? edit.number : (form.number || nextNumber || '(auto)')}</div></div>
                 )}
-                <label style={{flex:'1 1 160px'}}><div>Status</div>
+                <label className="po-field"><span className="mini-label">Status</span>
                   <select className="input" value={form.status||'Draft'} onChange={e=> setForm(f=> ({...f, status:e.target.value}))}>
                     {STATUS_OPTIONS.map(s=> <option key={s} value={s}>{s}</option>)}
                   </select>
                 </label>
+                <label className="po-field" style={{gridColumn:'1 / -1'}}><span className="mini-label">Notes</span><textarea className="input" rows={3} value={form.notes||''} onChange={e=> setForm(f=> ({...f, notes:e.target.value}))} /></label>
               </div>
-              <label><div>Notes</div><textarea className="input" rows={3} value={form.notes||''} onChange={e=> setForm(f=> ({...f, notes:e.target.value}))} /></label>
-              <div style={{display:'flex', justifyContent:'space-between', alignItems:'center'}}>
+              <div className="items-header" style={{marginTop:4}}>
                 <strong>Items</strong>
-                <button className="btn small" onClick={addItem}>+ Add Item</button>
+                <div style={{display:'flex', gap:8}}>
+                  <button className="btn small" onClick={addItem}>+ Item</button>
+                </div>
               </div>
-              <table className="table" style={{marginTop:4}}>
-                <thead><tr><th style={{width:90}}>Img</th><th style={{width:90}}>Type</th><th style={{width:160}}>Product</th><th>Description</th><th style={{width:70}}>Qty</th><th style={{width:70}}>Recv</th><th style={{width:100}}>Unit Cost</th><th style={{width:110}}>Subtotal</th><th style={{width:60}}> </th></tr></thead>
-                <tbody>
-                  {(form.items||[]).map(it=> {
-                    const subtotal = (Number(it.qty)||0)*(Number(it.unitCost)||0);
-                    const imgUrl = it.imageUrl ? (api.toFileUrl? api.toFileUrl(it.imageUrl): it.imageUrl) : '';
-                    return (
-                      <React.Fragment key={it.id}>
-                        <tr>
-                          <td>
-                            {it.imageUrl ? (
-                              <div style={{position:'relative'}}>
-                                <img src={imgUrl} alt="" style={{width:50,height:50,objectFit:'contain',cursor:'pointer',border:'1px solid #e5e7eb',borderRadius:8}} onClick={()=> setImagePreview(imgUrl)} />
-                                <button className="btn small" style={{position:'absolute',top:0,right:0}} onClick={()=> updItem(it.id,{ imageUrl:'' })}>×</button>
-                              </div>
-                            ) : (
-                              <button className="btn small" onClick={async ()=> {
-                                try {
-                                  const input = document.createElement('input');
-                                  input.type='file'; input.accept='image/*';
-                                  input.onchange = async () => {
-                                    if(input.files && input.files[0]){
-                                      const up = await api.uploadFile(input.files[0]);
-                                      updItem(it.id,{ imageUrl: up.url });
-                                    }
-                                  };
-                                  input.click();
-                                } catch(e){ alert(e.message); }
-                              }}>Img</button>) }
-                          </td>
-                          <td>
-                            <select className="input" value={it.type||'custom'} onChange={e=> changeItemType(it.id, e.target.value)}>
+              <div className="items-list">
+                {!(form.items||[]).length && <div style={{textAlign:'center',padding:12,color:'#6b7280',border:'1px dashed #d1d5db',borderRadius:12}}>No items</div>}
+                {(form.items||[]).map((it,i)=> {
+                  const subtotal = (Number(it.qty)||0)*(Number(it.unitCost)||0);
+                  const active = selectedItem===i;
+                  return (
+                    <div key={it.id} className={"item-block" + (active? ' item-block-active':'')} onClick={()=> setSelectedItem(i)}>
+                      <div className="item-head" style={{alignItems:'flex-start'}}>
+                        <div className="img-col" style={{width:130}}>
+                          <ItemImageAdvanced value={it.imageUrl} onChange={v=> updItem(it.id,{ imageUrl:v })} active={active} />
+                        </div>
+                        <div style={{flex:1, display:'flex', flexDirection:'column', gap:8}}>
+                          <div className="row wrap" style={{alignItems:'flex-start', gap:8}}>
+                            <select className="input" value={it.type||'custom'} onChange={e=> changeItemType(it.id, e.target.value)} style={{minWidth:110}}>
                               <option value="custom">custom</option>
                               <option value="product">product</option>
                             </select>
-                          </td>
-                          <td>
                             {it.type==='product' ? (
-                              <select className="input" value={it.productId||''} onChange={e=> pickProduct(it.id, e.target.value)}>
+                              <select className="input" value={it.productId||''} onChange={e=> pickProduct(it.id, e.target.value)} style={{minWidth:160}}>
                                 <option value="">— select —</option>
                                 {products.map(p=> <option key={p.id} value={p.id}>{p.name}</option>)}
                               </select>
-                            ) : <div style={{fontSize:12,color:'#6b7280'}}>—</div>}
-                          </td>
-                          <td><input className="input" value={it.description} onChange={e=> updItem(it.id,{ description:e.target.value })} /></td>
-                          <td><input className="input" type="number" value={it.qty} onChange={e=> updItem(it.id,{ qty:e.target.value })} /></td>
-                          <td><input className="input" type="number" value={it.qtyReceived||0} onChange={e=> updItem(it.id,{ qtyReceived:e.target.value })} /></td>
-                          <td><input className="input" type="number" value={it.unitCost} onChange={e=> updItem(it.id,{ unitCost:e.target.value })} /></td>
-                          <td style={{textAlign:'right'}}>${subtotal.toFixed(2)}</td>
-                          <td><button className="btn small danger" onClick={()=> delItem(it.id)}>x</button></td>
-                        </tr>
-                        <tr>
-                          <td colSpan={9} style={{padding:'4px 8px 12px'}}>
-                            <div style={{display:'flex', flexWrap:'wrap', gap:12}}>
-                              <label style={{flex:'1 1 240px', display:'flex', flexDirection:'column', gap:4}}>
-                                <span style={{fontSize:11,fontWeight:600,letterSpacing:'.05em',color:'#6b7280'}}>Notes</span>
-                                <textarea className="input" rows={2} style={{resize:'vertical'}} value={it.notes||''} onChange={e=> updItem(it.id,{ notes:e.target.value })} />
-                              </label>
-                              <details style={{flex:'1 1 520px'}}>
-                                <summary style={{cursor:'pointer',fontSize:12,fontWeight:600,letterSpacing:'.05em'}}>Specs</summary>
-                                <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(120px,1fr))',gap:8,marginTop:8}}>
-                                  <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">Material</span><input className="input" value={it.specsSnapshot?.material||''} onChange={e=> updItem(it.id,{ specsSnapshot:{...it.specsSnapshot, material:e.target.value } })} /></label>
-                                  <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">Finish</span><input className="input" value={it.specsSnapshot?.finish||''} onChange={e=> updItem(it.id,{ specsSnapshot:{...it.specsSnapshot, finish:e.target.value } })} /></label>
-                                  <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">Voltage</span><input className="input" value={it.specsSnapshot?.voltage||''} onChange={e=> updItem(it.id,{ specsSnapshot:{...it.specsSnapshot, voltage:e.target.value } })} /></label>
-                                  <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">Wattage</span><input className="input" value={it.specsSnapshot?.wattage||''} onChange={e=> updItem(it.id,{ specsSnapshot:{...it.specsSnapshot, wattage:e.target.value } })} /></label>
-                                  <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">Socket</span><input className="input" value={it.specsSnapshot?.socket||''} onChange={e=> updItem(it.id,{ specsSnapshot:{...it.specsSnapshot, socket:e.target.value } })} /></label>
-                                  <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">Sockets</span><input className="input" value={it.specsSnapshot?.sockets||''} onChange={e=> updItem(it.id,{ specsSnapshot:{...it.specsSnapshot, sockets:e.target.value } })} /></label>
-                                  <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">Width</span><input className="input" value={it.specsSnapshot?.dimensions?.w||''} onChange={e=> updItem(it.id,{ specsSnapshot:{...it.specsSnapshot, dimensions:{ ...(it.specsSnapshot?.dimensions||{}), w:e.target.value } } })} /></label>
-                                  <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">Height</span><input className="input" value={it.specsSnapshot?.dimensions?.h||''} onChange={e=> updItem(it.id,{ specsSnapshot:{...it.specsSnapshot, dimensions:{ ...(it.specsSnapshot?.dimensions||{}), h:e.target.value } } })} /></label>
-                                  <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">Depth</span><input className="input" value={it.specsSnapshot?.dimensions?.d||''} onChange={e=> updItem(it.id,{ specsSnapshot:{...it.specsSnapshot, dimensions:{ ...(it.specsSnapshot?.dimensions||{}), d:e.target.value } } })} /></label>
-                                  <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">Unit</span><input className="input" value={it.specsSnapshot?.dimensions?.unit||'in'} onChange={e=> updItem(it.id,{ specsSnapshot:{...it.specsSnapshot, dimensions:{ ...(it.specsSnapshot?.dimensions||{}), unit:e.target.value } } })} /></label>
-                                  <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">Category</span>
-                                    <select className="input" value={it.specsSnapshot?.categoria||''} onChange={e=> updItem(it.id,{ specsSnapshot:{...it.specsSnapshot, categoria:e.target.value } })}>
-                                      <option value="">—</option>
-                                      <option value="Wall sconce">Wall sconce</option>
-                                      <option value="Pendant">Pendant</option>
-                                      <option value="Flush Mount">Flush Mount</option>
-                                      <option value="Chandelier">Chandelier</option>
-                                      <option value="Table Lamp">Table Lamp</option>
-                                      <option value="Floor Lamp">Floor Lamp</option>
-                                    </select>
-                                  </label>
-                                  <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">Rated</span>
-                                    <select className="input" value={it.specsSnapshot?.rated||''} onChange={e=> updItem(it.id,{ specsSnapshot:{...it.specsSnapshot, rated:e.target.value } })}>
-                                      <option value="">—</option>
-                                      <option value="Dry">Dry</option>
-                                      <option value="Damp">Damp</option>
-                                      <option value="Wet">Wet</option>
-                                    </select>
-                                  </label>
-                                  <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">UL Listed</span>
-                                    <select className="input" value={it.specsSnapshot?.ulListed||''} onChange={e=> onUlListedChange(it.id, e.target.value)}>
-                                      <option value="">—</option>
-                                      <option value="YES">YES</option>
-                                      <option value="NO">NO</option>
-                                    </select>
-                                  </label>
-                                  <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">UL Number</span><input className="input" value={it.specsSnapshot?.ulConsecutiveNumber||''} readOnly /></label>
-                                </div>
-                              </details>
-                            </div>
-                          </td>
-                        </tr>
-                      </React.Fragment>
-                    );
-                  })}
-                  {!(form.items||[]).length && <tr><td colSpan={9} style={{textAlign:'center', padding:12, color:'#888'}}>No items</td></tr>}
-                </tbody>
-              </table>
+                            ) : (
+                              <input className="input" placeholder="Description" value={it.description} onChange={e=> updItem(it.id,{ description:e.target.value })} style={{minWidth:220, flex:1}} />
+                            )}
+                            <input className="input" type="number" placeholder="Qty" value={it.qty} onChange={e=> updItem(it.id,{ qty:e.target.value })} style={{width:70}} />
+                            <input className="input" type="number" placeholder="Recv" value={it.qtyReceived||0} onChange={e=> updItem(it.id,{ qtyReceived:e.target.value })} style={{width:70}} />
+                            <input className="input" type="number" placeholder="Unit" value={it.unitCost} onChange={e=> updItem(it.id,{ unitCost:e.target.value })} style={{width:90}} />
+                            <div style={{minWidth:90, textAlign:'right', fontWeight:600}}>${subtotal.toFixed(2)}</div>
+                            <button className="btn small danger" onClick={(e)=> { e.stopPropagation(); delItem(it.id); }}>Remove</button>
+                          </div>
+                          <div className="row wrap" style={{gap:8}}>
+                            <textarea className="input" placeholder="Notes" rows={2} style={{flex:'1 1 240px', resize:'vertical'}} value={it.notes||''} onChange={e=> updItem(it.id,{ notes:e.target.value })} />
+                            <details style={{flex:'1 1 360px'}}>
+                              <summary style={{cursor:'pointer',fontSize:12,fontWeight:600,letterSpacing:'.05em'}}>Specs</summary>
+                              <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(120px,1fr))',gap:8,marginTop:8}}>
+                                <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">Material</span><input className="input" value={it.specsSnapshot?.material||''} onChange={e=> updItem(it.id,{ specsSnapshot:{...it.specsSnapshot, material:e.target.value } })} /></label>
+                                <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">Finish</span><input className="input" value={it.specsSnapshot?.finish||''} onChange={e=> updItem(it.id,{ specsSnapshot:{...it.specsSnapshot, finish:e.target.value } })} /></label>
+                                <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">Voltage</span><input className="input" value={it.specsSnapshot?.voltage||''} onChange={e=> updItem(it.id,{ specsSnapshot:{...it.specsSnapshot, voltage:e.target.value } })} /></label>
+                                <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">Wattage</span><input className="input" value={it.specsSnapshot?.wattage||''} onChange={e=> updItem(it.id,{ specsSnapshot:{...it.specsSnapshot, wattage:e.target.value } })} /></label>
+                                <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">Socket</span><input className="input" value={it.specsSnapshot?.socket||''} onChange={e=> updItem(it.id,{ specsSnapshot:{...it.specsSnapshot, socket:e.target.value } })} /></label>
+                                <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">Sockets</span><input className="input" value={it.specsSnapshot?.sockets||''} onChange={e=> updItem(it.id,{ specsSnapshot:{...it.specsSnapshot, sockets:e.target.value } })} /></label>
+                                <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">Width</span><input className="input" value={it.specsSnapshot?.dimensions?.w||''} onChange={e=> updItem(it.id,{ specsSnapshot:{...it.specsSnapshot, dimensions:{ ...(it.specsSnapshot?.dimensions||{}), w:e.target.value } } })} /></label>
+                                <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">Height</span><input className="input" value={it.specsSnapshot?.dimensions?.h||''} onChange={e=> updItem(it.id,{ specsSnapshot:{...it.specsSnapshot, dimensions:{ ...(it.specsSnapshot?.dimensions||{}), h:e.target.value } } })} /></label>
+                                <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">Depth</span><input className="input" value={it.specsSnapshot?.dimensions?.d||''} onChange={e=> updItem(it.id,{ specsSnapshot:{...it.specsSnapshot, dimensions:{ ...(it.specsSnapshot?.dimensions||{}), d:e.target.value } } })} /></label>
+                                <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">Unit</span><input className="input" value={it.specsSnapshot?.dimensions?.unit||'in'} onChange={e=> updItem(it.id,{ specsSnapshot:{...it.specsSnapshot, dimensions:{ ...(it.specsSnapshot?.dimensions||{}), unit:e.target.value } } })} /></label>
+                                <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">Category</span>
+                                  <select className="input" value={it.specsSnapshot?.categoria||''} onChange={e=> updItem(it.id,{ specsSnapshot:{...it.specsSnapshot, categoria:e.target.value } })}>
+                                    <option value="">—</option>
+                                    <option value="Wall sconce">Wall sconce</option>
+                                    <option value="Pendant">Pendant</option>
+                                    <option value="Flush Mount">Flush Mount</option>
+                                    <option value="Chandelier">Chandelier</option>
+                                    <option value="Table Lamp">Table Lamp</option>
+                                    <option value="Floor Lamp">Floor Lamp</option>
+                                  </select>
+                                </label>
+                                <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">Rated</span>
+                                  <select className="input" value={it.specsSnapshot?.rated||''} onChange={e=> updItem(it.id,{ specsSnapshot:{...it.specsSnapshot, rated:e.target.value } })}>
+                                    <option value="">—</option>
+                                    <option value="Dry">Dry</option>
+                                    <option value="Damp">Damp</option>
+                                    <option value="Wet">Wet</option>
+                                  </select>
+                                </label>
+                                <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">UL Listed</span>
+                                  <select className="input" value={it.specsSnapshot?.ulListed||''} onChange={e=> onUlListedChange(it.id, e.target.value)}>
+                                    <option value="">—</option>
+                                    <option value="YES">YES</option>
+                                    <option value="NO">NO</option>
+                                  </select>
+                                </label>
+                                <label style={{display:'flex',flexDirection:'column',gap:2}}><span className="mini-label">UL Number</span><input className="input" value={it.specsSnapshot?.ulConsecutiveNumber||''} readOnly /></label>
+                              </div>
+                            </details>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
               {(() => { const t = totalsFromItems(form.items); return (
                 <div style={{display:'flex', flexWrap:'wrap', gap:16, marginTop:8}}>
                   <div style={{flex:'1 1 160px', background:'#f9fafb', border:'1px solid #e5e7eb', borderRadius:10, padding:10}}>

@@ -2,16 +2,16 @@ import React, { Suspense } from "react";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { NavLink, Routes, Route, Navigate } from "react-router-dom";
 
-// Descubre de forma segura qué páginas existen en ./pages
+// Safely discover what pages exist in ./pages
 const modules = import.meta.glob("./pages/**/*.jsx");
 
-// Stub elegante cuando una página no existe
+// Elegant stub when a page does not exist
 function ComingSoon({ title = "Page" }) {
   return (
     <div style={{ padding: 24 }}>
       <h2 style={{ marginBottom: 8 }}>{title}</h2>
       <p>
-        Esta sección aún no está disponible en este proyecto (no hay archivo en <code>src/pages/</code>).
+  This section is not yet available in this project (no file in <code>src/pages/</code>).
       </p>
     </div>
   );
@@ -100,8 +100,8 @@ function Layout({ children }) {
           {enabled('estimates') && <NavItem to="/estimates">Estimates</NavItem>}
           {enabled('orders') && <NavItem to="/orders">Orders</NavItem>}
           {enabled('purchaseorders') && <NavItem to="/purchaseorders">Purchase Orders</NavItem>}
-          {enabled('invoices') && <NavItem to="/invoices">Invoices</NavItem>}
           {enabled('ulservice') && <NavItem to="/ulservice">UL Service</NavItem>}
+          {enabled('invoices') && <NavItem to="/invoices">Invoices</NavItem>}
           {enabled('projects') && <NavItem to="/projects">Projects</NavItem>}
           {enabled('externalquotes') && <NavItem to="/externalquotes">External Quotes</NavItem>}
           {enabled('purchases') && <NavItem to="/purchases">Purchases</NavItem>}
@@ -117,7 +117,7 @@ function Layout({ children }) {
 }
 
 export default function App() {
-  // IMPORTANTÍSIMO: aquí NO metemos otro <BrowserRouter>. Ya lo hace main.jsx.
+  // IMPORTANT: don't mount another <BrowserRouter> here. main.jsx already does it.
   return (
     <Layout>
       <ErrorBoundary>
@@ -144,7 +144,7 @@ export default function App() {
           <Route path="/ulservice" element={<Guard mod="ulservice" comp={<PAGES.ULService />} />} />
           <Route path="/receivedpickup" element={<Guard mod="receivedpickup" comp={<PAGES.ReceivedPickup />} />} />
           <Route path="/clientdashboard/:id" element={<Guard mod="clients" comp={React.createElement(lazyPage("ClientDashboard.jsx", "Client Dashboard"))} />} />
-          <Route path="*" element={<div style={{ padding: 24 }}>Página no encontrada</div>} />
+          <Route path="*" element={<div style={{ padding: 24 }}>Page not found</div>} />
           </Routes>
         </Suspense>
       </ErrorBoundary>

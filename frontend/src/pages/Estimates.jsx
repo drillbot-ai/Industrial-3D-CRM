@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { formatDate } from '../util/formatDate';
 import Cropper from 'cropperjs';
 import 'cropperjs/dist/cropper.css';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -78,7 +79,7 @@ function workOrderCoverage(orders, estimateId){
   return { count: idxs.size, idxs };
 }
 
-function ItemImage({ value, onChange }) {
+function ItemImage({ value, onChange, active }) {
   const inputRef = useRef(null);
   const boxRef = useRef(null);
   const cropperRef = useRef(null);
@@ -88,19 +89,80 @@ function ItemImage({ value, onChange }) {
   useEffect(() => {
     const box = boxRef.current;
     if (!box) return;
+    // Handler re-usable for box-level and (when active) window-level paste
     const onPaste = async (e) => {
-      const it = Array.from(e.clipboardData?.items || []).find(i => i.type?.startsWith('image/'));
-      if (!it) return;
-      const blob = it.getAsFile();
-      if (blob) openCropperWithBlob(blob);
+      try {
+        const dt = e.clipboardData;
+        if(!dt) return;
+        // 1) Direct image item
+        const items = Array.from(dt.items || []);
+        const imgItem = items.find(i => i.type && i.type.startsWith('image/'));
+        if (imgItem) {
+          const blob = imgItem.getAsFile();
+          if (blob) { e.preventDefault(); openCropperWithBlob(blob); return; }
+        }
+        // 2) Files collection (some apps put the image only here)
+        const fileImage = Array.from(dt.files || []).find(f=> f.type.startsWith('image/'));
+        if(fileImage){ e.preventDefault(); openCropperWithBlob(fileImage); return; }
+        // 3) Data URL inside HTML (Word / some emails) - look for data:image
+        const html = dt.getData('text/html');
+        if(html && html.includes('data:image')){
+          const m = html.match(/src=["'](data:image\/(?:png|jpe?g|gif);base64,[^"']+)["']/i);
+          if(m){
+            e.preventDefault();
+            const dataUrl = m[1];
+            // Convert dataURL to blob
+            const comma = dataUrl.indexOf(',');
+            const meta = dataUrl.slice(0, comma);
+            const b64 = dataUrl.slice(comma+1);
+            const mime = /data:(.*?);/.exec(meta)?.[1] || 'image/png';
+            const bin = atob(b64);
+            const arr = new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
+            const blob = new Blob([arr], {type:mime});
+            openCropperWithBlob(blob);
+            return;
+          }
+        }
+        // 4) Data URL pasted as plain text
+        const txt = dt.getData('text/plain');
+        if(txt && /^data:image\//.test(txt)){
+          e.preventDefault();
+          const comma = txt.indexOf(',');
+          const meta = txt.slice(0, comma);
+            const b64 = txt.slice(comma+1);
+            const mime = /data:(.*?);/.exec(meta)?.[1] || 'image/png';
+            const bin = atob(b64);
+            const arr = new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
+            const blob = new Blob([arr], {type:mime});
+            openCropperWithBlob(blob);
+            return;
+        }
+        // If we reach here and this was a window-level listener, give subtle feedback once.
+        if(active && !boxRef.current?.dataset._noImageToastShown){
+          boxRef.current.dataset._noImageToastShown = '1';
+          console.info('[ItemImage] No image data found in clipboard. Types:', dt.types);
+        }
+      } catch(err){
+        console.warn('Paste handler error', err);
+      }
     };
     const onDragOver = (e)=>{ e.preventDefault(); e.dataTransfer.dropEffect='copy'; };
     const onDrop = (e)=>{ e.preventDefault(); const f = e.dataTransfer.files?.[0]; if(f && f.type.startsWith('image/')) openCropperWithBlob(f); };
     box.addEventListener('paste', onPaste);
     box.addEventListener('dragover', onDragOver);
     box.addEventListener('drop', onDrop);
-    return ()=>{ box.removeEventListener('paste', onPaste); box.removeEventListener('dragover', onDragOver); box.removeEventListener('drop', onDrop); };
-  }, []);
+    let winListenerAttached = false;
+    if(active){
+      window.addEventListener('paste', onPaste, true); // capture to intercept even if focus in input
+      winListenerAttached = true;
+    }
+    return ()=>{ 
+      box.removeEventListener('paste', onPaste); 
+      box.removeEventListener('dragover', onDragOver); 
+      box.removeEventListener('drop', onDrop); 
+      if(winListenerAttached) window.removeEventListener('paste', onPaste, true);
+    };
+  }, [active]);
 
   async function onPick(e){
     const f = e.target.files?.[0];
@@ -135,16 +197,33 @@ function ItemImage({ value, onChange }) {
         tabIndex={0}
         ref={boxRef}
         title="Click / Enter, Paste (Ctrl+V), Drag or Drop image"
-        onClick={()=>{ if(value) recropExisting(); else inputRef.current?.click(); }}
+        onClick={()=>{ if(!value) inputRef.current?.click(); }}
         onKeyDown={e=>{ if(e.key==='Enter' || e.key===' '){ e.preventDefault(); if(value) recropExisting(); else inputRef.current?.click(); }} }
       >
-        {value ? <img src={toFileUrl(value)} alt="" style={{cursor:'pointer'}} onClick={recropExisting} /> : <div className="ph">Drop / Paste / Click</div>}
+        {value ? <img src={toFileUrl(value)} alt="" /> : <div className="ph">Drop / Paste / Click</div>}
+        <div className="imgtools">
+          {!value && (
+            <button className="imgtool" type="button" title="Upload" onClick={()=>inputRef.current?.click()}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/><polyline points="7 9 12 4 17 9"/><line x1="12" y1="4" x2="12" y2="16"/></svg>
+            </button>
+          )}
+          {value && (
+            <button className="imgtool" type="button" title="Recrop" onClick={recropExisting}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
+            </button>
+          )}
+          {value && (
+            <button className="imgtool" type="button" title="Remove" onClick={()=>onChange('')}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+            </button>
+          )}
+          {value && (
+            <button className="imgtool" type="button" title="Replace" onClick={()=>inputRef.current?.click()}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
+            </button>
+          )}
+        </div>
         <input ref={inputRef} type="file" accept="image/*" style={{display:'none'}} onChange={onPick} />
-      </div>
-      <div className="imgactions" style={{position:'static', marginTop:4, display:'flex', gap:6, justifyContent:'center'}}>
-        <button className="btn small" onClick={()=>inputRef.current?.click()}>Upload</button>
-        {value && <button className="btn small danger" onClick={()=>onChange('')}>Remove</button>}
-        {value && <button className="btn small ghost" onClick={recropExisting}>Recrop</button>}
       </div>
       {cropModal && (
         <div className="modal-backdrop" style={{zIndex:2000}} onClick={()=>setCropModal(null)}>
@@ -166,7 +245,7 @@ function ItemImage({ value, onChange }) {
     </>
   );
 }
-function ItemRow({ it, i, products, onUpdate, onRemove, onAddBlank, onClear }) {
+function ItemRow({ it, i, products, onUpdate, onRemove, onAddBlank, onClear, active, onSelect }) {
   const isProduct = it.type === "product";
   const set = (k,v)=> onUpdate({ ...it, [k]: v });
   function onPickProduct(e){
@@ -191,9 +270,9 @@ function ItemRow({ it, i, products, onUpdate, onRemove, onAddBlank, onClear }) {
   }
   const [showSpecs, setShowSpecs] = useState(true);
   return (
-    <div className="item-block">
+  <div className={"item-block" + (active? ' item-block-active':'')} onClick={onSelect}>
       <div className="item-head">
-        <div className="img-col"><ItemImage value={it.imageUrl} onChange={v=>set('imageUrl', v)} /></div>
+    <div className="img-col"><ItemImage value={it.imageUrl} onChange={v=>set('imageUrl', v)} active={active} /></div>
         <div style={{flex:1}}>
           <div className="row">
             <select className="input" value={it.type} onChange={e=>{ const val=e.target.value; if(val==='lampshade' && !it.specsSnapshot?.lsShape){ set('specsSnapshot', { ...(it.specsSnapshot||{}), lsShape:'drum'});} set('type', val); }}>
@@ -247,16 +326,16 @@ function ItemRow({ it, i, products, onUpdate, onRemove, onAddBlank, onClear }) {
                     <option value="NO">NO</option>
                   </select>
                 </label>
-                <label><span>Sockets qty</span><input className="input" value={it.specsSnapshot?.sockets||''} onChange={e=>onUpdate({ ...it, specsSnapshot:{...it.specsSnapshot, sockets:e.target.value}})} /></label>
-                <label><span>Socket type</span><input className="input" value={it.specsSnapshot?.socket||''} onChange={e=>onUpdate({ ...it, specsSnapshot:{...it.specsSnapshot, socket:e.target.value}})} /></label>
+                <label><span>Sockets qty</span><input className="input" value={it.specsSnapshot?.sockets||''} onChange={e=>onUpdate({ ...it, specsSnapshot:{...it.specsSnapshot, sockets:e.target.value.replace(/[^0-9]/g,'')}})} /></label>
+                <label><span>Socket type</span><select className="input" value={it.specsSnapshot?.socket||''} onChange={e=>onUpdate({ ...it, specsSnapshot:{...it.specsSnapshot, socket:e.target.value}})}><option value="">—</option><option value="E12">E12</option><option value="E26">E26</option><option value="14">14</option><option value="E27">E27</option><option value="G4">G4</option><option value="G9">G9</option></select></label>
               </SpecsSection>
               <SpecsSection title="Electrical">
-                <label><span>Voltage</span><input className="input" value={it.specsSnapshot?.voltage||''} onChange={e=>onUpdate({ ...it, specsSnapshot:{...it.specsSnapshot, voltage:e.target.value}})} /></label>
-                <label><span>Wattage</span><input className="input" value={it.specsSnapshot?.wattage||''} onChange={e=>onUpdate({ ...it, specsSnapshot:{...it.specsSnapshot, wattage:e.target.value}})} /></label>
+                <label><span>Voltage</span><select className="input" value={it.specsSnapshot?.voltage||'120V'} onChange={e=>onUpdate({ ...it, specsSnapshot:{...it.specsSnapshot, voltage:e.target.value}})}><option value="120V">120 V</option><option value="240V">240 V</option></select></label>
+                <label><span>Wattage</span><select className="input" value={it.specsSnapshot?.wattage||''} onChange={e=>onUpdate({ ...it, specsSnapshot:{...it.specsSnapshot, wattage:e.target.value}})}><option value="">—</option><option value="15">15</option><option value="25">25</option><option value="40">40</option><option value="60">60</option><option value="75">75</option><option value="100">100</option></select></label>
               </SpecsSection>
               <SpecsSection title="Construction">
                 <label><span>Material</span><input className="input" value={it.specsSnapshot?.material||''} onChange={e=>onUpdate({ ...it, specsSnapshot:{...it.specsSnapshot, material:e.target.value}})} /></label>
-                <label><span>Finish</span><input className="input" value={it.specsSnapshot?.finish||''} onChange={e=>onUpdate({ ...it, specsSnapshot:{...it.specsSnapshot, finish:e.target.value}})} /></label>
+                <label><span>Finish</span><select className="input" value={it.specsSnapshot?.finish||''} onChange={e=>onUpdate({ ...it, specsSnapshot:{...it.specsSnapshot, finish:e.target.value}})}><option value="">—</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="polished nickel">polished nickel</option><option value="polished chrome">polished chrome</option><option value="Custom">Custom</option></select></label>
                 <label><span>Finish Code</span><input className="input" value={it.specsSnapshot?.finishCode||''} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, finishCode:e.target.value}})} /></label>
               </SpecsSection>
               <SpecsSection title="Finish Flags">
@@ -349,7 +428,7 @@ function ItemRow({ it, i, products, onUpdate, onRemove, onAddBlank, onClear }) {
                 <label><span>Show Pricing Table</span><input type="checkbox" checked={it.specsSnapshot?.showShadePricing==='yes'} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, showShadePricing:e.target.checked?'yes':''}})} /></label>
               </SpecsSection>
               <div style={{gridColumn:'1 / -1',fontSize:11,color:'#6b7280',marginTop:-4}}>
-                Auto price: mayor dimensión → bucket → material (+diffuser/trim si presentes).
+                Auto price: largest dimension → bucket → material (+diffuser/trim if present).
               </div>
             </div>
           )}
@@ -414,6 +493,7 @@ export default function Estimates() {
   const [previewTitle, setPreviewTitle] = useState('');
   const [previewRecord, setPreviewRecord] = useState(null);
   const [toasts, setToasts] = useState([]);
+  const [selectedItem, setSelectedItem] = useState(null); // item index activo para pegar imagen
   function pushToast(t){ const id=uid(); const toast={ id, progress:0, total:t.total, ...t }; setToasts(ts=>[...ts, toast]); if(t.total){ let p=0; const int=setInterval(()=>{ p++; setToasts(ts=> ts.map(x=> x.id===id? { ...x, progress:p }: x)); if(p>=t.total) clearInterval(int); },250);} setTimeout(()=> removeToast(id), 4000); }
   function removeToast(id){ setToasts(ts=> ts.filter(t=> t.id!==id)); }
   const securityUsers = useMemo(()=> Array.isArray(settings?.security?.users)? settings.security.users: [], [settings]);
@@ -669,7 +749,19 @@ export default function Estimates() {
         clientName: est.clientName || clientObj?.name || '',
         // copiar items principales (simplificado)
         items: est.items || [],
-        status: 'Open'
+  status: 'Open',
+  applyTaxes: !!est.applyTaxes,
+  taxRate: est.taxRate ?? DEFAULT_TAX,
+  discount: est.discount || { type:'amount', value:0 },
+  shipping: est.shipping || 0,
+  deposit: est.deposit || { type:'percent', value:0 },
+  validityWeeks: est.validityWeeks || 0,
+  leadTime: est.leadTime || '',
+  sidemark: est.sidemark || '',
+  po: est.po || '',
+  createdBy: est.createdBy || '',
+  terms: est.terms || '',
+  notes: est.notes || ''
       };
       const order = await api.addOrder(orderPayload);
   // Link to estimate
@@ -693,7 +785,27 @@ export default function Estimates() {
       if(!window.confirm(`Generate ${missing.length} Work Orders (one per remaining item)?`)) return;
       const clientObj = clients.find(c=>String(c.id)===String(est.clientId));
       for(const idx of missing){
-        const payload={ type:'Work Order', estimateId: est.id, clientId: est.clientId, clientName: est.clientName||clientObj?.name||'', status:'Open', itemIndex: idx };
+        const payload={
+          type:'Work Order',
+          estimateId: est.id,
+          clientId: est.clientId,
+          clientName: est.clientName||clientObj?.name||'',
+          status:'Open',
+          itemIndex: idx,
+          items: est.items || [],
+          applyTaxes: !!est.applyTaxes,
+          taxRate: est.taxRate ?? DEFAULT_TAX,
+          discount: est.discount || { type:'amount', value:0 },
+          shipping: est.shipping || 0,
+          deposit: est.deposit || { type:'percent', value:0 },
+          validityWeeks: est.validityWeeks || 0,
+          leadTime: est.leadTime || '',
+          sidemark: est.sidemark || '',
+          po: est.po || '',
+          createdBy: est.createdBy || '',
+          terms: est.terms || '',
+          notes: est.notes || ''
+        };
         try { await api.addOrder(payload); } catch(e){ console.warn('WO create failed item', idx, e); }
       }
   // refresh orders cache
@@ -708,7 +820,27 @@ export default function Estimates() {
       const exists = ordersCache.some(o=> o.type==='Work Order' && o.status!=='Closed' && String(o.estimateId)===String(est.id) && Number(o.itemIndex)===idx);
       if(exists) return alert('Work Order already exists for that item');
       const clientObj = clients.find(c=>String(c.id)===String(est.clientId));
-      const payload={ type:'Work Order', estimateId: est.id, clientId: est.clientId, clientName: est.clientName||clientObj?.name||'', status:'Open', itemIndex: idx };
+      const payload={
+        type:'Work Order',
+        estimateId: est.id,
+        clientId: est.clientId,
+        clientName: est.clientName||clientObj?.name||'',
+        status:'Open',
+        itemIndex: idx,
+        items: est.items || [],
+        applyTaxes: !!est.applyTaxes,
+        taxRate: est.taxRate ?? DEFAULT_TAX,
+        discount: est.discount || { type:'amount', value:0 },
+        shipping: est.shipping || 0,
+        deposit: est.deposit || { type:'percent', value:0 },
+        validityWeeks: est.validityWeeks || 0,
+        leadTime: est.leadTime || '',
+        sidemark: est.sidemark || '',
+        po: est.po || '',
+        createdBy: est.createdBy || '',
+        terms: est.terms || '',
+        notes: est.notes || ''
+      };
       await api.addOrder(payload);
       const refreshed = await api.orders(); setOrdersCache(refreshed); if(typeof window!=='undefined') window.__ORDERS_CACHE=refreshed;
       pushToast({msg:`Work Order created for item ${idx+1}`});
@@ -858,7 +990,7 @@ export default function Estimates() {
         <td onClick={()=>openEdit(r)}>{r.number}</td>
         <td onClick={()=>openEdit(r)}>{clientName}</td>
         <td onClick={()=>openEdit(r)}>{contactName || "—"}</td>
-        <td onClick={()=>openEdit(r)}>{r.date}</td>
+  <td onClick={()=>openEdit(r)}>{formatDate(r.date)}</td>
         <td onClick={()=>openEdit(r)}>{r.status || 'Draft'}</td>
         <td onClick={()=>openEdit(r)}>{r.items?.length || 0}</td>
                 <td>
@@ -1006,6 +1138,8 @@ export default function Estimates() {
                         onRemove={()=>removeItem(i)}
                         onAddBlank={addBlankItemAtIndex}
                         onClear={clearItem}
+                        active={selectedItem===i}
+                        onSelect={()=>setSelectedItem(i)}
                       />
                       {canCreateWO && form.status==='Approved' && (
                         <div style={{position:'absolute',top:6,right:6}}>

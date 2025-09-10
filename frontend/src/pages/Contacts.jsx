@@ -27,6 +27,7 @@ export default function Contacts() {
   const [rows, setRows] = useState([]);
   const [clients, setClients] = useState([]);
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState({ key: 'name', dir: 'asc' });
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [edit, setEdit] = useState(null);
@@ -103,6 +104,33 @@ export default function Contacts() {
         .some((x) => String(x).toLowerCase().includes(q));
     });
   }, [rows, clients, query]);
+
+  const sorted = useMemo(() => {
+    const arr = [...filtered];
+    const { key, dir } = sort;
+    const mul = dir === 'asc' ? 1 : -1;
+    arr.sort((a,b) => {
+      let av, bv;
+      if (key === 'client') {
+        const ac = clients.find(c=> String(c.id)===String(a.clientId));
+        const bc = clients.find(c=> String(c.id)===String(b.clientId));
+        av = ac?.company || ac?.name || '';
+        bv = bc?.company || bc?.name || '';
+      } else {
+        av = a[key] ?? '';
+        bv = b[key] ?? '';
+      }
+      const an = Number(av); const bn = Number(bv);
+      if(!isNaN(an) && !isNaN(bn)) return (an-bn)*mul;
+      return String(av).localeCompare(String(bv))*mul;
+    });
+    return arr;
+  }, [filtered, sort, clients]);
+
+  function toggleSort(k){
+    setSort(s => s.key===k ? { key:k, dir: s.dir==='asc' ? 'desc':'asc'} : { key:k, dir:'asc'});
+  }
+  const indicator = k => sort.key===k ? (sort.dir==='asc' ? '▲':'▼') : '';
 
   const onChange = (e) => {
     const { name, value } = e.target;
@@ -198,15 +226,15 @@ export default function Contacts() {
         <table className="table">
           <thead>
             <tr>
-              <th>Name</th>
-              <th>Role</th>
-              <th>Email</th>
-              <th>Client</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('name')}>Name {indicator('name')}</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('role')}>Role {indicator('role')}</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('email')}>Email {indicator('email')}</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('client')}>Client {indicator('client')}</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
-            {filtered.map((r) => (
+            {sorted.map((r) => (
               <Row
                 key={r.id}
                 row={r}
@@ -215,7 +243,7 @@ export default function Contacts() {
                 onDelete={onDelete}
               />
             ))}
-            {!filtered.length && (
+            {!sorted.length && (
               <tr>
                 <td colSpan={5} style={{ textAlign: "center", padding: 20 }}>
                   No contacts

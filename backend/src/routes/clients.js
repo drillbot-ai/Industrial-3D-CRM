@@ -78,9 +78,12 @@ export default function clientsRouter(app) {
 
   router.put("/:id", async (req, res) => {
   const rows = await load();
-  const id = req.params.id;
-  const idx = rows.findIndex((r) => r.id === id);
-    if (idx === -1) return res.status(404).json({ error: "Client not found" });
+  const idParam = req.params.id;
+  const idx = rows.findIndex((r) => String(r.id) === String(idParam));
+  if (idx === -1) {
+    if (process.env.DEBUG_CLIENTS) console.warn('[clients:update] not found id', idParam, 'rows ids=', rows.map(r=>r.id));
+    return res.status(404).json({ error: "Client not found" });
+  }
 
     const now = new Date().toISOString().slice(0, 10);
     const body = req.body || {};

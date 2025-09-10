@@ -227,6 +227,24 @@ export default function Clients() {
     );
   }, [rows, q]);
 
+  // Sorting by name (requested: clients by name)
+  const [sort, setSort] = useState({ key: 'name', dir: 'asc' });
+  function toggleSort(k){
+    setSort(s => s.key===k ? { key:k, dir: s.dir==='asc'?'desc':'asc'} : { key:k, dir:'asc'});
+  }
+  const indicator = (k)=> sort.key===k ? (sort.dir==='asc'?'▲':'▼') : '';
+  const sorted = useMemo(()=> {
+    const arr = [...filtered];
+    const { key, dir } = sort; const mul = dir==='asc'?1:-1;
+    arr.sort((a,b)=> {
+      let va=a[key]??''; let vb=b[key]??'';
+      const na=Number(va), nb=Number(vb);
+      if(!isNaN(na)&&!isNaN(nb) && va!=='' && vb!=='') return (na-nb)*mul;
+      return String(va).localeCompare(String(vb))*mul;
+    });
+    return arr;
+  }, [filtered, sort]);
+
   async function remove(id) {
     if (!window.confirm("Delete client?")) return;
     await api.delClient(id);
@@ -259,17 +277,17 @@ export default function Clients() {
         <table className="table" style={{margin:0}}>
           <thead>
             <tr>
-              <th>NAME</th>
-              <th>COMPANY</th>
-              <th>EMAIL</th>
-              <th>CITY, STATE</th>
-              <th>RESALE</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('name')}>NAME {indicator('name')}</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('company')}>COMPANY {indicator('company')}</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('email')}>EMAIL {indicator('email')}</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('city')}>CITY, STATE {indicator('city')}</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('resale')}>RESALE {indicator('resale')}</th>
               <th>ACTIONS</th>
             </tr>
           </thead>
           <tbody>
-            {filtered.length ? (
-              filtered.map((r) => (
+            {sorted.length ? (
+              sorted.map((r) => (
                 <tr
                   key={r.id}
                   style={{ cursor: "pointer" }}
@@ -327,9 +345,7 @@ export default function Clients() {
               ))
             ) : (
               <tr>
-                <td colSpan={6} style={{ color: "#6b7280" }}>
-                  No clients
-                </td>
+                <td colSpan={6} style={{ color: "#6b7280" }}>No clients</td>
               </tr>
             )}
           </tbody>

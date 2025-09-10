@@ -1,16 +1,41 @@
 // frontend/src/api.js
 // Base del backend (incluye /api). Preferimos autodetección para clientes remotos.
 function computeApiBase(){
+  // 1. Explicit env var precedence
   const envBase = import.meta.env?.VITE_API_BASE && import.meta.env.VITE_API_BASE.trim();
   if(envBase){
-    // Normaliza y deja tal cual si ya trae /api al final
     const b = envBase.replace(/\/$/,'');
     return /\/api$/i.test(b) ? b : (b + '/api');
   }
   if(typeof window !== 'undefined'){
-    // Usa mismo host/puerto donde se sirve el frontend
-    return window.location.origin.replace(/\/$/,'') + '/api';
+    try {
+      // 2. localStorage override (permite configurar en runtime sin rebuild)
+      const ls = window.localStorage.getItem('API_BASE_OVERRIDE');
+      if(ls){
+        const b = ls.replace(/\/$/,'');
+        return /\/api$/i.test(b) ? b : (b + '/api');
+      }
+    } catch {}
+    // 3. file:// fallback (app embebida / ejecutable)
+    if(window.location.protocol === 'file:'){
+      // Permite también API_BASE_FILE en localStorage o fallback a localhost
+      let fb = '';
+      try { fb = window.localStorage.getItem('API_BASE_FILE') || ''; } catch {}
+      if(fb){
+        const b = fb.replace(/\/$/,'');
+        return /\/api$/i.test(b) ? b : (b + '/api');
+      }
+      return 'http://localhost:4000/api';
+    }
+    // 4. Default same-origin
+    let base = window.location.origin.replace(/\/$/,'') + '/api';
+    // 5. If frontend served over https but base is http (same host) try upgrade to https to evitar mixed content
+    if(window.location.protocol === 'https:' && /^http:\/\//i.test(base)){
+      base = base.replace(/^http:/i,'https:');
+    }
+    return base;
   }
+  // 6. Server-side render fallback
   return 'http://localhost:4000/api';
 }
 export const API_BASE = computeApiBase();
@@ -32,15 +57,26 @@ async function http(method, path, body, isForm = false) {
     opts.body = JSON.stringify(body);
   }
 
-  const res = await fetch(url, opts);
+  let res;
+  try {
+    res = await fetch(url, opts);
+  } catch(fetchErr){
+    // Mejora mensaje en entornos donde se ve solo "Failed to fetch"
+    const netErr = new Error(`Network request failed: ${fetchErr.message||fetchErr}. Base=${API_BASE}`);
+    netErr.cause = fetchErr;
+    netErr.isNetwork = true;
+    throw netErr;
+  }
   if (!res.ok) {
     if(dbg) console.warn('[api:err]', method, url, res.status);
-    let msg = `HTTP ${res.status}`;
-    try {
-      const t = await res.text();
-      if (t) msg += ` | ${t}`;
-    } catch {}
-    throw new Error(`${method} ${path} -> ${msg}`);
+    let bodyText='';
+    try { bodyText = await res.text(); } catch {}
+    // Try parse JSON error
+    let parsed; try { parsed = bodyText && JSON.parse(bodyText); } catch {}
+    const errMsg = parsed?.error || parsed?.message || bodyText || `HTTP ${res.status}`;
+    const e = new Error(errMsg);
+    e.status = res.status; e.detail = parsed?.detail; e.raw = bodyText; e.path = path; e.method = method;
+    throw e;
   }
   const ct = res.headers.get("content-type") || "";
   if(dbg) console.log('[api:ok]', method, url, res.status, ct);
@@ -193,6 +229,8 @@ export const api = {
   addULService: (d) => http("POST", "/ulservice", d),
   updULService: (id, d) => http("PUT", `/ulservice/${id}`, d),
   delULService: (id) => http("DELETE", `/ulservice/${id}`),
+  addULVisit: (note) => http("POST", "/ulservice/visit", { note }),
+  ulExportHtmlUrl: (mode='all') => `${API_BASE}/ulservice/export/html?mode=${encodeURIComponent(mode)}`,
   /* ---- Purchases ---- */
   purchases: () => http("GET", "/purchases"),
   addPurchase: (d) => http("POST", "/purchases", d),

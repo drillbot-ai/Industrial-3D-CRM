@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { formatDate } from '../util/formatDate';
 import { api } from "../api";
 import {
   ResponsiveContainer,
@@ -401,7 +402,7 @@ export default function Accounting() {
                   {purchases.slice(-7).reverse().map(p=> (
                     <tr key={p.id}>
                       <td>{p.id}</td>
-                      <td>{p.date?.slice(0,10)}</td>
+                      <td>{formatDate(p.date)}</td>
                       <td>{p.vendor||'—'}</td>
                       <td style={{textAlign:'right'}}>${fmt(p.total)}</td>
                     </tr>

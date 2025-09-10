@@ -107,6 +107,7 @@ const PROCUREMENT_OPTIONS = [
 export default function Components() {
   const [rows, setRows] = useState([]);
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState({ key: 'name', dir: 'asc' });
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [edit, setEdit] = useState(null);
@@ -146,6 +147,20 @@ export default function Components() {
         .some((x) => String(x).toLowerCase().includes(q))
     );
   }, [rows, query]);
+
+  const sorted = useMemo(() => {
+    const arr = [...filtered]; const { key, dir } = sort; const mul = dir==='asc'?1:-1;
+    arr.sort((a,b)=> {
+      let av = a[key]; let bv = b[key];
+      if(key==='cost'){ av = Number(av)||0; bv = Number(bv)||0; return (av-bv)*mul; }
+      const an = Number(av); const bn = Number(bv);
+      if(!isNaN(an) && !isNaN(bn)) return (an-bn)*mul;
+      return String(av||'').localeCompare(String(bv||''))*mul;
+    });
+    return arr;
+  }, [filtered, sort]);
+  function toggleSort(k){ setSort(s=> s.key===k? { key:k, dir:s.dir==='asc'?'desc':'asc'} : { key:k, dir:'asc'}); }
+  const indicator = k => sort.key===k? (sort.dir==='asc'?'▲':'▼') : '';
 
   // -----------------------------
   // Modal helpers
@@ -242,15 +257,15 @@ export default function Components() {
           <thead>
             <tr>
               <th>Photo</th>
-              <th>Name</th>
-              <th>Type</th>
-              <th>Cost</th>
-              <th>Supplier</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('name')}>Name {indicator('name')}</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('type')}>Type {indicator('type')}</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('cost')}>Cost {indicator('cost')}</th>
+              <th style={{cursor:'pointer'}} onClick={()=>toggleSort('supplier')}>Supplier {indicator('supplier')}</th>
               <th>Actions</th>
             </tr>
           </thead>
           <tbody>
-            {filtered.map((r) => (
+            {sorted.map((r) => (
               <tr
                 key={r.id}
                 onClick={() => openEdit(r)}
@@ -297,7 +312,7 @@ export default function Components() {
                 </td>
               </tr>
             ))}
-            {!filtered.length && (
+            {!sorted.length && (
               <tr>
                 <td colSpan="6" style={{ textAlign: "center", padding: 20 }}>
                   No components

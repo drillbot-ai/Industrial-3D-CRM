@@ -1,10 +1,10 @@
 // frontend/src/pages/Invoices.jsx
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import Cropper from 'cropperjs';
-import 'cropperjs/dist/cropper.css';
-import { api, toFileUrl, uploadFile } from "../api";
+import { formatDate } from '../util/formatDate';
+import { api, toFileUrl } from "../api";
 import { useSearchParams } from 'react-router-dom';
 import "./estimates.css"; // Reusa exactamente el mismo CSS que Estimates (layout compacto)
+import ItemImageAdvanced from '../components/ItemImageAdvanced.jsx';
 
 /**
  * Invoices page
@@ -23,69 +23,7 @@ const uid = () =>
 const STATUS_OPTS = ["Draft", "Sent", "Partial", "Paid", "Overdue", "Void"];
 
 /* =================== Subcomponentes idénticos a Estimates =================== */
-/* ItemImage: usa la misma clase .imgbox que en Estimates (compacto) */
-function ItemImage({ value, onChange }) {
-  const inputRef = useRef(null);
-  const boxRef = useRef(null);
-  const cropperRef = useRef(null);
-  const [cropModal, setCropModal] = useState(null); // { src }
-
-  useEffect(() => {
-    const box = boxRef.current; if(!box) return;
-    const onPaste = (e)=>{ const it = Array.from(e.clipboardData?.items||[]).find(i=>i.type?.startsWith('image/')); if(!it) return; const blob = it.getAsFile(); if(blob) openCropper(blob); };
-    const onDragOver = e=>{ e.preventDefault(); e.dataTransfer.dropEffect='copy'; };
-    const onDrop = e=>{ e.preventDefault(); const f=e.dataTransfer.files?.[0]; if(f && f.type.startsWith('image/')) openCropper(f); };
-    box.addEventListener('paste', onPaste); box.addEventListener('dragover', onDragOver); box.addEventListener('drop', onDrop);
-    return ()=>{ box.removeEventListener('paste', onPaste); box.removeEventListener('dragover', onDragOver); box.removeEventListener('drop', onDrop); };
-  }, []);
-
-  function onPick(e){ const f=e.target.files?.[0]; if(f) openCropper(f); }
-
-  function openCropper(file){ const r=new FileReader(); r.onload=()=> setCropModal({ src: r.result }); r.readAsDataURL(file); }
-
-  async function recropExisting(){ if(!value) return; try { const res = await fetch(toFileUrl(value)); const blob = await res.blob(); openCropper(blob);} catch(e){ alert('Failed to load image'); } }
-
-  function initCropper(){ if(!cropperRef.current) return; if(cropperRef.current._instance) cropperRef.current._instance.destroy(); cropperRef.current._instance = new Cropper(cropperRef.current,{ viewMode:1, autoCropArea:1 }); }
-
-  function applyCrop(){ const inst=cropperRef.current?._instance; if(!inst) return; const canvas= inst.getCroppedCanvas({ maxWidth:1600, maxHeight:1600, imageSmoothingQuality:'high'}); if(!canvas) return; canvas.toBlob(async (blob)=>{ if(!blob) return; try { const file=new File([blob], `cropped-${Date.now()}.png`, {type:'image/png'}); const res= await uploadFile(file); onChange(res.url || res.path); } catch(e){ alert('Upload failed: '+e.message);} finally { setCropModal(null);} }, 'image/png', 0.92); }
-
-  return (<div style={{display:'flex',flexDirection:'column',alignItems:'stretch'}}>
-    <div
-      className="imgbox"
-      tabIndex={0}
-      ref={boxRef}
-      title="Click / Enter, Pegar (Ctrl+V) o Arrastrar imagen"
-      onClick={()=>{ if(value) recropExisting(); else inputRef.current?.click(); }}
-      onKeyDown={e=>{ if(e.key==='Enter' || e.key===' '){ e.preventDefault(); if(value) recropExisting(); else inputRef.current?.click(); }}}
-      style={{width:'100%'}}
-    >
-      {value ? <img onClick={recropExisting} src={toFileUrl(value)} alt="" style={{maxWidth:'100%',maxHeight:'100%',objectFit:'contain',borderRadius:8,cursor:'pointer'}} /> : <div className="ph">Drop / Paste / Click</div>}
-      <input ref={inputRef} type="file" accept="image/*" style={{display:'none'}} onChange={onPick} />
-    </div>
-    <div className="imgactions" style={{position:'static', marginTop:4, display:'flex', gap:6, justifyContent:'center'}}>
-      <button className="btn small" onClick={()=>inputRef.current?.click()}>Upload</button>
-      {value && <button className="btn small danger" onClick={()=>onChange('')}>Remove</button>}
-      {value && <button className="btn small ghost" onClick={recropExisting}>Recrop</button>}
-    </div>
-    {cropModal && (
-      <div className="modal-backdrop" style={{zIndex:2000}} onClick={()=>setCropModal(null)}>
-        <div className="modal" style={{width:'min(760px,90vw)'}} onClick={e=>e.stopPropagation()}>
-          <div className="modal-head"><strong>Crop image</strong><button className="btn small" onClick={()=>setCropModal(null)}>Close</button></div>
-          <div className="modal-body" style={{maxHeight:'70vh', overflow:'auto'}}>
-            <img ref={cropperRef} src={cropModal.src} onLoad={initCropper} alt="crop" style={{maxWidth:'100%'}} />
-          </div>
-          <div className="modal-foot" style={{display:'flex',justifyContent:'space-between'}}>
-            <div style={{fontSize:12,color:'#6b7280'}}>Ajusta y aplica el recorte</div>
-            <div className="row" style={{gap:8}}>
-              <button className="btn" onClick={()=>setCropModal(null)}>Cancel</button>
-              <button className="btn primary" onClick={applyCrop}>Apply</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    )}
-  </div>);
-}
+// Legacy ItemImage removed; using shared ItemImageAdvanced for unified behavior.
 
 // ---- Auto pricing (replica de Estimates) ----
 const AUTO_PRICE = {
@@ -103,7 +41,7 @@ function autoPriceForItem(it){ const cat=(it.specsSnapshot?.categoria||'').toLow
 function SpecsSection({ title, children, when=true }){ const [open,setOpen]=useState(true); if(!when) return null; return (<div className="specs-section"><div className="specs-section-head" onClick={()=>setOpen(o=>!o)}><strong>{title}</strong><span style={{fontSize:11,opacity:.7}}>{open?'–':'+'}</span></div>{open && <div className="specs-section-body">{children}</div>}</div>); }
 
 /* ItemRow agrupado igual que Estimates */
-function ItemRow({ it, products, onUpdate, onRemove, onAddBlank, onClear }) {
+function ItemRow({ it, products, onUpdate, onRemove, onAddBlank, onClear, active, onSelect }) {
   // Helper to get UL Service Number for this item (display only)
   const [ulServiceNumber, setUlServiceNumber] = useState("");
   useEffect(() => {
@@ -200,13 +138,24 @@ function ItemRow({ it, products, onUpdate, onRemove, onAddBlank, onClear }) {
 
   const [showSpecs, setShowSpecs] = useState(true);
 
+  // Enumerations (same as Estimates / Orders standardization)
+  const SOCKET_TYPES = ['E12','E26','14','E27','G4','G9'];
+  const VOLTAGE_OPTS = ['120 V','240 V'];
+  const WATTAGE_OPTS = ['15','25','40','60','75','100'];
+  const FINISH_OPTS = ['1','2','3','4','5','6','7','8','9','10','Polished Nickel','Polished Chrome'];
+  const finishVal = it.specsSnapshot?.finish || '';
+  const finishSelectValue = FINISH_OPTS.includes(finishVal) ? finishVal : (finishVal ? 'Custom' : '');
+  function setSpec(key, value){ onUpdate({ ...it, specsSnapshot:{ ...(it.specsSnapshot||{}), [key]: value } }); }
+  function updNumericSockets(e){
+    const v = (e.target.value||'').replace(/[^0-9]/g,'');
+    setSpec('sockets', v);
+  }
+
   return (
-    <div className="item-block">
+    <div className={"item-block" + (active? ' item-block-active':'')} onClick={onSelect}>
       <div className="item-head">
-        <div className="img-col" style={{width:140, minWidth:140, height:140, display:'flex', alignItems:'center', justifyContent:'center', overflow:'hidden'}}>
-          <div style={{width:128, height:128, display:'flex', alignItems:'center', justifyContent:'center', background:'#f3f3f3', borderRadius:8, overflow:'hidden'}}>
-            <ItemImage value={it.imageUrl} onChange={(v) => set("imageUrl", v)} />
-          </div>
+        <div className="img-col" style={{width:140, minWidth:140}}>
+          <ItemImageAdvanced value={it.imageUrl} onChange={(v) => set("imageUrl", v)} active={active} />
         </div>
         <div style={{ flex: 1 }}>
           <div className="row">
@@ -236,23 +185,55 @@ function ItemRow({ it, products, onUpdate, onRemove, onAddBlank, onClear }) {
           </div>
           <div className="row">
             <button className="btn small ghost" onClick={() => setShowSpecs((s) => !s)}>{showSpecs ? "Hide" : "Show"} specs</button>
-            <input className="input" placeholder="Notes" value={it.notes || ""} onChange={(e) => set("notes", e.target.value)} />
+            <textarea className="input" style={{minHeight:40}} placeholder="Notes" value={it.notes || ""} onChange={(e) => set("notes", e.target.value)} />
           </div>
           {showSpecs && it.type!=='lampshade' && (
             <div className="specs-sections">
               <SpecsSection title="Basics">
                 <label><span>Category</span><select className="input" value={it.specsSnapshot?.categoria||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,categoria:e.target.value}})}><option value="">—</option><option value="Wall sconce">Wall sconce</option><option value="Pendant">Pendant</option><option value="Flush Mount">Flush Mount</option><option value="Chandelier">Chandelier</option><option value="Table Lamp">Table Lamp</option><option value="Floor Lamp">Floor Lamp</option><option value="Lantern">Lantern</option></select></label>
                 <label><span>UL Listed</span><select className="input" value={it.specsSnapshot?.ulListed||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,ulListed:e.target.value}})}><option value="">—</option><option value="YES">YES</option><option value="NO">NO</option></select></label>
-                <label><span>Sockets qty</span><input className="input" value={it.specsSnapshot?.sockets||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,sockets:e.target.value}})} /></label>
-                <label><span>Socket type</span><input className="input" value={it.specsSnapshot?.socket||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,socket:e.target.value}})} /></label>
+                {it.specsSnapshot?.ulListed==='YES' && (
+                  <label><span>UL #</span><input className="input" value={ulServiceNumber||''} readOnly placeholder="(auto)" style={{background:'#f3f4f6'}} /></label>
+                )}
+                <label><span>Sockets qty</span><input className="input" value={it.specsSnapshot?.sockets||''} onChange={updNumericSockets} /></label>
+                <label><span>Socket type</span><select className="input" value={it.specsSnapshot?.socket||''} onChange={e=>setSpec('socket', e.target.value)}>
+                  <option value="">—</option>
+                  {SOCKET_TYPES.map(s=> <option key={s} value={s}>{s}</option>)}
+                  {it.specsSnapshot?.socket && !SOCKET_TYPES.includes(it.specsSnapshot.socket) && <option value={it.specsSnapshot.socket}>{it.specsSnapshot.socket}</option>}
+                </select></label>
               </SpecsSection>
               <SpecsSection title="Electrical">
-                <label><span>Voltage</span><input className="input" value={it.specsSnapshot?.voltage||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,voltage:e.target.value}})} /></label>
-                <label><span>Wattage</span><input className="input" value={it.specsSnapshot?.wattage||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,wattage:e.target.value}})} /></label>
+                <label><span>Voltage</span><select className="input" value={it.specsSnapshot?.voltage||''} onChange={e=>setSpec('voltage', e.target.value)}>
+                  <option value="">—</option>
+                  {VOLTAGE_OPTS.map(v=> <option key={v} value={v.replace(/\s*V$/,'V')}>{v}</option>)}
+                  {it.specsSnapshot?.voltage && !VOLTAGE_OPTS.map(v=>v.replace(/\s*V$/,'V')).includes(it.specsSnapshot.voltage) && <option value={it.specsSnapshot.voltage}>{it.specsSnapshot.voltage}</option>}
+                </select></label>
+                <label><span>Wattage</span><select className="input" value={it.specsSnapshot?.wattage||''} onChange={e=>setSpec('wattage', e.target.value)}>
+                  <option value="">—</option>
+                  {WATTAGE_OPTS.map(w=> <option key={w} value={w}>{w}</option>)}
+                  {it.specsSnapshot?.wattage && !WATTAGE_OPTS.includes(it.specsSnapshot.wattage) && <option value={it.specsSnapshot.wattage}>{it.specsSnapshot.wattage}</option>}
+                </select></label>
               </SpecsSection>
               <SpecsSection title="Construction">
                 <label><span>Material</span><input className="input" value={it.specsSnapshot?.material||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,material:e.target.value}})} /></label>
-                <label><span>Finish</span><input className="input" value={it.specsSnapshot?.finish||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,finish:e.target.value}})} /></label>
+                <label><span>Finish</span>
+                  <select className="input" value={finishSelectValue} onChange={e=>{
+                    const val = e.target.value;
+                    if(!val) setSpec('finish','');
+                    else if(val==='Custom'){
+                      if(!finishVal || FINISH_OPTS.includes(finishVal)) setSpec('finish','');
+                    } else {
+                      setSpec('finish', val);
+                    }
+                  }}>
+                    <option value="">—</option>
+                    {FINISH_OPTS.map(f=> <option key={f} value={f}>{f}</option>)}
+                    {finishSelectValue==='Custom' && <option value="Custom">Custom</option>}
+                  </select>
+                  {finishSelectValue==='Custom' && (
+                    <input style={{marginTop:4}} className="input" placeholder="Custom finish" value={finishVal && !FINISH_OPTS.includes(finishVal)? finishVal: ''} onChange={e=> setSpec('finish', e.target.value)} />
+                  )}
+                </label>
                 <label><span>Finish Code</span><input className="input" value={it.specsSnapshot?.finishCode||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,finishCode:e.target.value}})} /></label>
               </SpecsSection>
               <SpecsSection title="Finish Flags">
@@ -297,7 +278,7 @@ function ItemRow({ it, products, onUpdate, onRemove, onAddBlank, onClear }) {
                 <label><span>Diffuser</span><input className="input" value={it.specsSnapshot?.lsDiffuser||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,lsDiffuser:e.target.value}})} /></label>
                 <label><span>Show Pricing Table</span><input type="checkbox" checked={it.specsSnapshot?.showShadePricing==='yes'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,showShadePricing:e.target.checked?'yes':''}})} /></label>
               </SpecsSection>
-              <div style={{gridColumn:'1 / -1',fontSize:11,color:'#6b7280',marginTop:-4}}>Auto price: mayor dimensión → bucket → material (+diffuser/trim).</div>
+              <div style={{gridColumn:'1 / -1',fontSize:11,color:'#6b7280',marginTop:-4}}>Auto price: largest dimension → bucket → material (+diffuser/trim).</div>
             </div>
           )}
         </div>
@@ -325,45 +306,25 @@ export default function Invoices() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewTitle, setPreviewTitle] = useState("");
   const [previewRecord, setPreviewRecord] = useState(null);
+  const [selectedItem, setSelectedItem] = useState(null);
 
   function makeForm(data = {}) {
     return {
-      number: "(auto)",
-      date: new Date().toISOString().slice(0, 10),
-      estimateId: "",
-      clientId: "",
-      clientName: "",
-      status: "Draft",
-      // flags de totales (idénticos a Estimates)
+      number: '(auto)',
+      date: new Date().toISOString().slice(0,10),
+      clientId: '',
+      clientName: '',
+      status: 'Draft',
       applyTaxes: true,
       taxRate: DEFAULT_TAX,
-      discount: { type: "amount", value: 0 },
+      discount: { type:'amount', value:0 },
       shipping: 0,
-      // ítems (snapshot del invoice; se inicializan con uno vacío)
-      items: [
-        {
-          id: uid(),
-          type: "custom",
-          description: "",
-          qty: 1,
-          price: 0,
-          productId: null,
-          imageUrl: "",
-          specsSnapshot: {
-            dimensions: { w: "", h: "", d: "", unit: "in" },
-            material: "",
-            finish: "",
-            voltage: "",
-            wattage: "",
-            socket: "",
-            sockets: "",
-          },
-          notes: "",
-        },
-      ],
-      // pagos
+      sidemark: '',
+      po: '',
+      createdBy: '',
+      items: [ { id: uid(), type:'custom', description:'', qty:1, price:0, productId:null, imageUrl:'', specsSnapshot:{ dimensions:{ w:'', h:'', d:'', unit:'in' }, material:'', finish:'', voltage:'', wattage:'', socket:'', sockets:'' }, notes:'' } ],
       payments: [],
-      ...data,
+      ...data
     };
   }
   const [form, setForm] = useState(makeForm());
@@ -374,6 +335,7 @@ export default function Invoices() {
     (async ()=>{ try { const r= await api.nextNumber('invoice'); if(!cancelled){ const nxt=r?.next||''; setNextNumber(nxt); if(nxt) setForm(f=> f.number==='(auto)'? {...f, number:nxt}: f); } } catch{} })();
     return ()=>{ cancelled=true; };
   },[open, form.number]);
+  useEffect(()=>{ if(!open) setSelectedItem(null); else if(selectedItem!=null && selectedItem>=form.items.length) setSelectedItem(null); },[open, form.items.length, selectedItem]);
 
   async function reload() {
     const [ins, ests, prods, st, cls] = await Promise.all([
@@ -679,9 +641,7 @@ export default function Invoices() {
                 <tr key={r.id} style={{ cursor: "pointer" }}>
                   <td>{firstImg ? <img className="thumb" src={firstImg.startsWith('http')?firstImg: (toFileUrl? toFileUrl(firstImg): firstImg)} alt="" /> : '—'}</td>
                   <td onClick={() => openEdit(r)}>{r.number}</td>
-                  <td onClick={() => openEdit(r)}>
-                    {String(r.date || "").slice(0, 10)}
-                  </td>
+                  <td onClick={() => openEdit(r)}>{formatDate(r.date)}</td>
                   <td onClick={() => openEdit(r)}>{r.clientName || "—"}</td>
                   <td onClick={() => openEdit(r)}>{money(total)}</td>
                   <td onClick={() => openEdit(r)}>{r.status || "Draft"}</td>
@@ -832,6 +792,8 @@ export default function Invoices() {
                       it={it}
                       i={i}
                       products={products}
+                      active={selectedItem===i}
+                      onSelect={()=> setSelectedItem(i)}
                       onUpdate={(val)=>upsertItem(i,val)}
                       onRemove={()=>removeItem(i)}
                       onAddBlank={()=> setForm(f=>{ const items=f.items.slice(); items.splice(i+1,0, blankItem()); return {...f, items}; })}

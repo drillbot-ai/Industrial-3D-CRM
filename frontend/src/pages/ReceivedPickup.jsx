@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { formatDate } from '../util/formatDate';
 import { api, toFileUrl } from '../api';
 import './estimates.css';
 
@@ -15,6 +16,7 @@ export default function ReceivedPickup(){
   const [edit, setEdit] = useState(null);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(baseForm());
+  const [sort,setSort] = useState({ key:'date', dir:'desc'});
 
   function baseForm(){
     return {
@@ -35,6 +37,13 @@ export default function ReceivedPickup(){
     const q=query.trim().toLowerCase(); if(!q) return records;
     return records.filter(r=> [r.reference, r.fromTo, r.contact, r.location].some(v=> String(v||'').toLowerCase().includes(q)));
   }, [records, query]);
+  const sorted = useMemo(()=> {
+    const arr=[...filtered]; const { key, dir } = sort; const mul= dir==='asc'?1:-1;
+    arr.sort((a,b)=> String(a[key]||'').localeCompare(String(b[key]||''))*mul);
+    return arr;
+  },[filtered, sort]);
+  function toggleSort(k){ setSort(s=> s.key===k ? { key:k, dir:s.dir==='asc'?'desc':'asc'} : { key:k, dir:'asc'}); }
+  const ind = k=> sort.key===k ? (sort.dir==='asc'?'▲':'▼') : '';
 
   function openNew(){ setEdit(null); setForm(baseForm()); setOpen(true); }
   function openEdit(r){ setEdit(r); setForm(JSON.parse(JSON.stringify(r))); setOpen(true); }
@@ -96,7 +105,7 @@ export default function ReceivedPickup(){
               <th style={{width:70}}>Photo</th>
               <th style={{width:80}}>ID</th>
               <th style={{width:90}}>Type</th>
-              <th style={{width:110}}>Date</th>
+              <th style={{width:110,cursor:'pointer',userSelect:'none'}} onClick={()=>toggleSort('date')}>Date <span style={{fontSize:10,opacity:.7}}>{ind('date')}</span></th>
               <th>Reference</th>
               <th>From / To</th>
               <th>Contact</th>
@@ -106,14 +115,14 @@ export default function ReceivedPickup(){
             </tr>
           </thead>
           <tbody>
-            {filtered.map(r=> {
+            {sorted.map(r=> {
               const firstImg = r.items?.find(it=> it.imageUrl)?.imageUrl;
               return (
                 <tr key={r.id} onClick={(e)=> { if(e.target && e.target.closest && e.target.closest('img.thumb')) return; openEdit(r); }} style={{cursor:'pointer'}}>
                   <td>{firstImg ? <Thumb src={firstImg} size={46} /> : <div style={{width:46,height:46,border:'1px solid #e5e7eb',borderRadius:6,background:'#f3f4f6'}}/>}</td>
                   <td>{r.id}</td>
                   <td>{r.type}</td>
-                  <td>{(r.date||'').slice(0,10)}</td>
+                  <td>{formatDate(r.date)}</td>
                   <td>{r.reference||'—'}</td>
                   <td>{r.fromTo||'—'}</td>
                   <td>{r.contact||'—'}</td>
