@@ -1,4 +1,4 @@
-# LUNVYR CRM (Modular: React + Express)
+# Industrial 3D CRM (Modular: React + Express)
 
 ## Quick start
 1) Install Node.js 18+

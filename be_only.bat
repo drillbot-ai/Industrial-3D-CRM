@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions
-title LUNVYR-BE
+title Industrial 3D-BE
 cd /d "%~dp0"
 
 rem --- localizar npm.cmd ---

@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions
-title LUNVYR-FE
+title Industrial 3D-FE
 cd /d "%~dp0"
 
 set "NPMCMD="
