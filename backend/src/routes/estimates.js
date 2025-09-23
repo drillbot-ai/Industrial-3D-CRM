@@ -343,21 +343,57 @@ export default function estimatesRouter(arg) {
       number: 'EST-2025-000',
       date: new Date().toISOString().slice(0,10),
       clientId: '',
-      clientName: 'Sample Client LLC',
-      contactName: 'Jane Client',
+      clientName: 'Tech Manufacturing Group',
+      contactName: 'Alex Rivera',
       status: 'Draft',
       applyTaxes: true,
       taxRate: settings.taxRateNYC || 0.08875,
       discount: { type: 'percent', value: 5 },
-      shipping: 120,
-      deposit: { type: 'percent', value: 30 },
-      leadTime: '6-8 weeks',
+      shipping: 85,
+      deposit: { type: 'percent', value: 40 },
+      leadTime: 'Production timeline: 10 business days after approval',
       validityWeeks: 4,
-      notes: 'Custom brass fixture with antique finish. Includes installation hardware.',
-      terms: 'This estimate is valid for 30 days.',
+      notes: 'Scope covers concept development, visualization, and two functional SLA prototypes. Deliverables include STEP, STL, and glTF files.',
+      terms: 'This estimate is valid for 30 days. Work begins with a 40% deposit and remaining balance is due upon delivery of approved assets.',
       items: [
-        { id:'i1', type:'product', qty:2, price:850, description:'Pendant Fixture – Large', imageUrl:'', specsSnapshot:{ material:'Brass', finish:'Antique', voltage:'120V', wattage:'60W', dimensions:{ w:20, h:28, d:20, unit:'in' } }, notes:'Include extra downrod.' },
-        { id:'i2', type:'custom', qty:4, price:180, description:'Custom Glass Shade', specsSnapshot:{ material:'Glass', finish:'Frosted', dimensions:{ w:6, h:6, d:6, unit:'in' } }, notes:'' }
+        {
+          id: 'i1',
+          type: 'service',
+          qty: 1,
+          price: 1850,
+          description: 'Conceptual 3D Modeling Package',
+          imageUrl: '',
+          specsSnapshot: {
+            serviceType: 'Design & Engineering',
+            deliverables: 'Native CAD + STEP + STL + glTF'
+          },
+          notes: 'Includes two design review sessions and revision cycle.'
+        },
+        {
+          id: 'i2',
+          type: 'service',
+          qty: 1,
+          price: 720,
+          description: 'Photorealistic Rendering Suite (6 visuals)',
+          specsSnapshot: {
+            material: 'Digital Render',
+            software: 'KeyShot + Blender'
+          },
+          notes: 'Optimized for marketing decks and immersive demos.'
+        },
+        {
+          id: 'i3',
+          type: 'service',
+          qty: 2,
+          price: 285,
+          description: 'Functional Prototype – SLA Resin',
+          specsSnapshot: {
+            material: 'Grey Pro Resin',
+            dimensions: { w: 8, h: 5, d: 4, unit: 'in' },
+            layerHeight: '50 microns'
+          },
+          notes: 'Includes support removal, sanding, and UV curing.'
+        }
       ]
     };
     res.setHeader('Content-Type','text/html');

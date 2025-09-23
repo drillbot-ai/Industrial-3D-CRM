@@ -609,7 +609,7 @@ ${fontAssets(settings)}
       </div>
       <div class="card">
         <h3>Handling Instructions</h3>
-        <div class="notes">Handle with care. Keep upright. Protect finishes. Use soft padding for brass/plaster surfaces.</div>
+        <div class="notes">Handle with care. Support printed parts to prevent warping and shield from direct UV exposure during transit.</div>
       </div>
     </div>
 
@@ -650,11 +650,63 @@ ${fontAssets(settings)}
   r.get("/preview/work/html", async (req, res) => {
     const settings = await loadSettings();
     const est = {
-      id: 'preview_est', number:'EST-2025-000', date:new Date().toISOString().slice(0,10), clientId:'', clientName:'Sample Client LLC', contactName:'Jane Client', leadTime:'6-8 weeks', notes:'Shop note example for fabrication details.', items:[
-        { id:'i1', type:'product', qty:2, price:0, description:'Fixture Assembly', specsSnapshot:{ material:'Brass', finish:'Antique', voltage:'120V', wattage:'60W', dimensions:{ w:18, h:22, d:18, unit:'in'} }, notes:'Patina process required.' },
-        { id:'i2', type:'product', qty:4, price:0, description:'Glass Panel', specsSnapshot:{ material:'Glass', finish:'Frosted', dimensions:{ w:6, h:8, d:0.25, unit:'in'} } }
-      ] };
-    const order = { id:0, type:'Work Order', number:'WO-2025-000', estimateId:est.id, date:new Date().toISOString().slice(0,10), startDate:new Date().toISOString(), dueDate:new Date(Date.now()+30*24*60*60*1000).toISOString() };
+      id: 'preview_est',
+      number: 'EST-2025-000',
+      date: new Date().toISOString().slice(0,10),
+      clientId: '',
+      clientName: 'Tech Manufacturing Group',
+      contactName: 'Alex Rivera',
+      leadTime: 'Production timeline: 10 business days after approval',
+      notes: 'Task list for CAD refinement, high-resolution rendering, and SLA production runs.',
+      items: [
+        {
+          id: 'i1',
+          type: 'service',
+          qty: 1,
+          price: 0,
+          description: 'Conceptual 3D Modeling Package',
+          specsSnapshot: {
+            serviceType: 'Design & Engineering',
+            deliverables: 'Native CAD + STEP + STL + glTF'
+          },
+          notes: 'DFM review with client feedback incorporated.'
+        },
+        {
+          id: 'i2',
+          type: 'service',
+          qty: 1,
+          price: 0,
+          description: 'Photorealistic Rendering Suite',
+          specsSnapshot: {
+            material: 'Digital Render',
+            software: 'KeyShot + Blender'
+          },
+          notes: 'Final lighting pass required.'
+        },
+        {
+          id: 'i3',
+          type: 'service',
+          qty: 2,
+          price: 0,
+          description: 'Functional Prototype – SLA Resin',
+          specsSnapshot: {
+            material: 'Grey Pro Resin',
+            dimensions: { w: 8, h: 5, d: 4, unit: 'in' },
+            layerHeight: '50 microns'
+          },
+          notes: 'Post-processing: wash, UV cure, and tolerance inspection.'
+        }
+      ]
+    };
+    const order = {
+      id: 0,
+      type: 'Work Order',
+      number: 'WO-2025-000',
+      estimateId: est.id,
+      date: new Date().toISOString().slice(0,10),
+      startDate: new Date().toISOString(),
+      dueDate: new Date(Date.now()+30*24*60*60*1000).toISOString()
+    };
     const html = await workOrderHtml(order, est, settings);
     res.setHeader('Content-Type','text/html');
     res.send(html);
@@ -662,11 +714,56 @@ ${fontAssets(settings)}
   r.get("/preview/pickup/html", async (req, res) => {
     const settings = await loadSettings();
     const est = {
-      id: 'preview_est', number:'EST-2025-000', date:new Date().toISOString().slice(0,10), clientId:'', clientName:'Sample Client LLC', contactName:'Jane Client', leadTime:'Preferred window: AM', notes:'Pickup fragile items carefully.', items:[] };
-    const order = { id:0, type:'Pick Up', number:'PU-2025-000', estimateId:est.id, date:new Date().toISOString().slice(0,10), startDate:new Date().toISOString(), items:[
-      { id:'i1', description:'Crated Chandelier', qty:1, imageUrl:'', pickup:{ readyQty:'1', packaging:'Crate', location:'Aisle 3', weight:'45lb', condition:'OK', dimensions:'30x24x24 in', notes:'Keep upright. Heavy.' }},
-      { id:'i2', description:'Wall Sconce', qty:3, imageUrl:'', pickup:{ readyQty:'2', packaging:'Box', location:'Shelf B2', weight:'12lb', condition:'Fragile', dimensions:'12x8x6 in', notes:'Glass shades wrapped separately.' }}
-    ] };
+      id: 'preview_est',
+      number: 'EST-2025-000',
+      date: new Date().toISOString().slice(0,10),
+      clientId: '',
+      clientName: 'Tech Manufacturing Group',
+      contactName: 'Alex Rivera',
+      leadTime: 'Preferred pickup window: 9:00 – 11:00 a.m.',
+      notes: 'Final SLA prototypes packaged with QA reports attached.',
+      items: []
+    };
+    const order = {
+      id: 0,
+      type: 'Pick Up',
+      number: 'PU-2025-000',
+      estimateId: est.id,
+      date: new Date().toISOString().slice(0,10),
+      startDate: new Date().toISOString(),
+      items: [
+        {
+          id: 'i1',
+          description: 'Prototype Set A – Gear Housing',
+          qty: 1,
+          imageUrl: '',
+          pickup: {
+            readyQty: '1',
+            packaging: 'Foam lined crate',
+            location: 'Print Lab – Rack B1',
+            weight: '18 lb',
+            condition: 'QA Passed',
+            dimensions: '16 x 12 x 10 in',
+            notes: 'Includes inspection sheet and assembly guide.'
+          }
+        },
+        {
+          id: 'i2',
+          description: 'Prototype Set B – Control Panel',
+          qty: 2,
+          imageUrl: '',
+          pickup: {
+            readyQty: '2',
+            packaging: 'Anti-static totes',
+            location: 'Finishing Room – Table 3',
+            weight: '24 lb',
+            condition: 'Fragile',
+            dimensions: '14 x 9 x 6 in',
+            notes: 'Keep upright, avoid direct sunlight.'
+          }
+        }
+      ]
+    };
     const html = await pickupOrderHtml(order, est, settings);
     res.setHeader('Content-Type','text/html');
     res.send(html);
@@ -693,13 +790,49 @@ ${fontAssets(settings)}
       number: 'EST-2025-000',
       date: new Date().toISOString().slice(0,10),
       clientId: '',
-      clientName: 'Sample Client LLC',
-      contactName: 'Jane Client',
-      notes: 'Shop note example for fabrication details. Ensure all dimensions verified before cutting.',
-      leadTime: '6-8 weeks',
+      clientName: 'Tech Manufacturing Group',
+      contactName: 'Alex Rivera',
+      notes: 'Workshop reference for modeling updates, rendering deliverables, and SLA print prep.',
+      leadTime: 'Production timeline: 10 business days after approval',
       items: [
-        { id:'i1', type:'product', qty:2, price:0, description:'Fixture Assembly', imageUrl:'', specsSnapshot:{ material:'Brass', finish:'Antique', voltage:'120V', wattage:'60W', dimensions:{ w:18, h:22, d:18, unit:'in'} }, notes:'Patina process required.' },
-        { id:'i2', type:'product', qty:4, price:0, description:'Glass Panel', specsSnapshot:{ material:'Glass', finish:'Frosted', dimensions:{ w:6, h:8, d:0.25, unit:'in'} }, notes:'' }
+        {
+          id: 'i1',
+          type: 'service',
+          qty: 1,
+          price: 0,
+          description: 'Conceptual 3D Modeling Package',
+          imageUrl: '',
+          specsSnapshot: {
+            serviceType: 'Design & Engineering',
+            deliverables: 'Native CAD + STEP + STL + glTF'
+          },
+          notes: 'DFM review scheduled with engineering team.'
+        },
+        {
+          id: 'i2',
+          type: 'service',
+          qty: 1,
+          price: 0,
+          description: 'Photorealistic Rendering Suite',
+          specsSnapshot: {
+            material: 'Digital Render',
+            software: 'KeyShot + Blender'
+          },
+          notes: 'Finalize camera angles for marketing.'
+        },
+        {
+          id: 'i3',
+          type: 'service',
+          qty: 2,
+          price: 0,
+          description: 'Functional Prototype – SLA Resin',
+          specsSnapshot: {
+            material: 'Grey Pro Resin',
+            dimensions: { w: 8, h: 5, d: 4, unit: 'in' },
+            layerHeight: '50 microns'
+          },
+          notes: 'Post-processing per quality checklist.'
+        }
       ]
     };
     const order = {
