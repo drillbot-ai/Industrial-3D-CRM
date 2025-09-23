@@ -819,9 +819,10 @@ export default function Catalog() {
   // Data states
   const [components, setComponents] = useState([]);
   const [products, setProducts] = useState([]);
+  const [inventory, setInventory] = useState([]);
   const [sampleCategories, setSampleCategories] = useState([]);
   const [sampleItems, setSampleItems] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false); // Start as false for lazy loading
   
   // UI states
   const [query, setQuery] = useState("");
@@ -832,31 +833,79 @@ export default function Catalog() {
   const [selectedCategory, setSelectedCategory] = useState(null);
 
   // Load all data
-  async function loadData() {
+  // Lazy loading flags to avoid loading all data at once
+  const [loadedTabs, setLoadedTabs] = useState(new Set());
+
+  async function loadTabData(tabName) {
+    if (loadedTabs.has(tabName)) return; // Already loaded
+    
     setLoading(true);
     try {
       const base = (import.meta?.env?.VITE_API_BASE) || 'http://localhost:4000/api';
-      const [componentsData, productsData, categoriesData, itemsData] = await Promise.all([
-        api.components().catch(() => []),
-        api.products().catch(() => []),
-        fetch(`${base}/samples/categories`).then(r => r.json()).catch(() => []),
-        fetch(`${base}/samples/items`).then(r => r.json()).catch(() => [])
-      ]);
       
-      setComponents(componentsData || []);
-      setProducts(productsData || []);
-      setSampleCategories(categoriesData || []);
-      setSampleItems(itemsData || []);
+      switch (tabName) {
+        case 'components':
+          if (!loadedTabs.has('components')) {
+            const componentsData = await api.components().catch(() => []);
+            setComponents(componentsData || []);
+          }
+          break;
+        case 'products':
+          if (!loadedTabs.has('products')) {
+            const productsData = await api.products().catch(() => []);
+            setProducts(productsData || []);
+          }
+          break;
+        case 'inventory':
+          // Inventory needs both products and components
+          if (!loadedTabs.has('products')) {
+            const productsData = await api.products().catch(() => []);
+            setProducts(productsData || []);
+          }
+          if (!loadedTabs.has('components')) {
+            const componentsData = await api.components().catch(() => []);
+            setComponents(componentsData || []);
+          }
+          break;
+        case 'samples':
+          if (!loadedTabs.has('samples')) {
+            const [categoriesData, itemsData] = await Promise.all([
+              fetch(`${base}/samples/categories`).then(r => r.json()).catch(() => []),
+              fetch(`${base}/samples/items`).then(r => r.json()).catch(() => [])
+            ]);
+            setSampleCategories(categoriesData || []);
+            setSampleItems(itemsData || []);
+          }
+          break;
+      }
+      
+      // Mark tabs as loaded
+      if (tabName === 'inventory') {
+        setLoadedTabs(prev => new Set([...prev, 'inventory', 'products', 'components']));
+      } else {
+        setLoadedTabs(prev => new Set([...prev, tabName]));
+      }
     } catch (e) {
-      console.error("Error loading data:", e);
+      console.error(`Error loading ${tabName} data:`, e);
     } finally {
       setLoading(false);
     }
   }
 
+  // Load initial tab data
   useEffect(() => {
-    loadData();
-  }, []);
+    loadTabData(currentTab);
+  }, [currentTab]);
+
+  // Helper function to refresh current tab data
+  async function refreshCurrentTab() {
+    setLoadedTabs(prev => {
+      const newSet = new Set(prev);
+      newSet.delete(currentTab);
+      return newSet;
+    });
+    await loadTabData(currentTab);
+  }
 
   // Category management for samples
   async function addSampleCategory() {
@@ -870,7 +919,13 @@ export default function Catalog() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name })
       });
-      await loadData();
+      // Refresh samples data
+      setLoadedTabs(prev => {
+        const newSet = new Set(prev);
+        newSet.delete('samples');
+        return newSet;
+      });
+      await loadTabData('samples');
     } catch (e) {
       alert("Error creating category: " + e.message);
     }
@@ -882,7 +937,13 @@ export default function Catalog() {
     try {
       const base = (import.meta?.env?.VITE_API_BASE) || 'http://localhost:4000/api';
       await fetch(`${base}/samples/categories/${id}`, { method: 'DELETE' });
-      await loadData();
+      // Refresh samples data
+      setLoadedTabs(prev => {
+        const newSet = new Set(prev);
+        newSet.delete('samples');
+        return newSet;
+      });
+      await loadTabData('samples');
     } catch (e) {
       alert("Error deleting category: " + e.message);
     }
@@ -968,7 +1029,7 @@ export default function Catalog() {
   }
 
   async function handleSaved() {
-    await loadData();
+    await refreshCurrentTab();
     closeModal();
   }
 
@@ -977,7 +1038,7 @@ export default function Catalog() {
     if (!confirm('Delete this component?')) return;
     try {
       await api.delComponent(id);
-      await loadData();
+      await refreshCurrentTab();
     } catch (e) {
       alert('Error: ' + e.message);
     }
@@ -987,7 +1048,7 @@ export default function Catalog() {
     if (!confirm('Delete this product?')) return;
     try {
       await api.delProduct(id);
-      await loadData();
+      await refreshCurrentTab();
     } catch (e) {
       alert('Error: ' + e.message);
     }
@@ -1000,7 +1061,7 @@ export default function Catalog() {
       } else { // It's a product
         await api.updProduct(item.id, { ...item, stock: newStock });
       }
-      await loadData();
+      await refreshCurrentTab();
     } catch (e) {
       alert('Error: ' + e.message);
     }
@@ -1161,7 +1222,20 @@ export default function Catalog() {
   };
 
   if (loading) {
-    return <div style={{ padding: 24 }}>Loading...</div>;
+    return (
+      <div className="page">
+        <div className="page-header">
+          <h1>📦 Catalog</h1>
+          <p style={{ margin: 0, opacity: 0.7, fontSize: 14 }}>
+            Manage components, products, inventory, and samples
+          </p>
+        </div>
+        <div style={{ padding: 24, textAlign: 'center' }}>
+          <div style={{ fontSize: 16, marginBottom: 8 }}>Loading {currentTab}...</div>
+          <div style={{ fontSize: 14, opacity: 0.7 }}>Please wait while we fetch the data</div>
+        </div>
+      </div>
+    );
   }
 
   const counts = getCounts();
