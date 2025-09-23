@@ -10,66 +10,104 @@ const uid = () => (crypto.randomUUID?.() || `${Date.now()}-${Math.random().toStr
 const DEFAULT_TAX = 0.08875;
 const money = (n) => `$${Number(n || 0).toFixed(2)}`;
 
-// ---- Auto pricing configuration ----
+const SERVICE_CATEGORIES = [
+  '3D Modeling',
+  'Rendering',
+  'Prototype (SLA)',
+  'Prototype (FDM)',
+  'Simulation Asset',
+  'VR/AR Module',
+  'Consulting',
+  'Training Materials'
+];
+
 const AUTO_PRICE = {
-  tableLamp: { UL:{1:500,2:550,3:600}, nonUL:{1:400,2:450,3:500} },
-  floorLamp: { UL:{1:550,2:600,3:625}, nonUL:{1:500,2:525,3:570} },
-  sconce: { UL:775, nonUL:{ min:650, max:700, default:675 }}, // we will assume UL for sconces per user note
-  chandelier: { perArm:175 },
-  pendant: 975,
-  lampshade: {
-    // size buckets based on largest dimension in inches
-    buckets:[
-      { name:'XS', min:3, max:6, base:{ Paper:[225,225], Linen:[275,275], Silk:[325,325] }, diffuser:null, trim:[50,100] },
-      { name:'S',  min:7, max:10, base:{ Paper:[300,300], Linen:[350,350], Silk:[400,400] }, diffuser:[100,150], trim:[50,100] },
-      { name:'M',  min:11, max:14, base:{ Paper:[350,350], Linen:[400,400], Silk:[450,450] }, diffuser:[100,150], trim:[50,100] },
-      { name:'L',  min:15, max:19, base:{ Paper:[400,400], Linen:[450,450], Silk:[500,500] }, diffuser:[125,175], trim:[75,150] },
-      { name:'XL', min:20, max:25, base:{ Paper:[450,500], Linen:[500,550], Silk:[550,600] }, diffuser:[150,200], trim:[100,175] }
-    ]
-  }
+  '3d modeling': 1850,
+  rendering: 720,
+  'prototype (sla)': 285,
+  'prototype (fdm)': 240,
+  'simulation asset': 950,
+  'vr/ar module': 2200,
+  consulting: 185,
+  'training materials': 450,
 };
 
-function midpoint(pair){ if(!pair) return 0; const [a,b]=pair; return Math.round(((a??0)+(b??a??0))/2); }
-
-function computeLampshadeLargest(sp){
-  const nums=[]; if(!sp) return null;
-  // gather potential numeric dimension fields
-  const candKeys=['lsDimDiameter','lsDimHeight','lsDimTop','lsDimBottom','lsDimSide1Top','lsDimSide2Top','lsDimSide1Bottom','lsDimSide2Bottom','lsDimSideA','lsDimSideB'];
-  for(const k of candKeys){ const v=parseFloat(sp[k]); if(!isNaN(v)) nums.push(v); }
-  if(sp.lsDimCustom){ const matches= String(sp.lsDimCustom).match(/\d+(?:\.\d+)?/g); if(matches) matches.forEach(m=>{ const v=parseFloat(m); if(!isNaN(v)) nums.push(v); }); }
-  if(!nums.length) return null; return Math.max(...nums);
-}
-
 function autoPriceForItem(it){
-  const cat=(it.specsSnapshot?.categoria||'').toLowerCase();
-  const sockets= Number(it.specsSnapshot?.sockets||1)||1;
-  const ul= (it.specsSnapshot?.ulListed||'').toUpperCase()==='YES';
-  if(cat.includes('table lamp')){
-    const table = ul? AUTO_PRICE.tableLamp.UL : AUTO_PRICE.tableLamp.nonUL; return table[sockets] || table[1];
-  }
-  if(cat.includes('floor lamp')){
-    const table = ul? AUTO_PRICE.floorLamp.UL : AUTO_PRICE.floorLamp.nonUL; return table[sockets] || table[1];
-  }
-  if(cat.includes('sconce')){ // assume UL per user (except table/floor we respect)
-    return AUTO_PRICE.sconce.UL;
-  }
-  if(cat.includes('chandelier')){
-    return sockets * AUTO_PRICE.chandelier.perArm;
-  }
-  if(cat.includes('pendant')){
-    return AUTO_PRICE.pendant;
-  }
-  if(it.type==='lampshade'){
-    const sp = it.specsSnapshot||{}; const largest= computeLampshadeLargest(sp); if(!largest) return 0;
-    const b = AUTO_PRICE.lampshade.buckets.find(b=> largest>=b.min && largest<=b.max); if(!b) return 0;
-    const material = sp.lsMaterial || 'Paper';
-    const basePair = b.base[material] || b.base.Paper; const base= midpoint(basePair);
-    let total= base;
-    if(sp.lsDiffuser){ total += midpoint(b.diffuser); }
-    if(sp.lsTrim){ total += midpoint(b.trim); }
-    return total;
+  const category = (it.specsSnapshot?.categoria || '').toLowerCase();
+  if(AUTO_PRICE[category]) return AUTO_PRICE[category];
+  if(!category) return 0;
+  if(category.includes('prototype')){
+    return AUTO_PRICE['prototype (sla)'];
   }
   return 0;
+}
+
+const DEFAULT_LEAD_TIME = 'Production timeline: 10 business days after approval';
+const DEFAULT_ESTIMATE_NOTES = 'Scope covers concept development, visualization, and two functional SLA prototypes. Deliverables include STEP, STL, and glTF files.';
+const DEFAULT_ESTIMATE_TERMS = 'This estimate is valid for 30 days. Work begins with a 40% deposit and remaining balance is due upon delivery of approved assets.';
+
+function createDefaultEstimateItems(){
+  return [
+    {
+      id: uid(),
+      type: 'service',
+      description: 'Conceptual 3D Modeling Package',
+      qty: 1,
+      price: 1850,
+      productId: null,
+      imageUrl: '',
+      specsSnapshot: {
+        categoria: '3D Modeling',
+        serviceType: 'Design & Engineering',
+        deliverables: 'Native CAD + STEP + STL + glTF',
+        material: 'Digital asset',
+        socket: 'STEP',
+        sockets: '1',
+        voltage: 'SLA Resin',
+        wattage: '50 µm'
+      },
+      notes: 'Includes two design review sessions and revision cycle.'
+    },
+    {
+      id: uid(),
+      type: 'service',
+      description: 'Photorealistic Rendering Suite (6 visuals)',
+      qty: 1,
+      price: 720,
+      productId: null,
+      imageUrl: '',
+      specsSnapshot: {
+        categoria: 'Rendering',
+        material: 'Digital Render',
+        software: 'KeyShot + Blender',
+        socket: 'glTF',
+        sockets: '6',
+        voltage: 'Rendering Pipeline',
+        wattage: 'High fidelity'
+      },
+      notes: 'Optimized for marketing decks and immersive demos.'
+    },
+    {
+      id: uid(),
+      type: 'service',
+      description: 'Functional Prototype – SLA Resin',
+      qty: 2,
+      price: 285,
+      productId: null,
+      imageUrl: '',
+      specsSnapshot: {
+        categoria: 'Prototype (SLA)',
+        material: 'Grey Pro Resin',
+        dimensions: { w: '8', h: '5', d: '4', unit: 'in' },
+        layerHeight: '50 microns',
+        socket: 'STL',
+        sockets: '2',
+        voltage: 'SLA Resin',
+        wattage: '50 µm'
+      },
+      notes: 'Includes support removal, sanding, and UV curing.'
+    }
+  ];
 }
 
 // Compute how many active (non-Closed) per-item Work Orders exist for a given estimate
@@ -310,13 +348,9 @@ function ItemRow({ it, i, products, onUpdate, onRemove, onAddBlank, onClear, act
                 <label><span>Category</span>
                   <select className="input" value={it.specsSnapshot?.categoria||''} onChange={e=>onUpdate({...it, specsSnapshot:{...it.specsSnapshot, categoria:e.target.value}})}>
                     <option value="">—</option>
-                    <option value="Wall sconce">Wall sconce</option>
-                    <option value="Pendant">Pendant</option>
-                    <option value="Flush Mount">Flush Mount</option>
-                    <option value="Chandelier">Chandelier</option>
-                    <option value="Table Lamp">Table Lamp</option>
-                    <option value="Floor Lamp">Floor Lamp</option>
-                    <option value="Lantern">Lantern</option>
+                    {SERVICE_CATEGORIES.map(cat => (
+                      <option key={cat} value={cat}>{cat}</option>
+                    ))}
                   </select>
                 </label>
                 <label><span>UL Listed</span>
@@ -453,7 +487,7 @@ function ItemRowWithAutoPricing(props){
     const price = autoPriceForItem(it);
     if(price && Number(it.price)!==price){ onUpdate({ ...it, price, autoPrice:true }); }
   // dependencies: relevant spec fields
-  }, [it.type, it.specsSnapshot?.categoria, it.specsSnapshot?.sockets, it.specsSnapshot?.ulListed, it.specsSnapshot?.lsShape, it.specsSnapshot?.lsMaterial, it.specsSnapshot?.lsTrim, it.specsSnapshot?.lsDiffuser, it.specsSnapshot?.lsDimDiameter, it.specsSnapshot?.lsDimHeight, it.specsSnapshot?.lsDimTop, it.specsSnapshot?.lsDimBottom, it.specsSnapshot?.lsDimSide1Top, it.specsSnapshot?.lsDimSide2Top, it.specsSnapshot?.lsDimSide1Bottom, it.specsSnapshot?.lsDimSide2Bottom, it.specsSnapshot?.lsDimSideA, it.specsSnapshot?.lsDimSideB, it.specsSnapshot?.lsDimCustom, it.autoPrice]);
+  }, [it.type, it.specsSnapshot?.categoria, it.description, it.autoPrice]);
   return <_OriginalItemRow {...props} />;
 }
 
@@ -494,33 +528,43 @@ export default function Estimates() {
   const [previewRecord, setPreviewRecord] = useState(null);
   const [toasts, setToasts] = useState([]);
   const [selectedItem, setSelectedItem] = useState(null); // item index activo para pegar imagen
+
+  function makeBlankEstimate(overrides = {}) {
+    const sourceItems = Array.isArray(overrides.items) && overrides.items.length
+      ? overrides.items
+      : createDefaultEstimateItems();
+    const items = sourceItems.map(x => ({ ...x, id: x.id || uid() }));
+    const base = {
+      number: '(auto)',
+      date: new Date().toISOString().slice(0,10),
+      clientId: '',
+      clientName: '',
+      contactId: '',
+      contactName: '',
+      status: 'Draft',
+      applyTaxes: true,
+      taxRate: DEFAULT_TAX,
+      discount: { type:'percent', value:5 },
+      shipping: 85,
+      deposit: { type:'percent', value:40 },
+      leadTime: DEFAULT_LEAD_TIME,
+      validityWeeks: 4,
+      terms: DEFAULT_ESTIMATE_TERMS,
+      notes: DEFAULT_ESTIMATE_NOTES,
+      sidemark: 'Gear Housing Prototype',
+      po: '',
+      createdBy: '',
+      items,
+    };
+    const merged = { ...base, ...overrides };
+    merged.items = items;
+    return merged;
+  }
+
   function pushToast(t){ const id=uid(); const toast={ id, progress:0, total:t.total, ...t }; setToasts(ts=>[...ts, toast]); if(t.total){ let p=0; const int=setInterval(()=>{ p++; setToasts(ts=> ts.map(x=> x.id===id? { ...x, progress:p }: x)); if(p>=t.total) clearInterval(int); },250);} setTimeout(()=> removeToast(id), 4000); }
   function removeToast(id){ setToasts(ts=> ts.filter(t=> t.id!==id)); }
   const securityUsers = useMemo(()=> Array.isArray(settings?.security?.users)? settings.security.users: [], [settings]);
-  const [form, setForm] = useState({
-    number: "(auto)",
-    date: new Date().toISOString().slice(0,10),
-    clientId: "",
-    clientName: "",
-    contactId: "",
-    contactName: "",
-    status: "Draft",
-    applyTaxes: true,
-    taxRate: DEFAULT_TAX,
-    discount: { type:"amount", value:0 },
-    shipping: 0,
-    deposit: { type:"percent", value:0 },
-    leadTime: "Estimated ship: 6–8 weeks",
-    validityWeeks: 3,
-    terms: "",
-    notes: "",
-    sidemark: "",
-    po: "",
-    createdBy: "",
-    items: [
-      { id: uid(), type: "custom", description: "", qty:1, price:0, productId:null, imageUrl:"", specsSnapshot:{ dimensions:{ w:"", h:"", d:"", unit:"in" }, material:"", finish:"", voltage:"", wattage:"", socket:"", sockets:"" }, notes:"" }
-    ]
-  });
+  const [form, setForm] = useState(() => makeBlankEstimate());
   const [nextNumber, setNextNumber] = useState(''); // stored but no separate preview
 
   useEffect(()=>{
@@ -612,66 +656,36 @@ export default function Estimates() {
 
   function openNew() {
     setEdit(null);
-    setForm({
-      number: "(auto)",
-      date: new Date().toISOString().slice(0,10),
-      clientId: "",
-      clientName: "",
-      contactId: "",
-      contactName: "",
-      applyTaxes: false,
-      taxRate: 0.08875,
-      discount: { type: "amount", value: 0 },
-      shipping: 0,
-      deposit: { type: "percent", value: 0 },
-      leadTime: "6–8 weeks",
-      validityWeeks: 3,
-      terms: "",
-      notes: "",
-      sidemark: "",
-      po: "",
-      createdBy: "",
-      items: [{
-        id: uid(),
-        type: "custom",
-        description: "",
-        qty: 1,
-        price: 0,
-        productId: null,
-        imageUrl: "",
-        specsSnapshot: { dimensions:{ w:"", h:"", d:"", unit:"in" }, material:"", finish:"", voltage:"", wattage:"", socket:"", sockets:"", categoria:"", rated:"", ulListed:"", fabrication:"", rewireAmerican:"", retrofitMounting:"", switchDistance:"", adjustableCenterRod:"", cordType:"", keepOverallHeight:"", chainLength:"", chainType:"", canopyAction:"", canopyStyle:"", candleSleeveMaterial:"", candleSleeveHeight:"", finishCode:"", finishWithLacquer:"", finishNoLacquer:"", matchColorBody:"", showShadePricing:"" },
-        notes: ""
-      }]
-    });
-  setOpen(true);
+    setForm(makeBlankEstimate());
+    setOpen(true);
   }
 
   function openEdit(r) {
     setEdit(r);
-    setForm({
-      number: r.number || "(auto)",
+    setForm(makeBlankEstimate({
+      number: r.number || '(auto)',
       date: r.date || new Date().toISOString().slice(0,10),
-      clientId: r.clientId || "",
-      clientName: r.clientName || "",
-      contactId: r.contactId || "",
-      contactName: r.contactName || "",
+      clientId: r.clientId || '',
+      clientName: r.clientName || '',
+      contactId: r.contactId || '',
+      contactName: r.contactName || '',
       workOrderId: r.workOrderId || null,
       invoiceId: r.invoiceId || null,
-      status: r.status || "Draft",
-      sidemark: r.sidemark || "",
-      po: r.po || "",
-      createdBy: r.createdBy || "",
+      status: r.status || 'Draft',
+      sidemark: r.sidemark || 'Gear Housing Prototype',
+      po: r.po || '',
+      createdBy: r.createdBy || '',
       applyTaxes: !!r.applyTaxes,
       taxRate: r.taxRate ?? DEFAULT_TAX,
-      discount: r.discount || {type:"amount", value:0},
-      shipping: r.shipping || 0,
-      deposit: r.deposit || {type:"percent", value:0},
-      leadTime: "6–8 weeks",
-      validityWeeks: r.validityWeeks || 3,
-      terms: r.terms || "",
-      notes: r.notes || "",
-      items: (r.items || []).map(x => ({ ...x, id: x.id || uid() }))
-    });
+      discount: r.discount || { type:'percent', value:5 },
+      shipping: r.shipping ?? 85,
+      deposit: r.deposit || { type:'percent', value:40 },
+      leadTime: r.leadTime || DEFAULT_LEAD_TIME,
+      validityWeeks: r.validityWeeks ?? 4,
+      terms: r.terms || DEFAULT_ESTIMATE_TERMS,
+      notes: r.notes || DEFAULT_ESTIMATE_NOTES,
+      items: (r.items || []).map(x => ({ ...x }))
+    }));
     setOpen(true);
   }
 
@@ -702,27 +716,27 @@ export default function Estimates() {
         const newEstimate = es.find(e => e.id === saved.id);
         if (newEstimate) {
           setEdit(newEstimate);
-          setForm({
-            number: newEstimate.number || "(auto)",
+          setForm(makeBlankEstimate({
+            number: newEstimate.number || '(auto)',
             date: newEstimate.date || new Date().toISOString().slice(0,10),
-            clientId: newEstimate.clientId || "",
-            clientName: newEstimate.clientName || "",
-            contactId: newEstimate.contactId || "",
-            contactName: newEstimate.contactName || "",
+            clientId: newEstimate.clientId || '',
+            clientName: newEstimate.clientName || '',
+            contactId: newEstimate.contactId || '',
+            contactName: newEstimate.contactName || '',
             applyTaxes: !!newEstimate.applyTaxes,
             taxRate: newEstimate.taxRate ?? DEFAULT_TAX,
-            discount: newEstimate.discount || {type:"amount", value:0},
-            shipping: newEstimate.shipping || 0,
-            deposit: newEstimate.deposit || {type:"percent", value:0},
-            leadTime: "6–8 weeks",
-            validityWeeks: newEstimate.validityWeeks || 3,
-            terms: newEstimate.terms || "",
-            notes: newEstimate.notes || "",
-                  sidemark: newEstimate.sidemark || "",
-                  po: newEstimate.po || "",
-                  createdBy: newEstimate.createdBy || "",
-            items: (newEstimate.items || []).map(x => ({ ...x, id: x.id || uid() }))
-          });
+            discount: newEstimate.discount || { type:'percent', value:5 },
+            shipping: newEstimate.shipping ?? 85,
+            deposit: newEstimate.deposit || { type:'percent', value:40 },
+            leadTime: newEstimate.leadTime || DEFAULT_LEAD_TIME,
+            validityWeeks: newEstimate.validityWeeks ?? 4,
+            terms: newEstimate.terms || DEFAULT_ESTIMATE_TERMS,
+            notes: newEstimate.notes || DEFAULT_ESTIMATE_NOTES,
+            sidemark: newEstimate.sidemark || 'Gear Housing Prototype',
+            po: newEstimate.po || '',
+            createdBy: newEstimate.createdBy || '',
+            items: (newEstimate.items || []).map(x => ({ ...x }))
+          }));
           setOpen(true);
           setSaving(false);
           return;
@@ -752,16 +766,16 @@ export default function Estimates() {
   status: 'Open',
   applyTaxes: !!est.applyTaxes,
   taxRate: est.taxRate ?? DEFAULT_TAX,
-  discount: est.discount || { type:'amount', value:0 },
-  shipping: est.shipping || 0,
-  deposit: est.deposit || { type:'percent', value:0 },
+  discount: est.discount || { type:'percent', value:5 },
+  shipping: est.shipping ?? 85,
+  deposit: est.deposit || { type:'percent', value:40 },
   validityWeeks: est.validityWeeks || 0,
-  leadTime: est.leadTime || '',
-  sidemark: est.sidemark || '',
+  leadTime: est.leadTime || DEFAULT_LEAD_TIME,
+  sidemark: est.sidemark || 'Gear Housing Prototype',
   po: est.po || '',
   createdBy: est.createdBy || '',
-  terms: est.terms || '',
-  notes: est.notes || ''
+  terms: est.terms || DEFAULT_ESTIMATE_TERMS,
+  notes: est.notes || DEFAULT_ESTIMATE_NOTES
       };
       const order = await api.addOrder(orderPayload);
   // Link to estimate
@@ -795,16 +809,16 @@ export default function Estimates() {
           items: est.items || [],
           applyTaxes: !!est.applyTaxes,
           taxRate: est.taxRate ?? DEFAULT_TAX,
-          discount: est.discount || { type:'amount', value:0 },
-          shipping: est.shipping || 0,
-          deposit: est.deposit || { type:'percent', value:0 },
+          discount: est.discount || { type:'percent', value:5 },
+          shipping: est.shipping ?? 85,
+          deposit: est.deposit || { type:'percent', value:40 },
           validityWeeks: est.validityWeeks || 0,
-          leadTime: est.leadTime || '',
-          sidemark: est.sidemark || '',
+          leadTime: est.leadTime || DEFAULT_LEAD_TIME,
+          sidemark: est.sidemark || 'Gear Housing Prototype',
           po: est.po || '',
           createdBy: est.createdBy || '',
-          terms: est.terms || '',
-          notes: est.notes || ''
+          terms: est.terms || DEFAULT_ESTIMATE_TERMS,
+          notes: est.notes || DEFAULT_ESTIMATE_NOTES
         };
         try { await api.addOrder(payload); } catch(e){ console.warn('WO create failed item', idx, e); }
       }
@@ -830,16 +844,16 @@ export default function Estimates() {
         items: est.items || [],
         applyTaxes: !!est.applyTaxes,
         taxRate: est.taxRate ?? DEFAULT_TAX,
-        discount: est.discount || { type:'amount', value:0 },
-        shipping: est.shipping || 0,
-        deposit: est.deposit || { type:'percent', value:0 },
-        validityWeeks: est.validityWeeks || 0,
-        leadTime: est.leadTime || '',
-        sidemark: est.sidemark || '',
-        po: est.po || '',
-        createdBy: est.createdBy || '',
-        terms: est.terms || '',
-        notes: est.notes || ''
+          discount: est.discount || { type:'percent', value:5 },
+          shipping: est.shipping ?? 85,
+          deposit: est.deposit || { type:'percent', value:40 },
+          validityWeeks: est.validityWeeks || 0,
+          leadTime: est.leadTime || DEFAULT_LEAD_TIME,
+          sidemark: est.sidemark || 'Gear Housing Prototype',
+          po: est.po || '',
+          createdBy: est.createdBy || '',
+          terms: est.terms || DEFAULT_ESTIMATE_TERMS,
+          notes: est.notes || DEFAULT_ESTIMATE_NOTES
       };
       await api.addOrder(payload);
       const refreshed = await api.orders(); setOrdersCache(refreshed); if(typeof window!=='undefined') window.__ORDERS_CACHE=refreshed;
