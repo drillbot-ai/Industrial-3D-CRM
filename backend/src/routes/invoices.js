@@ -399,19 +399,52 @@ export default function invoicesRouter(app) {
       number: 'EST-2025-000',
       date: new Date().toISOString().slice(0,10),
       clientId: '',
-      clientName: 'Sample Client LLC',
-      contactName: 'Jane Client',
+      clientName: 'Tech Manufacturing Group',
+      contactName: 'Alex Rivera',
       applyTaxes: true,
       taxRate: settings.taxRateNYC || 0.08875,
       discount: { type: 'percent', value: 5 },
-      shipping: 95,
-      deposit: { type: 'percent', value: 30 },
-      leadTime: '6-8 weeks',
-      notes: 'Derived from estimate preview.',
-      terms: 'Sample invoice terms.',
+      shipping: 85,
+      deposit: { type: 'percent', value: 40 },
+      leadTime: 'Production timeline: 10 business days after approval',
+      notes: 'Derived from 3D design & prototype estimate preview.',
+      terms: 'Payment due upon receipt. Files are released after balance confirmation.',
       items: [
-        { id:'i1', type:'product', qty:1, price:1250, description:'Chandelier – 6 Light', imageUrl:'', specsSnapshot:{ material:'Brass', finish:'Polished', voltage:'120V', wattage:'6x40W', dimensions:{ w:32, h:24, d:32, unit:'in'} } },
-        { id:'i2', type:'product', qty:3, price:180, description:'Wall Sconce', specsSnapshot:{ material:'Steel', finish:'Matte Black', voltage:'120V', wattage:'60W'} }
+        {
+          id: 'i1',
+          type: 'service',
+          qty: 1,
+          price: 1850,
+          description: 'Conceptual 3D Modeling Package',
+          imageUrl: '',
+          specsSnapshot: {
+            serviceType: 'Design & Engineering',
+            deliverables: 'Native CAD + STEP + STL + glTF'
+          }
+        },
+        {
+          id: 'i2',
+          type: 'service',
+          qty: 1,
+          price: 720,
+          description: 'Photorealistic Rendering Suite (6 visuals)',
+          specsSnapshot: {
+            material: 'Digital Render',
+            software: 'KeyShot + Blender'
+          }
+        },
+        {
+          id: 'i3',
+          type: 'service',
+          qty: 2,
+          price: 285,
+          description: 'Functional Prototype – SLA Resin',
+          specsSnapshot: {
+            material: 'Grey Pro Resin',
+            dimensions: { w: 8, h: 5, d: 4, unit: 'in' },
+            layerHeight: '50 microns'
+          }
+        }
       ]
     };
     const inv = {
@@ -421,7 +454,7 @@ export default function invoicesRouter(app) {
       date: new Date().toISOString().slice(0,10),
       status: 'Draft',
       items: est.items.map(it=> ({...it})),
-      payments: [ { date: new Date().toISOString().slice(0,10), amount: 500, method: 'Wire', note: 'Deposit' } ]
+      payments: [ { date: new Date().toISOString().slice(0,10), amount: 1336.11, method: 'ACH Transfer', note: '40% project deposit' } ]
     };
     const html = await invoiceHtml(inv, est, settings);
     res.setHeader('Content-Type','text/html');
