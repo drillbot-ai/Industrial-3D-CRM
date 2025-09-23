@@ -1,5 +1,5 @@
 // frontend/src/pages/Invoices.jsx
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { formatDate } from '../util/formatDate';
 import { api, toFileUrl } from "../api";
 import { useSearchParams } from 'react-router-dom';
@@ -22,87 +22,139 @@ const uid = () =>
   crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const STATUS_OPTS = ["Draft", "Sent", "Partial", "Paid", "Overdue", "Void"];
 
+const SERVICE_CATEGORIES = [
+  '3D Modeling',
+  'Rendering',
+  'Prototype (SLA)',
+  'Prototype (FDM)',
+  'Simulation Asset',
+  'VR/AR Module',
+  'Consulting',
+  'Training Materials'
+];
+
 /* =================== Subcomponentes idénticos a Estimates =================== */
 // Legacy ItemImage removed; using shared ItemImageAdvanced for unified behavior.
 
-// ---- Auto pricing (replica de Estimates) ----
 const AUTO_PRICE = {
-  tableLamp: { UL:{1:500,2:550,3:600}, nonUL:{1:400,2:450,3:500} },
-  floorLamp: { UL:{1:550,2:600,3:625}, nonUL:{1:500,2:525,3:570} },
-  sconce: { UL:775, nonUL:{ min:650, max:700, default:675 }},
-  chandelier: { perArm:175 },
-  pendant: 975,
-  lampshade: { buckets:[ { name:'XS', min:3, max:6, base:{ Paper:[225,225], Linen:[275,275], Silk:[325,325] }, diffuser:null, trim:[50,100] }, { name:'S', min:7, max:10, base:{ Paper:[300,300], Linen:[350,350], Silk:[400,400] }, diffuser:[100,150], trim:[50,100] }, { name:'M', min:11, max:14, base:{ Paper:[350,350], Linen:[400,400], Silk:[450,450] }, diffuser:[100,150], trim:[50,100] }, { name:'L', min:15, max:19, base:{ Paper:[400,400], Linen:[450,450], Silk:[500,500] }, diffuser:[125,175], trim:[75,150] }, { name:'XL', min:20, max:25, base:{ Paper:[450,500], Linen:[500,550], Silk:[550,600] }, diffuser:[150,200], trim:[100,175] } ] }
+  '3d modeling': 1850,
+  rendering: 720,
+  'prototype (sla)': 285,
+  'prototype (fdm)': 240,
+  'simulation asset': 950,
+  'vr/ar module': 2200,
+  consulting: 185,
+  'training materials': 450,
 };
-function midpoint(pair){ if(!pair) return 0; const [a,b]=pair; return Math.round(((a??0)+(b??a??0))/2); }
-function computeLampshadeLargest(sp){ const nums=[]; if(!sp) return null; const keys=['lsDimDiameter','lsDimHeight','lsDimTop','lsDimBottom','lsDimSide1Top','lsDimSide2Top','lsDimSide1Bottom','lsDimSide2Bottom','lsDimSideA','lsDimSideB']; for(const k of keys){ const v=parseFloat(sp[k]); if(!isNaN(v)) nums.push(v);} if(sp.lsDimCustom){ const m=String(sp.lsDimCustom).match(/\d+(?:\.\d+)?/g); if(m) m.forEach(n=>{ const v=parseFloat(n); if(!isNaN(v)) nums.push(v);}); } if(!nums.length) return null; return Math.max(...nums); }
-function autoPriceForItem(it){ const cat=(it.specsSnapshot?.categoria||'').toLowerCase(); const sockets=Number(it.specsSnapshot?.sockets||1)||1; const ul=(it.specsSnapshot?.ulListed||'').toUpperCase()==='YES'; if(cat.includes('table lamp')){ const t=ul?AUTO_PRICE.tableLamp.UL:AUTO_PRICE.tableLamp.nonUL; return t[sockets]||t[1]; } if(cat.includes('floor lamp')){ const t=ul?AUTO_PRICE.floorLamp.UL:AUTO_PRICE.floorLamp.nonUL; return t[sockets]||t[1]; } if(cat.includes('sconce')) return AUTO_PRICE.sconce.UL; if(cat.includes('chandelier')) return sockets * AUTO_PRICE.chandelier.perArm; if(cat.includes('pendant')) return AUTO_PRICE.pendant; if(it.type==='lampshade'){ const sp=it.specsSnapshot||{}; const largest=computeLampshadeLargest(sp); if(!largest) return 0; const b=AUTO_PRICE.lampshade.buckets.find(b=> largest>=b.min && largest<=b.max); if(!b) return 0; const material=sp.lsMaterial||'Paper'; const base=midpoint(b.base[material]||b.base.Paper); let total=base; if(sp.lsDiffuser) total+=midpoint(b.diffuser); if(sp.lsTrim) total+=midpoint(b.trim); return total; } return 0; }
+
+function autoPriceForItem(it){
+  const category = (it.specsSnapshot?.categoria || '').toLowerCase();
+  if(AUTO_PRICE[category]) return AUTO_PRICE[category];
+  if(!category) return 0;
+  if(category.includes('prototype')) return AUTO_PRICE['prototype (sla)'];
+  return 0;
+}
+
+const DEFAULT_SIDEMARK = 'Gear Housing Prototype';
+const DEFAULT_INVOICE_NOTES = 'Derived from 3D design & prototype estimate preview.';
+
+function createBlankInvoiceItem(){
+  return {
+    id: uid(),
+    type: 'custom',
+    description: '',
+    qty: 1,
+    price: 0,
+    productId: null,
+    imageUrl: '',
+    autoPrice: true,
+    specsSnapshot: {
+      dimensions:{ w:'', h:'', d:'', unit:'in' },
+      material:'',
+      finish:'',
+      voltage:'',
+      wattage:'',
+      socket:'',
+      sockets:'',
+      categoria:'',
+      rated:'',
+      ulListed:'',
+      fabrication:'',
+      rewireAmerican:'',
+      retrofitMounting:'',
+      switchDistance:'',
+      adjustableCenterRod:'',
+      cordType:'',
+      keepOverallHeight:'',
+      chainLength:'',
+      chainType:'',
+      canopyAction:'',
+      canopyStyle:'',
+      candleSleeveMaterial:'',
+      candleSleeveHeight:'',
+      finishCode:'',
+      finishWithLacquer:'',
+      finishNoLacquer:'',
+      matchColorBody:'',
+      showShadePricing:'',
+      serviceType:'',
+      deliverables:'',
+      layerHeight:'',
+      simulationPlatform:'',
+    },
+    notes: '',
+  };
+}
+
+function createDefaultInvoiceItems(){
+  return [
+    {
+      ...createBlankInvoiceItem(),
+      description: 'Conceptual 3D Modeling Package',
+      price: 1850,
+      specsSnapshot: {
+        ...createBlankInvoiceItem().specsSnapshot,
+        categoria: '3D Modeling',
+        serviceType: 'Design & Engineering',
+        deliverables: 'Native CAD + STEP + STL + glTF',
+        material: 'Digital asset'
+      },
+      notes: 'Includes two design review sessions and revision cycle.'
+    },
+    {
+      ...createBlankInvoiceItem(),
+      description: 'Photorealistic Rendering Suite (6 visuals)',
+      price: 720,
+      specsSnapshot: {
+        ...createBlankInvoiceItem().specsSnapshot,
+        categoria: 'Rendering',
+        material: 'Digital Render',
+        serviceType: 'Visualization',
+        deliverables: '6 hi-res visuals + animation stills'
+      },
+      notes: 'Optimized for marketing decks and immersive demos.'
+    },
+    {
+      ...createBlankInvoiceItem(),
+      description: 'Functional Prototype – SLA Resin',
+      qty: 2,
+      price: 285,
+      specsSnapshot: {
+        ...createBlankInvoiceItem().specsSnapshot,
+        categoria: 'Prototype (SLA)',
+        material: 'Grey Pro Resin',
+        layerHeight: '50 microns',
+        dimensions: { w:'8', h:'5', d:'4', unit:'in' }
+      },
+      notes: 'Includes support removal, sanding, and UV curing.'
+    }
+  ].map(item => ({ ...item, id: uid() }));
+}
 
 function SpecsSection({ title, children, when=true }){ const [open,setOpen]=useState(true); if(!when) return null; return (<div className="specs-section"><div className="specs-section-head" onClick={()=>setOpen(o=>!o)}><strong>{title}</strong><span style={{fontSize:11,opacity:.7}}>{open?'–':'+'}</span></div>{open && <div className="specs-section-body">{children}</div>}</div>); }
 
 /* ItemRow agrupado igual que Estimates */
 function ItemRow({ it, products, onUpdate, onRemove, onAddBlank, onClear, active, onSelect }) {
-  // Helper to get UL Service Number for this item (display only)
-  const [ulServiceNumber, setUlServiceNumber] = useState("");
-  useEffect(() => {
-    async function fetchULServiceId() {
-      if (it.specsSnapshot?.ulListed === "YES") {
-        try {
-          const res = await fetch(`${import.meta.env?.VITE_API_BASE || "http://localhost:4000/api"}/ulservice`);
-          const ulData = await res.json();
-          let match = null;
-          if (it.ulItemId) {
-            match = ulData.find(u => String(u.ulItemId) === String(it.ulItemId));
-          }
-          if (!match && it.description) {
-            match = ulData.find(u => u.name === it.description);
-          }
-          setUlServiceNumber(match ? (match.number || match.id) : "");
-        } catch (e) { setUlServiceNumber(""); }
-      } else {
-        setUlServiceNumber("");
-      }
-    }
-    fetchULServiceId();
-  }, [it.specsSnapshot?.ulListed, it.description, it.ulItemId]);
-  // Auto-fill UL attributes if UL Listed is YES and ulservice data is available
-  React.useEffect(() => {
-    async function fetchULService() {
-      if (it.specsSnapshot?.ulListed === "YES") {
-        try {
-          const res = await fetch("/api/ulservice");
-          const ulData = await res.json();
-          // Find matching UL entry by ulItemId or name
-          let match = null;
-          if (it.ulItemId) {
-            match = ulData.find(u => String(u.ulItemId) === String(it.ulItemId));
-          }
-          if (!match) {
-            match = ulData.find(u => u.name === it.description);
-          }
-          if (match) {
-            const displayNumber = match.number || match.id;
-            if (it.specsSnapshot?.ulConsecutiveNumber !== displayNumber) {
-              onUpdate({
-                ...it,
-                specsSnapshot: {
-                  ...it.specsSnapshot,
-                  categoria: match.categoria,
-                  socket: match.socket,
-                  sockets: match.qty,
-                  wattage: match.wattage,
-                  rated: match.rated,
-                  ulConsecutiveNumber: displayNumber
-                },
-                ulItemId: match.ulItemId || it.ulItemId
-              });
-            }
-          }
-        } catch (e) { /* ignore errors */ }
-      }
-    }
-    fetchULService();
-  }, [it.specsSnapshot?.ulListed, it.description, it.ulItemId, it.specsSnapshot?.ulConsecutiveNumber]);
   const isProduct = it.type === "product";
   const set = (k, v) => onUpdate({ ...it, [k]: v });
 
@@ -124,6 +176,7 @@ function ItemRow({ it, products, onUpdate, onRemove, onAddBlank, onClear, active
       wattage: p.specs?.wattage || "",
       socket: p.specs?.socket || p.specs?.sockets?.type || "",
       sockets: p.specs?.sockets?.qty || "",
+      categoria: p.specs?.categoria || p.specs?.category || '',
     };
     onUpdate({
       ...it,
@@ -190,11 +243,13 @@ function ItemRow({ it, products, onUpdate, onRemove, onAddBlank, onClear, active
           {showSpecs && it.type!=='lampshade' && (
             <div className="specs-sections">
               <SpecsSection title="Basics">
-                <label><span>Category</span><select className="input" value={it.specsSnapshot?.categoria||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,categoria:e.target.value}})}><option value="">—</option><option value="Wall sconce">Wall sconce</option><option value="Pendant">Pendant</option><option value="Flush Mount">Flush Mount</option><option value="Chandelier">Chandelier</option><option value="Table Lamp">Table Lamp</option><option value="Floor Lamp">Floor Lamp</option><option value="Lantern">Lantern</option></select></label>
+                <label><span>Category</span>
+                  <select className="input" value={it.specsSnapshot?.categoria||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,categoria:e.target.value}})}>
+                    <option value="">—</option>
+                    {SERVICE_CATEGORIES.map(cat=> <option key={cat} value={cat}>{cat}</option>)}
+                  </select>
+                </label>
                 <label><span>UL Listed</span><select className="input" value={it.specsSnapshot?.ulListed||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,ulListed:e.target.value}})}><option value="">—</option><option value="YES">YES</option><option value="NO">NO</option></select></label>
-                {it.specsSnapshot?.ulListed==='YES' && (
-                  <label><span>UL #</span><input className="input" value={ulServiceNumber||''} readOnly placeholder="(auto)" style={{background:'#f3f4f6'}} /></label>
-                )}
                 <label><span>Sockets qty</span><input className="input" value={it.specsSnapshot?.sockets||''} onChange={updNumericSockets} /></label>
                 <label><span>Socket type</span><select className="input" value={it.specsSnapshot?.socket||''} onChange={e=>setSpec('socket', e.target.value)}>
                   <option value="">—</option>
@@ -288,7 +343,7 @@ function ItemRow({ it, products, onUpdate, onRemove, onAddBlank, onClear, active
 }
 
 const _OriginalItemRow = ItemRow;
-function ItemRowWithAutoPricing(props){ const { it, onUpdate } = props; useEffect(()=>{ if(it.autoPrice===false) return; if(it.type==='product') return; const price=autoPriceForItem(it); if(price && Number(it.price)!==price) onUpdate({ ...it, price, autoPrice:true }); },[it.type,it.specsSnapshot?.categoria,it.specsSnapshot?.sockets,it.specsSnapshot?.ulListed,it.specsSnapshot?.lsShape,it.specsSnapshot?.lsMaterial,it.specsSnapshot?.lsTrim,it.specsSnapshot?.lsDiffuser,it.specsSnapshot?.lsDimDiameter,it.specsSnapshot?.lsDimHeight,it.specsSnapshot?.lsDimTop,it.specsSnapshot?.lsDimBottom,it.specsSnapshot?.lsDimSide1Top,it.specsSnapshot?.lsDimSide2Top,it.specsSnapshot?.lsDimSide1Bottom,it.specsSnapshot?.lsDimSide2Bottom,it.specsSnapshot?.lsDimSideA,it.specsSnapshot?.lsDimSideB,it.specsSnapshot?.lsDimCustom,it.autoPrice]); return <_OriginalItemRow {...props} />; }
+function ItemRowWithAutoPricing(props){ const { it, onUpdate } = props; useEffect(()=>{ if(it.autoPrice===false) return; if(it.type==='product') return; const price=autoPriceForItem(it); if(price && Number(it.price)!==price) onUpdate({ ...it, price, autoPrice:true }); },[it.type,it.specsSnapshot?.categoria,it.description,it.autoPrice]); return <_OriginalItemRow {...props} />; }
 /* =================== Página principal =================== */
 export default function Invoices() {
   const [searchParams] = useSearchParams();
@@ -309,7 +364,10 @@ export default function Invoices() {
   const [selectedItem, setSelectedItem] = useState(null);
 
   function makeForm(data = {}) {
-    return {
+    const itemsSource = Array.isArray(data.items) && data.items.length ? data.items : createDefaultInvoiceItems();
+    const items = itemsSource.map(x => ({ ...x, id: x.id || uid() }));
+    const payments = Array.isArray(data.payments) ? data.payments : [];
+    const base = {
       number: '(auto)',
       date: new Date().toISOString().slice(0,10),
       clientId: '',
@@ -317,17 +375,25 @@ export default function Invoices() {
       status: 'Draft',
       applyTaxes: true,
       taxRate: DEFAULT_TAX,
-      discount: { type:'amount', value:0 },
-      shipping: 0,
-      sidemark: '',
+      discount: { type:'percent', value:5 },
+      shipping: 85,
+      sidemark: DEFAULT_SIDEMARK,
       po: '',
       createdBy: '',
-      items: [ { id: uid(), type:'custom', description:'', qty:1, price:0, productId:null, imageUrl:'', specsSnapshot:{ dimensions:{ w:'', h:'', d:'', unit:'in' }, material:'', finish:'', voltage:'', wattage:'', socket:'', sockets:'' }, notes:'' } ],
-      payments: [],
-      ...data
+      notes: DEFAULT_INVOICE_NOTES,
+      items,
+      payments,
     };
+    const form = { ...base, ...data };
+    form.discount = form.discount || { type:'percent', value:5 };
+    form.shipping = form.shipping ?? 85;
+    form.sidemark = form.sidemark || DEFAULT_SIDEMARK;
+    form.notes = form.notes || DEFAULT_INVOICE_NOTES;
+    form.items = items;
+    form.payments = payments;
+    return form;
   }
-  const [form, setForm] = useState(makeForm());
+  const [form, setForm] = useState(() => makeForm());
   const [nextNumber, setNextNumber] = useState(''); // internal only
   useEffect(()=>{
     if(!open) return; if(form.number !== '(auto)') { setNextNumber(''); return; }
@@ -434,8 +500,7 @@ export default function Invoices() {
       makeForm({
         ...r,
         clientId: r.clientId || "",
-        items:
-          Array.isArray(r.items) && r.items.length ? r.items : makeForm().items,
+        items: Array.isArray(r.items) && r.items.length ? r.items : undefined,
         payments: Array.isArray(r.payments) ? r.payments : [],
       })
     );
@@ -458,9 +523,13 @@ export default function Invoices() {
       clientId: est?.clientId || f.clientId,
       clientName: est?.clientName || (clients.find(c=>String(c.id)===String(est?.clientId))?.name) || est?.clientId || "",
       applyTaxes: !!est?.applyTaxes,
-      taxRate: Number(est?.taxRate ?? DEFAULT_TAX),
-      discount: est?.discount || { type: "amount", value: 0 },
-      shipping: Number(est?.shipping || 0),
+      taxRate: Number(est?.taxRate ?? (f.taxRate ?? DEFAULT_TAX)),
+      discount: est?.discount || f.discount || { type: 'percent', value: 5 },
+      shipping: Number(est?.shipping ?? f.shipping ?? 85),
+      sidemark: est?.sidemark || f.sidemark || DEFAULT_SIDEMARK,
+      po: est?.po || f.po || '',
+      createdBy: est?.createdBy || f.createdBy || '',
+      notes: est?.notes || f.notes || DEFAULT_INVOICE_NOTES,
       items: items.length ? items : f.items,
     }));
   }
@@ -499,8 +568,8 @@ export default function Invoices() {
       items: f.items.map((it, idx) => (idx === i ? patch : it)),
     }));
   }
-  function blankItem(){ return { id:uid(), type:'custom', description:'', qty:1, price:0, productId:null, imageUrl:'', specsSnapshot:{ dimensions:{ w:'',h:'',d:'',unit:'in'}, material:'', finish:'', voltage:'', wattage:'', socket:'', sockets:'', categoria:'', rated:'', ulListed:'', fabrication:'', rewireAmerican:'', retrofitMounting:'', switchDistance:'', adjustableCenterRod:'', cordType:'', keepOverallHeight:'', chainLength:'', chainType:'', canopyAction:'', canopyStyle:'', candleSleeveMaterial:'', candleSleeveHeight:'', finishCode:'', finishWithLacquer:'', finishNoLacquer:'', matchColorBody:'', showShadePricing:'' }, notes:'' }; }
-  function addItem(){ setForm(f=> ({ ...f, items:[...f.items, blankItem()] })); }
+  function blankItem(){ return createBlankInvoiceItem(); }
+  function addItem(){ setForm(f=> ({ ...f, items:[...f.items, createBlankInvoiceItem()] })); }
   function removeItem(i) {
     setForm((f) => ({ ...f, items: f.items.filter((_, idx) => idx !== i) }));
   }
