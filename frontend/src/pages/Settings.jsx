@@ -34,7 +34,67 @@ export default function Settings(){
   fontTitle: '"Cinzel", serif',
   fontSubtitle: '"Cinzel", serif',
   fontBody: 'system-ui, sans-serif',
-  fontAccent: '"Cinzel", serif'
+  fontAccent: '"Cinzel", serif',
+  pricingConfig: {
+    '3D Modeling': {
+      type: 'hourly',
+      baseRate: 85, // $/hour
+      complexityMultiplier: { simple: 1.0, medium: 1.3, complex: 1.8, extreme: 2.5 },
+      minimumHours: 2,
+      setupFee: 150
+    },
+    'Rendering': {
+      type: 'per_image',
+      baseRate: 120, // $ per image
+      qualityMultiplier: { standard: 1.0, high: 1.5, ultra: 2.2 },
+      animationRate: 85, // $ per second
+      setupFee: 200
+    },
+    'Prototype (SLA)': {
+      type: 'volume_time',
+      materialCost: 0.15, // $/gram
+      timeCost: 2.5, // $/hour machine time
+      postProcessing: 25, // $ fixed
+      complexityMultiplier: { simple: 1.0, medium: 1.2, complex: 1.6 },
+      minimumCharge: 45
+    },
+    'Prototype (FDM)': {
+      type: 'volume_time',
+      materialCost: 0.08, // $/gram
+      timeCost: 1.8, // $/hour machine time
+      postProcessing: 15, // $ fixed
+      complexityMultiplier: { simple: 1.0, medium: 1.15, complex: 1.4 },
+      minimumCharge: 25
+    },
+    'Simulation Asset': {
+      type: 'hourly',
+      baseRate: 95, // $/hour
+      complexityMultiplier: { simple: 1.0, medium: 1.4, complex: 2.0 },
+      minimumHours: 3,
+      licenseFee: 300
+    },
+    'VR/AR Module': {
+      type: 'project',
+      baseRate: 1500, // $ base project
+      interactivityMultiplier: { basic: 1.0, advanced: 1.8, expert: 2.8 },
+      platformFee: { mobile: 200, desktop: 150, web: 100 },
+      developmentRate: 110 // $/hour for additional dev
+    },
+    'Consulting': {
+      type: 'hourly',
+      baseRate: 175, // $/hour
+      expertiseMultiplier: { general: 1.0, specialist: 1.3, expert: 1.8 },
+      minimumHours: 1,
+      travelRate: 85 // $/hour travel time
+    },
+    'Training Materials': {
+      type: 'content',
+      baseRate: 85, // $/hour content creation
+      formatMultiplier: { document: 1.0, video: 1.5, interactive: 2.2 },
+      minimumHours: 4,
+      revisionRate: 65 // $/hour for revisions
+    }
+  }
   });
   const [modules, setModules] = useState({});
   const [customPalettes, setCustomPalettes] = useState([]);
@@ -72,7 +132,14 @@ export default function Settings(){
     api.getSettings()
       .then(r=> {
         if(r){
-          setS(x=> ({...x, ...r}));
+          setS(x=> {
+            // Preserve default pricingConfig if not in backend settings
+            const merged = {...x, ...r};
+            if (!r.pricingConfig) {
+              merged.pricingConfig = x.pricingConfig; // Keep the default values
+            }
+            return merged;
+          });
           setModules(r.modules||{});
           if(r.backup) setBackupConfig(r.backup);
           if(r.numbering) setNumbering(r.numbering);
@@ -120,6 +187,7 @@ export default function Settings(){
       await api.saveSettings({ ...s, modules, backup: backupConfig, numbering, customPalettes });
       // Re-fetch fresh settings (in case backend normalizes) then broadcast with payload overriding optimistic one
       const fresh = await api.getSettings();
+      setS(x=> ({...x, ...fresh}));
       setModules(fresh.modules||{});
       if(Array.isArray(fresh.customPalettes)) setCustomPalettes(fresh.customPalettes);
       window.__APP_SETTINGS = fresh;
@@ -636,6 +704,259 @@ export default function Settings(){
     </div>
   );
 
+  const secPricing = (
+    <div>
+      <p>Configure advanced pricing calculators for different service categories. Each service has specific parameters for accurate cost estimation.</p>
+      
+      <div style={{display:'flex', flexDirection:'column', gap:24}}>
+        {Object.entries(s.pricingConfig || {}).map(([category, config]) => (
+          <div key={category} style={{border:'1px solid var(--app-border)', borderRadius:12, padding:20, background:'var(--app-surface)'}}>
+            <h4 style={{margin:'0 0 16px 0', color:'var(--app-text)', borderBottom:'1px solid var(--app-border)', paddingBottom:8}}>
+              {category} - {config.type === 'hourly' ? 'Hourly Rate' : 
+                          config.type === 'per_image' ? 'Per Image/Animation' :
+                          config.type === 'volume_time' ? '3D Printing Calculator' :
+                          config.type === 'project' ? 'Project-Based' : 'Content Creation'}
+            </h4>
+            
+            <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(200px, 1fr))', gap:16}}>
+              {/* Base Rate */}
+              <label style={{display:'flex', flexDirection:'column', gap:4}}>
+                <span style={{fontSize:12, fontWeight:600}}>
+                  {config.type === 'hourly' ? 'Base Rate ($/hour)' :
+                   config.type === 'per_image' ? 'Base Rate ($/image)' :
+                   config.type === 'volume_time' ? 'Material Cost ($/gram)' :
+                   config.type === 'project' ? 'Base Project Rate ($)' :
+                   'Content Rate ($/hour)'}
+                </span>
+                <input 
+                  className="input" 
+                  type="number" 
+                  min="0" 
+                  step="5" 
+                  value={config.baseRate || 0} 
+                  onChange={e=> on('pricingConfig', {
+                    ...s.pricingConfig,
+                    [category]: {...config, baseRate: Number(e.target.value)}
+                  })} 
+                />
+              </label>
+
+              {/* Secondary Rate (if applicable) */}
+              {config.type === 'volume_time' && (
+                <label style={{display:'flex', flexDirection:'column', gap:4}}>
+                  <span style={{fontSize:12, fontWeight:600}}>Machine Time ($/hour)</span>
+                  <input 
+                    className="input" 
+                    type="number" 
+                    min="0" 
+                    step="0.5" 
+                    value={config.timeCost || 0} 
+                    onChange={e=> on('pricingConfig', {
+                      ...s.pricingConfig,
+                      [category]: {...config, timeCost: Number(e.target.value)}
+                    })} 
+                  />
+                </label>
+              )}
+
+              {config.type === 'per_image' && (
+                <label style={{display:'flex', flexDirection:'column', gap:4}}>
+                  <span style={{fontSize:12, fontWeight:600}}>Animation Rate ($/second)</span>
+                  <input 
+                    className="input" 
+                    type="number" 
+                    min="0" 
+                    step="5" 
+                    value={config.animationRate || 0} 
+                    onChange={e=> on('pricingConfig', {
+                      ...s.pricingConfig,
+                      [category]: {...config, animationRate: Number(e.target.value)}
+                    })} 
+                  />
+                </label>
+              )}
+
+              {config.type === 'project' && (
+                <label style={{display:'flex', flexDirection:'column', gap:4}}>
+                  <span style={{fontSize:12, fontWeight:600}}>Development Rate ($/hour)</span>
+                  <input 
+                    className="input" 
+                    type="number" 
+                    min="0" 
+                    step="5" 
+                    value={config.developmentRate || 0} 
+                    onChange={e=> on('pricingConfig', {
+                      ...s.pricingConfig,
+                      [category]: {...config, developmentRate: Number(e.target.value)}
+                    })} 
+                  />
+                </label>
+              )}
+
+              {/* Setup/Fixed Fees */}
+              {(config.setupFee !== undefined || config.postProcessing !== undefined || config.licenseFee !== undefined) && (
+                <label style={{display:'flex', flexDirection:'column', gap:4}}>
+                  <span style={{fontSize:12, fontWeight:600}}>
+                    {config.setupFee !== undefined ? 'Setup Fee ($)' :
+                     config.postProcessing !== undefined ? 'Post-Processing ($)' :
+                     'License Fee ($)'}
+                  </span>
+                  <input 
+                    className="input" 
+                    type="number" 
+                    min="0" 
+                    step="10" 
+                    value={config.setupFee || config.postProcessing || config.licenseFee || 0} 
+                    onChange={e=> {
+                      const key = config.setupFee !== undefined ? 'setupFee' :
+                                  config.postProcessing !== undefined ? 'postProcessing' :
+                                  'licenseFee';
+                      on('pricingConfig', {
+                        ...s.pricingConfig,
+                        [category]: {...config, [key]: Number(e.target.value)}
+                      });
+                    }} 
+                  />
+                </label>
+              )}
+
+              {/* Minimum Charges */}
+              {(config.minimumHours !== undefined || config.minimumCharge !== undefined) && (
+                <label style={{display:'flex', flexDirection:'column', gap:4}}>
+                  <span style={{fontSize:12, fontWeight:600}}>
+                    {config.minimumHours !== undefined ? 'Minimum Hours' : 'Minimum Charge ($)'}
+                  </span>
+                  <input 
+                    className="input" 
+                    type="number" 
+                    min="0" 
+                    step={config.minimumHours !== undefined ? "0.5" : "5"} 
+                    value={config.minimumHours || config.minimumCharge || 0} 
+                    onChange={e=> {
+                      const key = config.minimumHours !== undefined ? 'minimumHours' : 'minimumCharge';
+                      on('pricingConfig', {
+                        ...s.pricingConfig,
+                        [category]: {...config, [key]: Number(e.target.value)}
+                      });
+                    }} 
+                  />
+                </label>
+              )}
+            </div>
+
+            {/* Multipliers Section */}
+            <div style={{marginTop:16, padding:12, background:'var(--app-bg)', borderRadius:8}}>
+              <h5 style={{margin:'0 0 12px 0', fontSize:13, fontWeight:600}}>
+                {config.complexityMultiplier ? 'Complexity Multipliers' :
+                 config.qualityMultiplier ? 'Quality Multipliers' :
+                 config.interactivityMultiplier ? 'Interactivity Multipliers' :
+                 config.expertiseMultiplier ? 'Expertise Multipliers' :
+                 config.formatMultiplier ? 'Format Multipliers' : 'Multipliers'}
+              </h5>
+              <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(150px, 1fr))', gap:8}}>
+                {Object.entries(
+                  config.complexityMultiplier || config.qualityMultiplier || 
+                  config.interactivityMultiplier || config.expertiseMultiplier || 
+                  config.formatMultiplier || {}
+                ).map(([level, multiplier]) => (
+                  <label key={level} style={{display:'flex', alignItems:'center', gap:8}}>
+                    <span style={{fontSize:12, minWidth:60, textTransform:'capitalize'}}>{level}:</span>
+                    <input 
+                      className="input" 
+                      type="number" 
+                      min="0.1" 
+                      max="5" 
+                      step="0.1" 
+                      value={multiplier} 
+                      style={{width:70, fontSize:12}} 
+                      onChange={e=> {
+                        const multiplierKey = Object.keys(config).find(k => k.includes('Multiplier'));
+                        on('pricingConfig', {
+                          ...s.pricingConfig,
+                          [category]: {
+                            ...config, 
+                            [multiplierKey]: {
+                              ...config[multiplierKey],
+                              [level]: Number(e.target.value)
+                            }
+                          }
+                        });
+                      }} 
+                    />
+                    <span style={{fontSize:11, opacity:0.7}}>×</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            {/* Calculator Preview */}
+            <div style={{marginTop:16, padding:12, background:'#f8f9fa', borderRadius:8, border:'1px dashed #ccc'}}>
+              <div style={{fontSize:12, fontWeight:600, marginBottom:8}}>💡 Calculator Preview:</div>
+              <div style={{fontSize:11, opacity:0.8, lineHeight:1.4}}>
+                {category === 'Prototype (SLA)' || category === 'Prototype (FDM)' ? 
+                  `Price = (Weight × $${config.materialCost || 0}/g) + (Print Time × $${config.timeCost || 0}/h) + $${config.postProcessing || 0} post-processing × complexity multiplier. Min: $${config.minimumCharge || 0}` :
+                config.type === 'hourly' ?
+                  `Price = (Hours × $${config.baseRate || 0}) × complexity multiplier + $${config.setupFee || 0} setup. Min: ${config.minimumHours || 0}h` :
+                config.type === 'per_image' ?
+                  `Price = (Images × $${config.baseRate || 0}) × quality multiplier + $${config.setupFee || 0} setup. Animation: $${config.animationRate || 0}/sec` :
+                config.type === 'project' ?
+                  `Price = $${config.baseRate || 0} base × interactivity multiplier + platform fees + (Dev Hours × $${config.developmentRate || 0})` :
+                  `Price = (Hours × $${config.baseRate || 0}) × format multiplier. Min: ${config.minimumHours || 0}h`
+                }
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+      
+      <small style={{display:'block', marginTop:20, opacity:.7, padding:12, background:'var(--app-surface)', borderRadius:8}}>
+        <strong>How it works:</strong> When auto-pricing is enabled on items, the system will use these parameters along with item specifications 
+        (weight, hours, complexity, etc.) to calculate accurate prices. Users can still override prices manually.
+      </small>
+      
+      {/* Calculadora de demostración */}
+      <div style={{marginTop:24, padding:20, background:'#f8f9fa', borderRadius:12, border:'2px dashed #6b7280'}}>
+        <h4 style={{margin:'0 0 16px 0', color:'#374151'}}>🧮 Price Calculator Demo</h4>
+        <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(250px, 1fr))', gap:16}}>
+          {/* Demo para Prototype SLA */}
+          <div style={{padding:16, background:'white', borderRadius:8, border:'1px solid #e5e7eb'}}>
+            <h5 style={{margin:'0 0 12px 0', fontSize:14, fontWeight:600, color:'#1f2937'}}>Prototype (SLA) Example</h5>
+            <div style={{fontSize:12, lineHeight:1.4, color:'#6b7280'}}>
+              Weight: 75g × ${s.pricingConfig?.['Prototype (SLA)']?.materialCost || 0.15}/g = ${((75 * (s.pricingConfig?.['Prototype (SLA)']?.materialCost || 0.15))).toFixed(2)}<br/>
+              Print Time: 4h × ${s.pricingConfig?.['Prototype (SLA)']?.timeCost || 2.5}/h = ${((4 * (s.pricingConfig?.['Prototype (SLA)']?.timeCost || 2.5))).toFixed(2)}<br/>
+              Post-Processing: ${s.pricingConfig?.['Prototype (SLA)']?.postProcessing || 25}<br/>
+              Complexity (Medium): ×{s.pricingConfig?.['Prototype (SLA)']?.complexityMultiplier?.medium || 1.2}<br/>
+              <strong>Total: ${(((75 * (s.pricingConfig?.['Prototype (SLA)']?.materialCost || 0.15)) + (4 * (s.pricingConfig?.['Prototype (SLA)']?.timeCost || 2.5)) + (s.pricingConfig?.['Prototype (SLA)']?.postProcessing || 25)) * (s.pricingConfig?.['Prototype (SLA)']?.complexityMultiplier?.medium || 1.2)).toFixed(2)}</strong>
+            </div>
+          </div>
+
+          {/* Demo para 3D Modeling */}
+          <div style={{padding:16, background:'white', borderRadius:8, border:'1px solid #e5e7eb'}}>
+            <h5 style={{margin:'0 0 12px 0', fontSize:14, fontWeight:600, color:'#1f2937'}}>3D Modeling Example</h5>
+            <div style={{fontSize:12, lineHeight:1.4, color:'#6b7280'}}>
+              Hours: 8h × ${s.pricingConfig?.['3D Modeling']?.baseRate || 85}/h = ${((8 * (s.pricingConfig?.['3D Modeling']?.baseRate || 85))).toFixed(2)}<br/>
+              Complexity (Complex): ×{s.pricingConfig?.['3D Modeling']?.complexityMultiplier?.complex || 1.8}<br/>
+              Setup Fee: ${s.pricingConfig?.['3D Modeling']?.setupFee || 150}<br/>
+              <strong>Total: ${(((8 * (s.pricingConfig?.['3D Modeling']?.baseRate || 85)) * (s.pricingConfig?.['3D Modeling']?.complexityMultiplier?.complex || 1.8)) + (s.pricingConfig?.['3D Modeling']?.setupFee || 150)).toFixed(2)}</strong>
+            </div>
+          </div>
+
+          {/* Demo para Rendering */}
+          <div style={{padding:16, background:'white', borderRadius:8, border:'1px solid #e5e7eb'}}>
+            <h5 style={{margin:'0 0 12px 0', fontSize:14, fontWeight:600, color:'#1f2937'}}>Rendering Example</h5>
+            <div style={{fontSize:12, lineHeight:1.4, color:'#6b7280'}}>
+              Images: 6 × ${s.pricingConfig?.['Rendering']?.baseRate || 120} = ${((6 * (s.pricingConfig?.['Rendering']?.baseRate || 120))).toFixed(2)}<br/>
+              Quality (High): ×{s.pricingConfig?.['Rendering']?.qualityMultiplier?.high || 1.5}<br/>
+              Animation: 10s × ${s.pricingConfig?.['Rendering']?.animationRate || 85}/s = ${((10 * (s.pricingConfig?.['Rendering']?.animationRate || 85))).toFixed(2)}<br/>
+              Setup Fee: ${s.pricingConfig?.['Rendering']?.setupFee || 200}<br/>
+              <strong>Total: ${(((6 * (s.pricingConfig?.['Rendering']?.baseRate || 120)) * (s.pricingConfig?.['Rendering']?.qualityMultiplier?.high || 1.5)) + (10 * (s.pricingConfig?.['Rendering']?.animationRate || 85)) + (s.pricingConfig?.['Rendering']?.setupFee || 200)).toFixed(2)}</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
   const secAdvanced = (
     <div>
   <p>Advanced: performance flags and experiments.</p>
@@ -851,6 +1172,7 @@ export default function Settings(){
   const sections = [
     ['company','Company', secCompany],
     ['branding','Styles', secBrand],
+    ['pricing','Pricing', secPricing],
     ['modules','Modules', secModules],
     ['templates','Templates', secTemplates],
     ['backup','Backup / Reset', secBackup],

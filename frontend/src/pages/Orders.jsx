@@ -22,6 +22,18 @@ const SERVICE_CATEGORIES = [
   'Training Materials'
 ];
 
+// Mapeo de categorías a descripciones por defecto
+const CATEGORY_DESCRIPTIONS = {
+  '3D Modeling': 'Conceptual 3D Modeling Package',
+  'Rendering': 'Photorealistic Rendering Suite',
+  'Prototype (SLA)': 'Functional Prototype – SLA Resin',
+  'Prototype (FDM)': 'Functional Prototype – FDM Plastic',
+  'Simulation Asset': 'Simulation Asset Development',
+  'VR/AR Module': 'VR/AR Module Development',
+  'Consulting': 'Engineering Consulting Services',
+  'Training Materials': 'Training Materials Development'
+};
+
 const AUTO_PRICE = {
   '3d modeling': 1850,
   rendering: 720,
@@ -33,7 +45,96 @@ const AUTO_PRICE = {
   'training materials': 450,
 };
 
-function autoPriceForItem(it){
+// Función de cálculo de precios avanzada
+function calculateAdvancedPrice(item, pricingConfig) {
+  const category = item.specsSnapshot?.categoria || item.category;
+  if (!category || !pricingConfig || !pricingConfig[category]) return 0;
+
+  const config = pricingConfig[category];
+  let price = 0;
+
+  switch (config.type) {
+    case 'volume_time': // Para Prototype (SLA/FDM)
+      const weight = parseFloat(item.specsSnapshot?.weight || item.weight || 50); // gramos
+      const printTime = parseFloat(item.specsSnapshot?.printTime || item.printTime || 3); // horas
+      const complexity = item.specsSnapshot?.complexity || 'medium';
+      
+      const materialCost = weight * (config.materialCost || 0);
+      const timeCost = printTime * (config.timeCost || 0);
+      const postProcessing = config.postProcessing || 0;
+      const complexityMult = config.complexityMultiplier?.[complexity] || 1.0;
+      
+      price = (materialCost + timeCost + postProcessing) * complexityMult;
+      price = Math.max(price, config.minimumCharge || 0);
+      break;
+
+    case 'hourly': // Para 3D Modeling, Simulation, Consulting
+      const hours = parseFloat(item.specsSnapshot?.estimatedHours || item.estimatedHours || 4);
+      const complexityLevel = item.specsSnapshot?.complexity || 'medium';
+      const expertiseLevel = item.specsSnapshot?.expertise || 'general';
+      
+      const hourlyRate = config.baseRate || 0;
+      const compMult = config.complexityMultiplier?.[complexityLevel] || config.expertiseMultiplier?.[expertiseLevel] || 1.0;
+      const setupFee = config.setupFee || config.licenseFee || 0;
+      const minHours = config.minimumHours || 1;
+      
+      price = (Math.max(hours, minHours) * hourlyRate * compMult) + setupFee;
+      break;
+
+    case 'per_image': // Para Rendering
+      const imageCount = parseInt(item.specsSnapshot?.imageCount || item.imageCount || 1);
+      const animationSeconds = parseFloat(item.specsSnapshot?.animationSeconds || item.animationSeconds || 0);
+      const quality = item.specsSnapshot?.quality || 'standard';
+      
+      const imagePrice = imageCount * (config.baseRate || 0) * (config.qualityMultiplier?.[quality] || 1.0);
+      const animationPrice = animationSeconds * (config.animationRate || 0);
+      const renderSetup = config.setupFee || 0;
+      
+      price = imagePrice + animationPrice + renderSetup;
+      break;
+
+    case 'project': // Para VR/AR Module
+      const interactivity = item.specsSnapshot?.interactivity || 'basic';
+      const platform = item.specsSnapshot?.platform || 'web';
+      const devHours = parseFloat(item.specsSnapshot?.developmentHours || item.developmentHours || 0);
+      
+      const baseProject = config.baseRate || 0;
+      const interactivityMult = config.interactivityMultiplier?.[interactivity] || 1.0;
+      const platformFee = config.platformFee?.[platform] || 0;
+      const developmentCost = devHours * (config.developmentRate || 0);
+      
+      price = (baseProject * interactivityMult) + platformFee + developmentCost;
+      break;
+
+    case 'content': // Para Training Materials
+      const contentHours = parseFloat(item.specsSnapshot?.contentHours || item.contentHours || 4);
+      const format = item.specsSnapshot?.format || 'document';
+      const revisionHours = parseFloat(item.specsSnapshot?.revisionHours || item.revisionHours || 0);
+      
+      const contentRate = config.baseRate || 0;
+      const formatMult = config.formatMultiplier?.[format] || 1.0;
+      const minContentHours = config.minimumHours || 1;
+      const revisionCost = revisionHours * (config.revisionRate || 0);
+      
+      price = (Math.max(contentHours, minContentHours) * contentRate * formatMult) + revisionCost;
+      break;
+
+    default:
+      // Fallback al precio base
+      price = config.baseRate || 0;
+  }
+
+  return Math.round(price * 100) / 100; // Redondear a 2 decimales
+}
+
+function autoPriceForItem(it, pricingConfig){
+  // Primero intentar con la nueva calculadora avanzada
+  if (pricingConfig) {
+    const advancedPrice = calculateAdvancedPrice(it, pricingConfig);
+    if (advancedPrice > 0) return advancedPrice;
+  }
+
+  // Fallback al sistema antiguo
   const category = (it.specsSnapshot?.categoria || '').toLowerCase();
   if(AUTO_PRICE[category]) return AUTO_PRICE[category];
   if(!category) return 0;
@@ -52,7 +153,7 @@ const DEFAULT_SIDEMARK = 'Gear Housing Prototype';
 function createBlankWorkItem(){
   return {
     id: uid(),
-    type: 'custom',
+    type: 'service',
     description: '',
     qty: 1,
     price: 0,
@@ -63,35 +164,15 @@ function createBlankWorkItem(){
       dimensions:{ w:'', h:'', d:'', unit:'in' },
       material:'',
       finish:'',
-      voltage:'',
-      wattage:'',
-      socket:'',
-      sockets:'',
       categoria:'',
-      rated:'',
-      ulListed:'',
-      fabrication:'',
-      rewireAmerican:'',
-      retrofitMounting:'',
-      switchDistance:'',
-      adjustableCenterRod:'',
-      cordType:'',
-      keepOverallHeight:'',
-      chainLength:'',
-      chainType:'',
-      canopyAction:'',
-      canopyStyle:'',
-      candleSleeveMaterial:'',
-      candleSleeveHeight:'',
-      finishCode:'',
-      finishWithLacquer:'',
-      finishNoLacquer:'',
-      matchColorBody:'',
-      showShadePricing:'',
       serviceType:'',
       deliverables:'',
       layerHeight:'',
       simulationPlatform:'',
+      softwareUsed:'',
+      fileFormats:'',
+      qualityLevel:'',
+      turnaroundTime:'',
     },
     notes: ''
   };
@@ -100,7 +181,7 @@ function createBlankWorkItem(){
 function createBlankPickupItem(){
   return {
     id: uid(),
-    type: 'custom',
+    type: 'service',
     description: '',
     qty: 1,
     price: 0,
@@ -123,6 +204,7 @@ function createDefaultWorkItems(){
   return [
     {
       ...createBlankWorkItem(),
+      type: 'service',
       description: 'Conceptual 3D Modeling Package',
       price: 1850,
       specsSnapshot: {
@@ -130,36 +212,11 @@ function createDefaultWorkItems(){
         categoria: '3D Modeling',
         serviceType: 'Design & Engineering',
         deliverables: 'Native CAD + STEP + STL + glTF',
-        material: 'Digital asset'
+        material: 'Digital asset',
+        softwareUsed: 'SolidWorks + KeyShot',
+        qualityLevel: 'High'
       },
       notes: 'Includes two design review sessions and revision cycle.'
-    },
-    {
-      ...createBlankWorkItem(),
-      description: 'Photorealistic Rendering Suite (6 visuals)',
-      price: 720,
-      specsSnapshot: {
-        ...createBlankWorkItem().specsSnapshot,
-        categoria: 'Rendering',
-        material: 'Digital Render',
-        serviceType: 'Visualization',
-        deliverables: '6 hi-res visuals + animation stills'
-      },
-      notes: 'Optimized for marketing decks and immersive demos.'
-    },
-    {
-      ...createBlankWorkItem(),
-      description: 'Functional Prototype – SLA Resin',
-      qty: 2,
-      price: 285,
-      specsSnapshot: {
-        ...createBlankWorkItem().specsSnapshot,
-        categoria: 'Prototype (SLA)',
-        material: 'Grey Pro Resin',
-        layerHeight: '50 microns',
-        dimensions: { w:'8', h:'5', d:'4', unit:'in' }
-      },
-      notes: 'Includes support removal, sanding, and UV curing.'
     }
   ].map(item => ({ ...item, id: uid() }));
 }
@@ -168,6 +225,7 @@ function createDefaultPickupItems(){
   return [
     {
       ...createBlankPickupItem(),
+      type: 'service',
       description: 'Prototype Set A – Gear Housing',
       pickup: {
         readyQty: '1',
@@ -177,20 +235,6 @@ function createDefaultPickupItems(){
         condition: 'QA Passed',
         dimensions: '16 x 12 x 10 in',
         notes: 'Includes inspection sheet and assembly guide.'
-      }
-    },
-    {
-      ...createBlankPickupItem(),
-      description: 'Prototype Set B – Control Panel',
-      qty: 2,
-      pickup: {
-        readyQty: '2',
-        packaging: 'Anti-static totes',
-        location: 'Finishing Room – Table 3',
-        weight: '24 lb',
-        condition: 'Fragile',
-        dimensions: '14 x 9 x 6 in',
-        notes: 'Keep upright, avoid direct sunlight.'
       }
     }
   ].map(item => ({ ...item, id: uid() }));
@@ -229,8 +273,8 @@ function ItemRow({ it, products, onUpdate, onRemove, onAddBlank, onClear, active
         <div className="img-col"><ItemImageAdvanced value={it.imageUrl} onChange={v=>set('imageUrl', v)} active={active} /></div>
         <div style={{flex:1}}>
           <div className="row">
-            <select className="input" value={it.type} onChange={e=>{ const val=e.target.value; if(val==='lampshade' && !it.specsSnapshot?.lsShape){ onUpdate({ ...it, type:val, specsSnapshot:{ ...(it.specsSnapshot||{}), lsShape:'drum'} }); } else set('type', val); }}>
-              <option value="product">product</option><option value="custom">custom</option><option value="lampshade">lampshade</option>
+            <select className="input" value={it.type} onChange={e=>{ const val=e.target.value; set('type', val); }}>
+              <option value="product">product</option><option value="service">service</option>
             </select>
             {isProduct ? (
               <select className="input" value={it.productId||''} onChange={pickProduct}>
@@ -256,144 +300,242 @@ function ItemRow({ it, products, onUpdate, onRemove, onAddBlank, onClear, active
             <button className="btn small ghost" onClick={()=>setShowSpecs(s=>!s)}>{showSpecs? 'Hide':'Show'} specs</button>
             <textarea className="input" style={{minHeight:50, resize:'vertical'}} placeholder="Notes" value={it.notes||''} onChange={e=>set('notes', e.target.value)} />
           </div>
-          {showSpecs && it.type!=='lampshade' && (
+          {showSpecs && it.type!=='service' && (
             <div className="specs-sections">
               <SpecsSection title="Basics">
                 <label><span>Category</span>
-                                    <select className="input" value={it.specsSnapshot?.categoria||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,categoria:e.target.value}})}>{SERVICE_CATEGORIES.map(cat => (
-                    <option key={cat} value={cat}>{cat}</option>
-                  ))}</select>
-                </label>
-                <label><span>UL Listed</span>
-                  <select className="input" value={it.specsSnapshot?.ulListed||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,ulListed:e.target.value}})}>
-                    <option value="">—</option><option value="YES">YES</option><option value="NO">NO</option>
+                  <select className="input" value={it.specsSnapshot?.categoria||''} onChange={e=>{
+                    const newCategory = e.target.value;
+                    const newDescription = CATEGORY_DESCRIPTIONS[newCategory] || it.description;
+                    onUpdate({
+                      ...it,
+                      description: newDescription,
+                      specsSnapshot:{...it.specsSnapshot,categoria:newCategory}
+                    });
+                  }}>
+                    <option value="">—</option>
+                    {SERVICE_CATEGORIES.map(cat => (
+                      <option key={cat} value={cat}>{cat}</option>
+                    ))}
                   </select>
                 </label>
-                <label><span>Sockets qty</span>
-                  <input className="input" value={it.specsSnapshot?.sockets||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,sockets:e.target.value.replace(/[^0-9]/g,'')}})} />
-                </label>
-                <label><span>Socket type</span>
-                  <select className="input" value={it.specsSnapshot?.socket||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,socket:e.target.value}})}>
-                    <option value="">—</option><option value="E12">E12</option><option value="E26">E26</option><option value="14">14</option><option value="E27">E27</option><option value="G4">G4</option><option value="G9">G9</option>
-                  </select>
-                </label>
-              </SpecsSection>
-              <SpecsSection title="Electrical">
-                <label><span>Voltage</span>
-                  <select className="input" value={it.specsSnapshot?.voltage||'120V'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,voltage:e.target.value}})}>
-                    <option value="120V">120 V</option><option value="240V">240 V</option>
-                  </select>
-                </label>
-                <label><span>Wattage</span>
-                  <select className="input" value={it.specsSnapshot?.wattage||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,wattage:e.target.value}})}>
-                    <option value="">—</option><option value="15">15</option><option value="25">25</option><option value="40">40</option><option value="60">60</option><option value="75">75</option><option value="100">100</option>
-                  </select>
-                </label>
-              </SpecsSection>
-              <SpecsSection title="Construction">
                 <label><span>Material</span>
                   <input className="input" value={it.specsSnapshot?.material||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,material:e.target.value}})} />
                 </label>
                 <label><span>Finish</span>
-                  <select className="input" value={it.specsSnapshot?.finish||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,finish:e.target.value}})}>
-                    <option value="">—</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="polished nickel">polished nickel</option><option value="polished chrome">polished chrome</option><option value="Custom">Custom</option>
-                  </select>
-                </label>
-                <label><span>Finish Code</span>
-                  <input className="input" value={it.specsSnapshot?.finishCode||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,finishCode:e.target.value}})} />
-                </label>
-              </SpecsSection>
-              <SpecsSection title="Finish Flags">
-                <label><span>With Lacquer</span><input type="checkbox" checked={it.specsSnapshot?.finishWithLacquer==='yes'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,finishWithLacquer:e.target.checked?'yes':''}})} /></label>
-                <label><span>No Lacquer</span><input type="checkbox" checked={it.specsSnapshot?.finishNoLacquer==='yes'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,finishNoLacquer:e.target.checked?'yes':''}})} /></label>
-                <label><span>Match Color Body</span><input type="checkbox" checked={it.specsSnapshot?.matchColorBody==='yes'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,matchColorBody:e.target.checked?'yes':''}})} /></label>
-              </SpecsSection>
-              <SpecsSection title="Adjustments">
-                <label><span>Keep Overall H.</span><input type="checkbox" checked={it.specsSnapshot?.keepOverallHeight==='yes'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,keepOverallHeight:e.target.checked?'yes':''}})} /></label>
-                {(/table lamp/i.test(it.specsSnapshot?.categoria||'')|| /floor lamp/i.test(it.specsSnapshot?.categoria||'')) && (<>
-                  <label><span>Switch Distance</span><input className="input" value={it.specsSnapshot?.switchDistance||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,switchDistance:e.target.value}})} /></label>
-                  <label><span>Adj Center Rod</span><input type="checkbox" checked={it.specsSnapshot?.adjustableCenterRod==='yes'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,adjustableCenterRod:e.target.checked?'yes':''}})} /></label>
-                  <label><span>Cord Type</span><input className="input" value={it.specsSnapshot?.cordType||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,cordType:e.target.value}})} /></label>
-                </>)}
-              </SpecsSection>
-              <SpecsSection title="Mounting / Chain" when={/chandelier|pendant|lantern|flush mount/i.test(it.specsSnapshot?.categoria||'')}>
-                <label><span>Chain Length</span><input className="input" value={it.specsSnapshot?.chainLength||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,chainLength:e.target.value}})} /></label>
-                <label><span>Chain Type</span><input className="input" value={it.specsSnapshot?.chainType||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,chainType:e.target.value}})} /></label>
-                <label><span>Canopy Action</span>
-                  <select className="input" value={it.specsSnapshot?.canopyAction||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,canopyAction:e.target.value}})}>
-                    <option value="">—</option>
-                    <option value="provide">Provide</option>
-                    <option value="replace">Replace</option>
-                  </select>
-                </label>
-                <label><span>Canopy Style</span><input className="input" value={it.specsSnapshot?.canopyStyle||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,canopyStyle:e.target.value}})} /></label>
-              </SpecsSection>
-              <SpecsSection title="Candle Sleeves" when={/sconce|chandelier|pendant|flush mount|lantern/i.test(it.specsSnapshot?.categoria||'')}>
-                <label><span>Sleeve Mat.</span><input className="input" value={it.specsSnapshot?.candleSleeveMaterial||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,candleSleeveMaterial:e.target.value}})} /></label>
-                <label><span>Sleeve Height</span><input className="input" value={it.specsSnapshot?.candleSleeveHeight||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,candleSleeveHeight:e.target.value}})} /></label>
-              </SpecsSection>
-              <SpecsSection title="Dynamic Flags">
-                <label><span>Fabrication</span><input type="checkbox" checked={it.specsSnapshot?.fabrication==='yes'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,fabrication:e.target.checked?'yes':''}})} /></label>
-                <label><span>Rewire USA</span><input type="checkbox" checked={it.specsSnapshot?.rewireAmerican==='yes'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,rewireAmerican:e.target.checked?'yes':''}})} /></label>
-                <label><span>Retrofit Mtg.</span><input type="checkbox" checked={it.specsSnapshot?.retrofitMounting==='yes'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,retrofitMounting:e.target.checked?'yes':''}})} /></label>
-              </SpecsSection>
-            </div>
-          )}
-          {showSpecs && it.type==='lampshade' && (
-            <div className="specs-sections">
-              <SpecsSection title="Basics">
-                <label><span>Shape</span>
-                  <select className="input" value={it.specsSnapshot?.lsShape||'drum'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,lsShape:e.target.value}})}>
-                    <option value="drum">Drum</option>
-                    <option value="taper">Taper</option>
-                    <option value="oval">Oval</option>
-                    <option value="square">Square</option>
-                    <option value="rectangular">Rectangular</option>
-                    <option value="custom">Custom</option>
-                  </select>
-                </label>
-                <label><span>Material</span>
-                  <select className="input" value={it.specsSnapshot?.lsMaterial||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,lsMaterial:e.target.value}})}>
-                    <option value="">—</option>
-                    <option value="Paper">Paper</option>
-                    <option value="Linen">Linen</option>
-                    <option value="Silk">Silk</option>
-                  </select>
+                  <input className="input" value={it.specsSnapshot?.finish||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,finish:e.target.value}})} />
                 </label>
               </SpecsSection>
               <SpecsSection title="Dimensions">
-                {(()=>{ const sp=it.specsSnapshot||{}; const sh=sp.lsShape||'drum';
-                  if(sh==='drum') return (<>
-                    <label><span>Diameter</span><input className="input" value={sp.lsDimDiameter||''} onChange={e=>onUpdate({...it,specsSnapshot:{...sp,lsDimDiameter:e.target.value}})} /></label>
-                    <label><span>Height</span><input className="input" value={sp.lsDimHeight||''} onChange={e=>onUpdate({...it,specsSnapshot:{...sp,lsDimHeight:e.target.value}})} /></label>
-                  </>);
-                  if(sh==='taper') return (<>
-                    <label><span>Top</span><input className="input" value={sp.lsDimTop||''} onChange={e=>onUpdate({...it,specsSnapshot:{...sp,lsDimTop:e.target.value}})} /></label>
-                    <label><span>Bottom</span><input className="input" value={sp.lsDimBottom||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,lsDimBottom:e.target.value}})} /></label>
-                    <label><span>Height</span><input className="input" value={sp.lsDimHeight||''} onChange={e=>onUpdate({...it,specsSnapshot:{...sp,lsDimHeight:e.target.value}})} /></label>
-                  </>);
-                  if(sh==='oval') return (<>
-                    <label><span>Side1 Top</span><input className="input" value={sp.lsDimSide1Top||''} onChange={e=>onUpdate({...it,specsSnapshot:{...sp,lsDimSide1Top:e.target.value}})} /></label>
-                    <label><span>Side2 Top</span><input className="input" value={sp.lsDimSide2Top||''} onChange={e=>onUpdate({...it,specsSnapshot:{...sp,lsDimSide2Top:e.target.value}})} /></label>
-                    <label><span>Side1 Bot</span><input className="input" value={sp.lsDimSide1Bottom||''} onChange={e=>onUpdate({...it,specsSnapshot:{...sp,lsDimSide1Bottom:e.target.value}})} /></label>
-                    <label><span>Side2 Bot</span><input className="input" value={sp.lsDimSide2Bottom||''} onChange={e=>onUpdate({...it,specsSnapshot:{...sp,lsDimSide2Bottom:e.target.value}})} /></label>
-                    <label><span>Height</span><input className="input" value={sp.lsDimHeight||''} onChange={e=>onUpdate({...it,specsSnapshot:{...sp,lsDimHeight:e.target.value}})} /></label>
-                  </>);
-                  if(sh==='square'||sh==='rectangular') return (<>
-                    <label><span>Side A</span><input className="input" value={sp.lsDimSideA||''} onChange={e=>onUpdate({...it,specsSnapshot:{...sp,lsDimSideA:e.target.value}})} /></label>
-                    <label><span>Side B</span><input className="input" value={sp.lsDimSideB||''} onChange={e=>onUpdate({...it,specsSnapshot:{...sp,lsDimSideB:e.target.value}})} /></label>
-                    <label><span>Height</span><input className="input" value={sp.lsDimHeight||''} onChange={e=>onUpdate({...it,specsSnapshot:{...sp,lsDimHeight:e.target.value}})} /></label>
-                  </>);
-                  if(sh==='custom') return <label><span>Custom dims</span><input className="input" value={sp.lsDimCustom||''} onChange={e=>onUpdate({...it,specsSnapshot:{...sp,lsDimCustom:e.target.value}})} /></label>;
-                  return null;
-                })()}
+                <label><span>Width</span>
+                  <input className="input" value={it.specsSnapshot?.dimensions?.w||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,dimensions:{...it.specsSnapshot?.dimensions,w:e.target.value}}})} />
+                </label>
+                <label><span>Height</span>
+                  <input className="input" value={it.specsSnapshot?.dimensions?.h||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,dimensions:{...it.specsSnapshot?.dimensions,h:e.target.value}}})} />
+                </label>
+                <label><span>Depth</span>
+                  <input className="input" value={it.specsSnapshot?.dimensions?.d||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,dimensions:{...it.specsSnapshot?.dimensions,d:e.target.value}}})} />
+                </label>
+                <label><span>Unit</span>
+                  <select className="input" value={it.specsSnapshot?.dimensions?.unit||'in'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,dimensions:{...it.specsSnapshot?.dimensions,unit:e.target.value}}})}>
+                    <option value="in">inches</option>
+                    <option value="mm">mm</option>
+                    <option value="cm">cm</option>
+                  </select>
+                </label>
               </SpecsSection>
-              <SpecsSection title="Extras">
-                <label><span>Trim</span><input className="input" value={it.specsSnapshot?.lsTrim||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,lsTrim:e.target.value}})} /></label>
-                <label><span>Diffuser</span><input className="input" value={it.specsSnapshot?.lsDiffuser||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,lsDiffuser:e.target.value}})} /></label>
-                <label><span>Show Pricing Table</span><input type="checkbox" checked={it.specsSnapshot?.showShadePricing==='yes'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,showShadePricing:e.target.checked?'yes':''}})} /></label>
+            </div>
+          )}
+          {showSpecs && it.type==='service' && (
+            <div className="specs-sections">
+              <SpecsSection title="Service Details">
+                <label><span>Category</span>
+                  <select className="input" value={it.specsSnapshot?.categoria||''} onChange={e=>{
+                    const newCategory = e.target.value;
+                    const newDescription = CATEGORY_DESCRIPTIONS[newCategory] || it.description;
+                    onUpdate({
+                      ...it,
+                      description: newDescription,
+                      specsSnapshot:{...it.specsSnapshot,categoria:newCategory}
+                    });
+                  }}>
+                    <option value="">—</option>
+                    {SERVICE_CATEGORIES.map(cat => (
+                      <option key={cat} value={cat}>{cat}</option>
+                    ))}
+                  </select>
+                </label>
+                <label><span>Service Type</span>
+                  <input className="input" value={it.specsSnapshot?.serviceType||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,serviceType:e.target.value}})} placeholder="e.g., Design & Engineering" />
+                </label>
+                <label><span>Deliverables</span>
+                  <input className="input" value={it.specsSnapshot?.deliverables||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,deliverables:e.target.value}})} placeholder="e.g., STEP + STL + glTF" />
+                </label>
               </SpecsSection>
-              <div style={{gridColumn:'1 / -1',fontSize:11,color:'#6b7280',marginTop:-4}}>Auto price: largest dimension → bucket → material (+diffuser/trim).</div>
+              
+              <SpecsSection title="Technical Specs" when={/3d modeling|rendering|prototype/i.test(it.specsSnapshot?.categoria||'')}>
+                <label><span>Material</span>
+                  <input className="input" value={it.specsSnapshot?.material||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,material:e.target.value}})} placeholder="e.g., Grey Pro Resin" />
+                </label>
+                <label><span>Layer Height</span>
+                  <input className="input" value={it.specsSnapshot?.layerHeight||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,layerHeight:e.target.value}})} placeholder="e.g., 50 microns" />
+                </label>
+                <label><span>Software Used</span>
+                  <input className="input" value={it.specsSnapshot?.softwareUsed||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,softwareUsed:e.target.value}})} placeholder="e.g., SolidWorks, KeyShot" />
+                </label>
+              </SpecsSection>
+
+              <SpecsSection title="Simulation & VR/AR" when={/simulation|vr\/ar|training/i.test(it.specsSnapshot?.categoria||'')}>
+                <label><span>Platform</span>
+                  <input className="input" value={it.specsSnapshot?.simulationPlatform||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,simulationPlatform:e.target.value}})} placeholder="e.g., Unity, Unreal Engine" />
+                </label>
+                <label><span>File Formats</span>
+                  <input className="input" value={it.specsSnapshot?.fileFormats||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,fileFormats:e.target.value}})} placeholder="e.g., FBX, glTF, OBJ" />
+                </label>
+              </SpecsSection>
+
+              <SpecsSection title="Project Parameters">
+                <label><span>Quality Level</span>
+                  <select className="input" value={it.specsSnapshot?.qualityLevel||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,qualityLevel:e.target.value}})}>
+                    <option value="">—</option>
+                    <option value="Draft">Draft</option>
+                    <option value="Standard">Standard</option>
+                    <option value="High">High</option>
+                    <option value="Premium">Premium</option>
+                  </select>
+                </label>
+                <label><span>Turnaround</span>
+                  <input className="input" value={it.specsSnapshot?.turnaroundTime||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,turnaroundTime:e.target.value}})} placeholder="e.g., 5-7 business days" />
+                </label>
+              </SpecsSection>
+
+              <SpecsSection title="Dimensions" when={/prototype/i.test(it.specsSnapshot?.categoria||'')}>
+                <label><span>Width</span>
+                  <input className="input" value={it.specsSnapshot?.dimensions?.w||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,dimensions:{...it.specsSnapshot?.dimensions,w:e.target.value}}})} />
+                </label>
+                <label><span>Height</span>
+                  <input className="input" value={it.specsSnapshot?.dimensions?.h||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,dimensions:{...it.specsSnapshot?.dimensions,h:e.target.value}}})} />
+                </label>
+                <label><span>Depth</span>
+                  <input className="input" value={it.specsSnapshot?.dimensions?.d||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,dimensions:{...it.specsSnapshot?.dimensions,d:e.target.value}}})} />
+                </label>
+                <label><span>Unit</span>
+                  <select className="input" value={it.specsSnapshot?.dimensions?.unit||'in'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,dimensions:{...it.specsSnapshot?.dimensions,unit:e.target.value}}})}>
+                    <option value="in">inches</option>
+                    <option value="mm">mm</option>
+                    <option value="cm">cm</option>
+                  </select>
+                </label>
+              </SpecsSection>
+              
+              {/* Sección de Parámetros de Pricing */}
+              <SpecsSection title="Pricing Parameters" when={it.type==='service'}>
+                {/* Campos para Prototyping (SLA/FDM) */}
+                {(/prototype/i.test(it.specsSnapshot?.categoria||'')) && (
+                  <>
+                    <label><span>Weight (grams)</span>
+                      <input className="input" type="number" min="0" step="1" value={it.specsSnapshot?.weight||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,weight:e.target.value}})} placeholder="50" />
+                    </label>
+                    <label><span>Print Time (hours)</span>
+                      <input className="input" type="number" min="0" step="0.5" value={it.specsSnapshot?.printTime||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,printTime:e.target.value}})} placeholder="3" />
+                    </label>
+                    <label><span>Complexity</span>
+                      <select className="input" value={it.specsSnapshot?.complexity||'medium'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,complexity:e.target.value}})}>
+                        <option value="simple">Simple</option>
+                        <option value="medium">Medium</option>
+                        <option value="complex">Complex</option>
+                      </select>
+                    </label>
+                  </>
+                )}
+
+                {/* Campos para servicios por horas (3D Modeling, Simulation, Consulting) */}
+                {(/3d modeling|simulation|consulting/i.test(it.specsSnapshot?.categoria||'')) && (
+                  <>
+                    <label><span>Estimated Hours</span>
+                      <input className="input" type="number" min="0" step="0.5" value={it.specsSnapshot?.estimatedHours||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,estimatedHours:e.target.value}})} placeholder="4" />
+                    </label>
+                    <label><span>Complexity</span>
+                      <select className="input" value={it.specsSnapshot?.complexity||'medium'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,complexity:e.target.value}})}>
+                        <option value="simple">Simple</option>
+                        <option value="medium">Medium</option>
+                        <option value="complex">Complex</option>
+                        {(/3d modeling|simulation/i.test(it.specsSnapshot?.categoria||'')) && <option value="extreme">Extreme</option>}
+                      </select>
+                    </label>
+                    {(/consulting/i.test(it.specsSnapshot?.categoria||'')) && (
+                      <label><span>Expertise Level</span>
+                        <select className="input" value={it.specsSnapshot?.expertise||'general'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,expertise:e.target.value}})}>
+                          <option value="general">General</option>
+                          <option value="specialist">Specialist</option>
+                          <option value="expert">Expert</option>
+                        </select>
+                      </label>
+                    )}
+                  </>
+                )}
+
+                {/* Campos para Rendering */}
+                {(/rendering/i.test(it.specsSnapshot?.categoria||'')) && (
+                  <>
+                    <label><span>Image Count</span>
+                      <input className="input" type="number" min="1" value={it.specsSnapshot?.imageCount||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,imageCount:e.target.value}})} placeholder="1" />
+                    </label>
+                    <label><span>Animation (seconds)</span>
+                      <input className="input" type="number" min="0" step="1" value={it.specsSnapshot?.animationSeconds||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,animationSeconds:e.target.value}})} placeholder="0" />
+                    </label>
+                    <label><span>Quality Level</span>
+                      <select className="input" value={it.specsSnapshot?.quality||'standard'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,quality:e.target.value}})}>
+                        <option value="standard">Standard</option>
+                        <option value="high">High</option>
+                        <option value="ultra">Ultra</option>
+                      </select>
+                    </label>
+                  </>
+                )}
+
+                {/* Campos para VR/AR Module */}
+                {(/vr\/ar/i.test(it.specsSnapshot?.categoria||'')) && (
+                  <>
+                    <label><span>Platform</span>
+                      <select className="input" value={it.specsSnapshot?.platform||'web'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,platform:e.target.value}})}>
+                        <option value="web">Web</option>
+                        <option value="mobile">Mobile</option>
+                        <option value="desktop">Desktop</option>
+                      </select>
+                    </label>
+                    <label><span>Interactivity</span>
+                      <select className="input" value={it.specsSnapshot?.interactivity||'basic'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,interactivity:e.target.value}})}>
+                        <option value="basic">Basic</option>
+                        <option value="advanced">Advanced</option>
+                        <option value="expert">Expert</option>
+                      </select>
+                    </label>
+                    <label><span>Development Hours</span>
+                      <input className="input" type="number" min="0" step="1" value={it.specsSnapshot?.developmentHours||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,developmentHours:e.target.value}})} placeholder="0" />
+                    </label>
+                  </>
+                )}
+
+                {/* Campos para Training Materials */}
+                {(/training/i.test(it.specsSnapshot?.categoria||'')) && (
+                  <>
+                    <label><span>Content Hours</span>
+                      <input className="input" type="number" min="0" step="0.5" value={it.specsSnapshot?.contentHours||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,contentHours:e.target.value}})} placeholder="4" />
+                    </label>
+                    <label><span>Format</span>
+                      <select className="input" value={it.specsSnapshot?.format||'document'} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,format:e.target.value}})}>
+                        <option value="document">Document</option>
+                        <option value="video">Video</option>
+                        <option value="interactive">Interactive</option>
+                      </select>
+                    </label>
+                    <label><span>Revision Hours</span>
+                      <input className="input" type="number" min="0" step="0.5" value={it.specsSnapshot?.revisionHours||''} onChange={e=>onUpdate({...it,specsSnapshot:{...it.specsSnapshot,revisionHours:e.target.value}})} placeholder="0" />
+                    </label>
+                  </>
+                )}
+              </SpecsSection>
             </div>
           )}
         </div>
@@ -403,7 +545,30 @@ function ItemRow({ it, products, onUpdate, onRemove, onAddBlank, onClear, active
 }
 
 const _OriginalItemRow = ItemRow;
-function ItemRowWithAutoPricing(props){ const { it, onUpdate } = props; useEffect(()=>{ if(it.autoPrice===false) return; if(it.type==='product') return; const price=autoPriceForItem(it); if(price && Number(it.price)!==price) onUpdate({ ...it, price, autoPrice:true }); },[it.type,it.specsSnapshot?.categoria,it.description,it.autoPrice]); return <_OriginalItemRow {...props} />; }
+function ItemRowWithAutoPricing(props){ 
+  const { it, onUpdate } = props;
+  const [pricingConfig, setPricingConfig] = useState(null);
+  
+  // Cargar configuración de pricing al montar el componente
+  useEffect(() => {
+    if (window.__APP_SETTINGS?.pricingConfig) {
+      setPricingConfig(window.__APP_SETTINGS.pricingConfig);
+    } else {
+      api.getSettings().then(settings => {
+        setPricingConfig(settings?.pricingConfig || null);
+      });
+    }
+  }, []);
+  
+  useEffect(()=>{ 
+    if(it.autoPrice===false) return; 
+    if(it.type==='product') return; 
+    const price = autoPriceForItem(it, pricingConfig); 
+    if(price && Number(it.price)!==price) onUpdate({ ...it, price, autoPrice:true }); 
+  },[it.type,it.specsSnapshot?.categoria,it.description,it.autoPrice,it.specsSnapshot,pricingConfig]); 
+  
+  return <_OriginalItemRow {...props} />; 
+}
 
 // --- Simplified row for Pick Up Orders (packing slip style) ---
 function PickupItemRow({ it, onUpdate, onRemove, onAddBlank, onClear, active, onSelect }) {
@@ -490,9 +655,9 @@ export default function Orders(){
       status:'Open',
       applyTaxes:true,
       taxRate:DEFAULT_TAX,
-      discount:{type:'percent', value:5},
-      shipping:85,
-      deposit:{type:'percent', value:40},
+      discount:{type:'percent', value:0},
+      shipping:0,
+      deposit:{type:'percent', value:0},
       validityWeeks:4,
       leadTime:DEFAULT_LEAD_TIME,
       sidemark:DEFAULT_SIDEMARK,
@@ -513,9 +678,9 @@ export default function Orders(){
       status:'Open',
       applyTaxes:true,
       taxRate:DEFAULT_TAX,
-      discount:{type:'percent', value:5},
-      shipping:85,
-      deposit:{type:'percent', value:40},
+      discount:{type:'percent', value:0},
+      shipping:0,
+      deposit:{type:'percent', value:0},
       validityWeeks:4,
       leadTime:DEFAULT_PICKUP_LEAD_TIME,
       sidemark:DEFAULT_SIDEMARK,
@@ -870,10 +1035,10 @@ export default function Orders(){
             <input className="input" type="date" name="startDate" value={form.startDate} readOnly />
             <input className="input" type="date" name="dueDate" value={form.dueDate} disabled={form.type!=='Work Order'} onChange={onChange} />
           </div>
-          <div className="items-header"><h4 style={{margin:'8px 0'}}>{form.type==='Pick Up'? 'Packing Items':'Items'}</h4><div className="row"><button className="btn primary" onClick={()=>setForm(f=>{
+          <div className="items-header"><h4 style={{margin:'8px 0'}}>{form.type==='Pick Up'? 'Packing Items':'Service Items'}</h4><div className="row"><button className="btn primary" onClick={()=>setForm(f=>{
               const blank = form.type==='Pick Up' ? createBlankPickupItem() : createBlankWorkItem();
               return {...f, items:[...f.items, blank]};
-            })}>+ Add Item</button></div></div>
+            })}>+ Add Service</button></div></div>
           <div className="items-list">{form.items.map((it,i)=> {
             const onUpdate = val=> setForm(f=>({...f, items:f.items.map((x,idx)=> idx===i? val:x)}));
             const onRemove = ()=> setForm(f=>({...f, items:f.items.filter((_,idx)=> idx!==i)}));
