@@ -759,9 +759,9 @@ export default function Invoices() {
   }, [estimates, form.estimateId]);
 
   const clientsWithApproved = React.useMemo(()=>{
-    const ids = new Set(approvedEstimates.map(e=> String(e.clientId)));
-    return clients.filter(c=> ids.has(String(c.id)) || String(c.id)===String(form.clientId));
-  }, [approvedEstimates, clients, form.clientId]);
+    // Allow all clients to be selectable, not just those with approved estimates
+    return clients || [];
+  }, [clients]);
 
   const estimatesForClient = React.useMemo(()=>{
     if(!form.clientId) return approvedEstimates;
@@ -812,6 +812,12 @@ export default function Invoices() {
   async function onSave() {
     try {
       setSaving(true);
+      
+      // Require client selection for all invoices
+      if(!form.clientId && !form.clientName){
+        throw new Error('Select a client');
+      }
+      
       const payload = {
         number: form.number,
         date: form.date,
@@ -998,7 +1004,7 @@ export default function Invoices() {
                     value={form.estimateId}
                     onChange={onEstimateChange}
                   >
-                    <option value="">— {form.clientId ? 'select' : 'all approved'} —</option>
+                    <option value="">— {form.clientId ? 'select estimate (optional)' : 'all approved estimates (optional)'} —</option>
                     {estimatesForClient.map((es) => (
                       <option key={es.id} value={es.id}>
                         {es.number || es.id}

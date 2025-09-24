@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { api } from "../api";
 import "./settings.css";
 import Toast from "../ui/Toast.jsx";
@@ -13,6 +13,8 @@ export default function Settings(){
   const [loadingBackups, setLoadingBackups] = useState(false);
   const [numbering, setNumbering] = useState({ estimates:{}, invoices:{}, workOrders:{}, pickups:{}, ul:{} });
   const [backupConfig, setBackupConfig] = useState({ auto:false, intervalMinutes:60, retention:{ maxBackups:30, maxDays:90, maxTotalSizeMB:1024 } });
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const logoInputRef = useRef(null);
   const [s, setS] = useState({
   company: "",
     brandColor: "#111827",
@@ -35,6 +37,12 @@ export default function Settings(){
   fontSubtitle: '"Cinzel", serif',
   fontBody: 'system-ui, sans-serif',
   fontAccent: '"Cinzel", serif',
+  // Template configuration
+  templates: {
+    estimates: { variant: 2 },
+    invoices: { variant: 2 },
+    workOrders: { variant: 2 }
+  },
   pricingConfig: {
     '3D Modeling': {
       type: 'hourly',
@@ -98,7 +106,7 @@ export default function Settings(){
   });
   const [modules, setModules] = useState({});
   const [customPalettes, setCustomPalettes] = useState([]);
-  const [templateVariant, setTemplateVariant] = useState(1);
+  const [templateVariant, setTemplateVariant] = useState(2); // Default to variant 2
   const [templateHtml, setTemplateHtml] = useState('');
   const [templateDocType, setTemplateDocType] = useState('estimate'); // 'estimate' | 'work' | 'invoice'
   // Sidebar collapse state MUST be declared before any early returns to keep hook order stable
@@ -261,6 +269,125 @@ export default function Settings(){
   }
   async function hardReset(){ if(!confirm('FULL RESET? You will lose ALL data. Continue?')) return; await api.adminReset(); alert('Reset complete. Reloading…'); location.reload(); }
 
+  async function handleLogoUpload(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    // Validate file size (2MB)
+    if (file.size > 2 * 1024 * 1024) {
+      alert('File is too large. Maximum 2MB allowed.');
+      return;
+    }
+
+    // Validate file type
+    if (!file.type.startsWith('image/')) {
+      alert('Only image files are allowed.');
+      return;
+    }
+
+    setUploadingLogo(true);
+    const formData = new FormData();
+    formData.append('logo', file);
+
+    try {
+      const baseUrl = import.meta?.env?.VITE_API_BASE || 'http://localhost:4000/api';
+      const response = await fetch(`${baseUrl}/company/upload-logo`, {
+        method: 'POST',
+        body: formData
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Error uploading logo');
+      }
+
+      // Update local state
+      setS(prev => ({ ...prev, logoUrl: data.logoUrl }));
+      setShowToast(true);
+      setTimeout(() => setShowToast(false), 3000);
+      
+    } catch (error) {
+      alert('Error uploading logo: ' + error.message);
+    } finally {
+      setUploadingLogo(false);
+      // Limpiar el input
+      if (logoInputRef.current) {
+        logoInputRef.current.value = '';
+      }
+    }
+  }
+
+  async function removeLogo() {
+    if (!confirm('Are you sure you want to remove the logo?')) return;
+
+    try {
+      const baseUrl = import.meta?.env?.VITE_API_BASE || 'http://localhost:4000/api';
+      const response = await fetch(`${baseUrl}/company/logo`, {
+        method: 'DELETE'
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Error removing logo');
+      }
+
+      // Update local state
+      setS(prev => ({ ...prev, logoUrl: '' }));
+      setShowToast(true);
+      setTimeout(() => setShowToast(false), 3000);
+      
+    } catch (error) {
+      alert('Error removing logo: ' + error.message);
+    }
+  }
+
+  async function applyTemplate(docType, variant) {
+    try {
+      // Map document types to settings keys
+      const typeMap = {
+        'estimate': 'estimates',
+        'invoice': 'invoices', 
+        'work': 'workOrders'
+      };
+      
+      const settingsKey = typeMap[docType];
+      if (!settingsKey) {
+        alert('Invalid document type');
+        return;
+      }
+
+      // Update the templates configuration
+      const newTemplates = {
+        ...s.templates,
+        [settingsKey]: { variant: variant }
+      };
+
+      // Update local state
+      setS(prev => ({ 
+        ...prev, 
+        templates: newTemplates 
+      }));
+
+      // Save to backend
+      await save();
+
+      // Show success feedback
+      alert(`✓ Template applied! ${docType.charAt(0).toUpperCase() + docType.slice(1)}s will now use Variant ${variant}.`);
+      
+    } catch (error) {
+      alert('Error applying template: ' + error.message);
+    }
+  }
+
+  function getLogoUrl(logoUrl) {
+    if (!logoUrl) return null;
+    if (logoUrl.startsWith('http')) return logoUrl;
+    const baseUrl = import.meta?.env?.VITE_API_BASE || 'http://localhost:4000';
+    return baseUrl.replace('/api', '') + logoUrl;
+  }
+
   if(loading) return <div className="card">Loading…</div>;
 
   /* ----- Section bodies ----- */
@@ -271,32 +398,171 @@ export default function Settings(){
         <div style={{display:'grid', gap:16, gridTemplateColumns:'repeat(auto-fit,minmax(240px,1fr))'}}>
           <label><div>Company</div><input className="input" value={s.company} onChange={e=> on('company', e.target.value)} /></label>
           <label><div>Slogan</div><input className="input" placeholder="Quality Lighting Solutions" value={s.slogan||''} onChange={e=> on('slogan', e.target.value)} /></label>
-          <label style={{gridColumn:'1 / -1'}}><div>Logo URL</div><input className="input" placeholder="/uploads/logo.png" value={s.logoUrl} onChange={e=> on('logoUrl', e.target.value)} /></label>
+        </div>
+        
+        {/* Logo Upload Section */}
+        <div className="logo-upload-section">
+          <h5 className="section-subheader">Company Logo</h5>
+          <div style={{display:'flex', gap:'20px', alignItems:'flex-start', flexWrap:'wrap'}}>
+            <div className="logo-preview-container">
+              {s.logoUrl ? (
+                <img 
+                  src={getLogoUrl(s.logoUrl)} 
+                  alt="Company logo"
+                  className="logo-preview-image"
+                />
+              ) : (
+                <div className="logo-no-image">
+                  <span className="logo-no-image-icon">🏢</span>
+                  <div>No logo</div>
+                </div>
+              )}
+            </div>
+            
+            <div className="logo-controls">
+              <input 
+                type="file" 
+                ref={logoInputRef}
+                accept="image/*"
+                onChange={handleLogoUpload}
+                style={{display: 'none'}}
+              />
+              <button 
+                className="logo-btn logo-btn-upload"
+                onClick={() => logoInputRef.current?.click()} 
+                disabled={uploadingLogo}
+              >
+                <span>📁</span>
+                {uploadingLogo ? 'Uploading...' : 'Select Logo'}
+              </button>
+              
+              {s.logoUrl && (
+                <button 
+                  className="logo-btn logo-btn-remove"
+                  onClick={removeLogo}
+                >
+                  <span>🗑️</span>
+                  Remove Logo
+                </button>
+              )}
+              
+              <div className="logo-help-text">
+                Supported formats: JPG, PNG, GIF, SVG<br />
+                Maximum size: 2MB
+              </div>
+            </div>
+          </div>
         </div>
       </section>
+
       <section>
-        <h4 style={{margin:'0 0 10px 0'}}>Contact</h4>
-        <div style={{display:'grid', gap:16, gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))'}}>
-          <label><div>Email</div><input className="input" value={s.email} onChange={e=> on('email', e.target.value)} /></label>
-          <label><div>Phone</div><input className="input" value={s.phone} onChange={e=> on('phone', e.target.value)} /></label>
-          <label><div>Website</div><input className="input" value={s.website} onChange={e=> on('website', e.target.value)} /></label>
+        <h4 className="section-header">Contact Information</h4>
+        <div className="company-form-grid">
+          <label>
+            <div className="form-label">Primary Email</div>
+            <input className="input" type="email" placeholder="company@example.com" value={s.email} onChange={e=> on('email', e.target.value)} />
+          </label>
+          <label>
+            <div className="form-label">Primary Phone</div>
+            <input className="input" type="tel" placeholder="+1 (555) 123-4567" value={s.phone} onChange={e=> on('phone', e.target.value)} />
+          </label>
+          <label>
+            <div className="form-label">Website</div>
+            <input className="input" type="url" placeholder="https://example.com" value={s.website} onChange={e=> on('website', e.target.value)} />
+          </label>
         </div>
       </section>
+
       <section>
-        <h4 style={{margin:'0 0 10px 0'}}>Address</h4>
-        <div style={{display:'grid', gap:16, gridTemplateColumns:'repeat(auto-fit,minmax(260px,1fr))'}}>
-          <label style={{gridColumn:'1 / -1'}}><div>Address Line 1</div><input className="input" value={s.addressLine1} onChange={e=> on('addressLine1', e.target.value)} /></label>
-          <label style={{gridColumn:'1 / -1'}}><div>Address Line 2</div><input className="input" value={s.addressLine2} onChange={e=> on('addressLine2', e.target.value)} /></label>
-          <label><div>City</div><input className="input" value={s.city} onChange={e=> on('city', e.target.value)} /></label>
-          <label><div>State</div><input className="input" value={s.state} onChange={e=> on('state', e.target.value)} /></label>
-          <label><div>ZIP</div><input className="input" value={s.zip} onChange={e=> on('zip', e.target.value)} /></label>
-          <label><div>Country</div><input className="input" value={s.country} onChange={e=> on('country', e.target.value)} /></label>
+        <h4 className="section-header">Company Address</h4>
+        <div className="company-form-grid">
+          <label className="company-form-grid full-width">
+            <div className="form-label">Address Line 1</div>
+            <input className="input" placeholder="123 Main Street" value={s.addressLine1} onChange={e=> on('addressLine1', e.target.value)} />
+          </label>
+          <label className="company-form-grid full-width">
+            <div className="form-label">Address Line 2 <span className="form-label-optional">(Optional)</span></div>
+            <input className="input" placeholder="Floor 2, Suite A" value={s.addressLine2} onChange={e=> on('addressLine2', e.target.value)} />
+          </label>
+          <label>
+            <div className="form-label">City</div>
+            <input className="input" placeholder="New York" value={s.city} onChange={e=> on('city', e.target.value)} />
+          </label>
+          <label>
+            <div className="form-label">State/Province</div>
+            <input className="input" placeholder="NY" value={s.state} onChange={e=> on('state', e.target.value)} />
+          </label>
+          <label>
+            <div className="form-label">ZIP/Postal Code</div>
+            <input className="input" placeholder="10001" value={s.zip} onChange={e=> on('zip', e.target.value)} />
+          </label>
+          <label>
+            <div className="form-label">Country</div>
+            <input className="input" placeholder="United States" value={s.country} onChange={e=> on('country', e.target.value)} />
+          </label>
         </div>
       </section>
+
       <section>
-        <h4 style={{margin:'0 0 10px 0'}}>Tax</h4>
-        <div style={{display:'grid', gap:16, gridTemplateColumns:'repeat(auto-fit,minmax(200px,1fr))'}}>
-          <label><div>Tax Rate (NYC)</div><input className="input" value={s.taxRateNYC} onChange={e=> on('taxRateNYC', e.target.value)} /></label>
+        <h4 className="section-header">Additional Information</h4>
+        <div className="company-form-grid single-column">
+          <label>
+            <div className="form-label">Industry/Sector</div>
+            <select className="input" value={s.industry || ''} onChange={e=> on('industry', e.target.value)}>
+              <option value="">Select industry</option>
+              <option value="technology">Technology</option>
+              <option value="healthcare">Healthcare</option>
+              <option value="finance">Finance</option>
+              <option value="retail">Retail</option>
+              <option value="manufacturing">Manufacturing</option>
+              <option value="construction">Construction</option>
+              <option value="services">Services</option>
+              <option value="consulting">Consulting</option>
+              <option value="education">Education</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+          <label>
+            <div className="form-label">Company Size</div>
+            <select className="input" value={s.companySize || ''} onChange={e=> on('companySize', e.target.value)}>
+              <option value="">Select company size</option>
+              <option value="1-10">1-10 employees</option>
+              <option value="11-50">11-50 employees</option>
+              <option value="51-200">51-200 employees</option>
+              <option value="201-500">201-500 employees</option>
+              <option value="500+">500+ employees</option>
+            </select>
+          </label>
+          <label>
+            <div className="form-label">Company Description <span className="form-label-optional">(Optional)</span></div>
+            <textarea 
+              className="input" 
+              rows="4" 
+              placeholder="Describe your company, services, values and mission..."
+              value={s.description || ''} 
+              onChange={e=> on('description', e.target.value)}
+              style={{resize: 'vertical', minHeight: '100px'}}
+            />
+          </label>
+        </div>
+      </section>
+
+      <section>
+        <h4 className="section-header">Tax Configuration</h4>
+        <div className="company-form-grid">
+          <label>
+            <div className="form-label">Tax Rate (NYC) <span className="form-label-optional">(%)</span></div>
+            <input 
+              className="input" 
+              type="number" 
+              step="0.01" 
+              min="0" 
+              max="100" 
+              placeholder="8.875"
+              value={s.taxRateNYC} 
+              onChange={e=> on('taxRateNYC', parseFloat(e.target.value) || 0)} 
+            />
+          </label>
         </div>
       </section>
     </div>
@@ -650,30 +916,182 @@ export default function Settings(){
   const sampleThumb = n => <img className="thumb" src={`https://placehold.co/240x340?text=HTML+${n}`} style={{width:120, border:'1px solid #ddd', borderRadius:8}} alt={`Template ${n}`} />;
   const secTemplates = (
     <div>
-      <p>Preview document HTML (Estimate, Work Order, Invoice). Variants coming soon.</p>
-      <div style={{display:'flex', gap:12, marginBottom:8, flexWrap:'wrap'}}>
-        {[
-          ['estimate','Estimate'],
-          ['work','Work Order'],
-          ['invoice','Invoice']
-        ].map(([id,label])=> (
-          <button key={id} className="btn" style={{background: templateDocType===id? '#1f2937':'#374151', color:'#fff'}} onClick={()=> setTemplateDocType(id)}>{label}</button>
-        ))}
-        <div style={{display:'flex', gap:8}}>
-          {[1].map(v=> (
-            <button key={v} className="btn" style={{background: templateVariant===v? '#6b7280':'#9ca3af', color:'#fff'}} onClick={()=> setTemplateVariant(v)}>Var {v}</button>
+      <p>Preview and select document HTML templates (Estimate, Work Order, Invoice). Choose from different design variants.</p>
+      
+      {/* Document Type Selection */}
+      <div style={{marginBottom: 16}}>
+        <label style={{display: 'block', fontWeight: 600, marginBottom: 8, fontSize: '14px', color: '#374151'}}>
+          Document Type
+        </label>
+        <div style={{display:'flex', gap:12, flexWrap:'wrap'}}>
+          {[
+            ['estimate','Estimate'],
+            ['work','Work Order'],
+            ['invoice','Invoice']
+          ].map(([id,label])=> (
+            <button 
+              key={id} 
+              className="btn" 
+              style={{
+                background: templateDocType===id? '#1f2937':'#6b7280', 
+                color:'#fff',
+                border: 'none',
+                borderRadius: '6px',
+                padding: '8px 16px',
+                fontSize: '14px',
+                fontWeight: '500',
+                cursor: 'pointer',
+                transition: 'all 0.2s'
+              }} 
+              onClick={()=> setTemplateDocType(id)}
+            >
+              {label}
+            </button>
           ))}
         </div>
       </div>
-      <div style={{border:'1px solid #ddd', borderRadius:12, overflow:'hidden', position:'relative'}}>
-        {!templateHtml && <div style={{padding:24, textAlign:'center'}}>Loading preview…</div>}
+
+      {/* Current Active Template Display */}
+      <div style={{marginBottom: 16, padding: '12px 16px', background: '#f8fafc', border: '1px solid #e5e7eb', borderRadius: '8px'}}>
+        <div style={{fontSize: '13px', fontWeight: '600', color: '#374151', marginBottom: 4}}>
+          Currently Active Templates
+        </div>
+        <div style={{display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: '12px', color: '#6b7280'}}>
+          <div>Estimates: <span style={{fontWeight: '600', color: '#1f2937'}}>Variant {s.templates?.estimates?.variant || 2}</span></div>
+          <div>Invoices: <span style={{fontWeight: '600', color: '#1f2937'}}>Variant {s.templates?.invoices?.variant || 2}</span></div>
+          <div>Work Orders: <span style={{fontWeight: '600', color: '#1f2937'}}>Variant {s.templates?.workOrders?.variant || 2}</span></div>
+        </div>
+      </div>
+
+      {/* Variant Selection */}
+      <div style={{marginBottom: 20}}>
+        <label style={{display: 'block', fontWeight: 600, marginBottom: 8, fontSize: '14px', color: '#374151'}}>
+          Design Variant
+        </label>
+        <div style={{display:'flex', gap:12, flexWrap:'wrap'}}>
+          {[
+            [2, 'Variant 2', 'Modern & Clean', '#3b82f6'],
+            [3, 'Variant 3', 'Classic & Elegant', '#059669']
+          ].map(([v, title, description, color])=> (
+            <button 
+              key={v} 
+              className="btn" 
+              style={{
+                background: templateVariant===v? color : '#e5e7eb', 
+                color: templateVariant===v ? '#fff' : '#374151',
+                border: `2px solid ${templateVariant===v ? color : '#d1d5db'}`,
+                borderRadius: '8px',
+                padding: '12px 16px',
+                fontSize: '14px',
+                fontWeight: '600',
+                cursor: 'pointer',
+                transition: 'all 0.2s',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                minWidth: '140px'
+              }} 
+              onClick={()=> setTemplateVariant(v)}
+            >
+              <div>{title}</div>
+              <div style={{fontSize: '11px', fontWeight: '400', opacity: 0.8, marginTop: 2}}>
+                {description}
+              </div>
+            </button>
+          ))}
+        </div>
+        <div style={{marginTop: 8, padding: '8px 12px', background: '#f3f4f6', borderRadius: '6px', fontSize: '13px', color: '#6b7280'}}>
+          <strong>Variant 2:</strong> Modern design with cards, blue accents, and sans-serif fonts.<br/>
+          <strong>Variant 3:</strong> Classic design with serif fonts, green accents, and formal layout.
+        </div>
+      </div>
+
+      {/* Preview */}
+      <div style={{border:'2px solid #e5e7eb', borderRadius:12, overflow:'hidden', position:'relative', marginBottom: 16}}>
+        <div style={{
+          background: 'linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)',
+          padding: '12px 16px',
+          borderBottom: '1px solid #e5e7eb',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center'
+        }}>
+          <div style={{fontSize: '14px', fontWeight: '600', color: '#1f2937'}}>
+            {templateDocType.charAt(0).toUpperCase() + templateDocType.slice(1)} - Variant {templateVariant}
+          </div>
+          <div style={{fontSize: '12px', color: '#6b7280'}}>
+            Live Preview
+          </div>
+        </div>
+        
+        {!templateHtml && (
+          <div style={{padding:40, textAlign:'center', color: '#6b7280'}}>
+            <div style={{fontSize: '16px', marginBottom: 8}}>⏳ Loading preview...</div>
+            <div style={{fontSize: '14px'}}>Generating {templateDocType} template</div>
+          </div>
+        )}
+        
         {templateHtml && (
-          <iframe title="Template Preview" style={{width:'100%', height:520, border:0, background:'#fff'}} srcDoc={templateHtml} />
+          <iframe 
+            title="Template Preview" 
+            style={{
+              width:'100%', 
+              height: 600, 
+              border:0, 
+              background:'#fff'
+            }} 
+            srcDoc={templateHtml} 
+          />
         )}
       </div>
-      <small style={{display:'block', marginTop:8}}>
-        Static sample data. Saving styles updates branding in generated PDFs. More variants & field visibility controls coming.
-      </small>
+
+      {/* Apply Template Button */}
+      <div style={{marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
+        <div>
+          <div style={{fontSize: '14px', fontWeight: '600', color: '#374151', marginBottom: 4}}>
+            Set Active Template
+          </div>
+          <div style={{fontSize: '12px', color: '#6b7280'}}>
+            Apply Variant {templateVariant} for {templateDocType}s
+          </div>
+        </div>
+        <button 
+          className="btn-primary"
+          onClick={() => applyTemplate(templateDocType, templateVariant)}
+          style={{
+            background: '#1f2937',
+            color: '#fff',
+            border: 'none',
+            borderRadius: '8px',
+            padding: '12px 24px',
+            fontSize: '14px',
+            fontWeight: '600',
+            cursor: 'pointer',
+            transition: 'all 0.2s',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8
+          }}
+        >
+          ✓ Apply Template
+        </button>
+      </div>
+
+      {/* Additional Info */}
+      <div style={{
+        background: '#f0f9ff',
+        border: '1px solid #0ea5e9',
+        borderRadius: '8px',
+        padding: '12px 16px',
+        fontSize: '13px',
+        color: '#0c4a6e'
+      }}>
+        <div style={{fontWeight: '600', marginBottom: 4}}>📝 Template Information</div>
+        <div>• Templates use sample data for preview purposes</div>
+        <div>• Style changes in the Branding section affect all templates</div>
+        <div>• Templates are automatically applied when generating PDFs</div>
+        <div>• Each variant maintains the same information but with different layouts</div>
+      </div>
     </div>
   );
 

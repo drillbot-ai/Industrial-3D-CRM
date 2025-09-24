@@ -49,6 +49,156 @@
 	color:var(--app-text,#111);
 	transition:background .25s,border-color .25s,color .25s,box-shadow .25s;
 }
+
+/* Logo upload section styles */
+.logo-upload-section {
+	display: flex;
+	gap: 20px;
+	align-items: flex-start;
+	flex-wrap: wrap;
+	margin-top: 20px;
+}
+
+.logo-preview-container {
+	width: 120px;
+	height: 120px;
+	border: 2px dashed var(--app-border, #bdc3c7);
+	border-radius: 8px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: var(--app-surface, #f8f9fa);
+	flex-shrink: 0;
+	transition: border-color 0.3s;
+}
+
+.logo-preview-container:hover {
+	border-color: var(--color-accent, #3498db);
+}
+
+.logo-preview-image {
+	max-width: 100%;
+	max-height: 100%;
+	object-fit: contain;
+	border-radius: 6px;
+}
+
+.logo-no-image {
+	text-align: center;
+	color: var(--app-text-muted, #7f8c8d);
+	font-size: 12px;
+}
+
+.logo-no-image-icon {
+	font-size: 2em;
+	margin-bottom: 8px;
+	display: block;
+}
+
+.logo-controls {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-width: 200px;
+}
+
+.logo-btn {
+	padding: 10px 15px;
+	border: none;
+	border-radius: 4px;
+	cursor: pointer;
+	font-weight: 500;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 14px;
+	transition: background-color 0.3s, opacity 0.3s;
+}
+
+.logo-btn:disabled {
+	opacity: 0.6;
+	cursor: not-allowed;
+}
+
+.logo-btn-upload {
+	background: var(--color-accent, #3498db);
+	color: white;
+}
+
+.logo-btn-upload:hover:not(:disabled) {
+	background: #2980b9;
+}
+
+.logo-btn-remove {
+	background: #e74c3c;
+	color: white;
+}
+
+.logo-btn-remove:hover {
+	background: #c0392b;
+}
+
+.logo-help-text {
+	font-size: 12px;
+	color: var(--app-text-muted, #666);
+	line-height: 1.4;
+}
+
+/* Improved section headers */
+.section-header {
+	margin: 0 0 15px 0;
+	font-size: 16px;
+	font-weight: 600;
+	color: var(--app-text, #2c3e50);
+}
+
+.section-subheader {
+	margin: 0 0 15px 0;
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--app-text, #34495e);
+}
+
+/* Improved form labels */
+.form-label {
+	font-size: 14px;
+	font-weight: 500;
+	margin-bottom: 5px;
+	color: var(--app-text, #2c3e50);
+}
+
+.form-label-optional {
+	color: var(--app-text-muted, #999);
+	font-size: 12px;
+	font-weight: normal;
+}
+
+/* Company info grid improvements */
+.company-form-grid {
+	display: grid;
+	gap: 16px;
+	grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.company-form-grid.full-width {
+	grid-column: 1 / -1;
+}
+
+.company-form-grid.single-column {
+	grid-template-columns: 1fr;
+}
+
+@media (max-width: 768px) {
+	.logo-upload-section {
+		flex-direction: column;
+		align-items: center;
+	}
+	
+	.logo-controls {
+		width: 100%;
+		max-width: 300px;
+	}
+}
 .palette-btn:hover { background:var(--app-card); }
 .palette-btn.active { border:2px solid var(--color-accent,var(--color-brand,var(--app-text))); padding:3px 7px; }
 .palette-btn:focus-visible { outline:2px solid var(--color-accent,#d6c29a); outline-offset:2px; }

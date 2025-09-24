@@ -28,6 +28,7 @@ import dashboardRouter from "./routes/dashboard.js";
 import settingsRouter from "./routes/settings.js";
 import adminRouter from "./routes/admin.js";
 import samplesRouter from "./routes/samples.js";
+import companyRouter from "../routes/company.js";
 // Nota: import dinámico de puppeteer más abajo (después de configurar cache dir) para evitar descargas en ruta protegida.
 
 // ===== Configuration (server | client mode) =====
@@ -164,6 +165,7 @@ app.use("/api/receivedpickup", receivedPickupRouter({ DATA_DIR }));
 app.use("/api/accounting", accountingRouter({ DATA_DIR }));
 app.use("/api/dashboard",  dashboardRouter({ DATA_DIR }));
 app.use("/api/samples",    samplesRouter({ DATA_DIR }));
+app.use("/api/company",    companyRouter(app));
 // Attach settings router but intercept PUT to trigger backup reconfigure
 app.use("/api/settings", (req,res,next)=> settingsRouter(app)(req,res,next));
 app.use("/api/admin",      adminRouter(app));

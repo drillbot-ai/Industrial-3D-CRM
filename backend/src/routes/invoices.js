@@ -139,31 +139,442 @@ export default function invoicesRouter(app) {
 
   function cssBase() {
     return `
-      :root { --ink:#111; --muted:#6b7280; --line:#e5e7eb; --brand:#111827; --accent:#c4a962; }
-      *{ box-sizing:border-box }
-      body{ margin:0; color:var(--ink); background:#fff; }
-      .wrap{ width:900px; margin:24px auto; padding:24px; }
-      header{ display:flex; align-items:flex-start; justify-content:space-between; gap:16px; border-bottom:2px solid var(--line); padding-bottom:16px; }
-      .company-name{ font-size:2.2rem; font-weight:900; letter-spacing:1px; }
-      .doc-title{ font-size:1.5rem; font-weight:700; }
-      .muted{ color:var(--muted) }
-      .grid{ display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:16px; }
-      .card{ border:1px solid var(--line); border-radius:12px; padding:14px; background:#fff; }
-      h3{ margin:0 0 8px 0; font-size:14px; letter-spacing:.06em; text-transform:uppercase; color:var(--brand); }
-      table.items{ width:100%; border-collapse:collapse; margin-top:18px; }
-      table.items th, table.items td{ border-bottom:1px solid var(--line); padding:10px 8px; vertical-align:top; font-size:14px; }
-      table.items th{ text-align:left; letter-spacing:.06em; text-transform:uppercase; color:var(--brand); font-weight:600; }
-      .right{ text-align:right } .center{ text-align:center }
-      .thumb{ width:120px; height:120px; object-fit:contain; border-radius:8px; border:1px solid var(--line); background:#fff; }
-      .specs{ color:var(--muted); font-size:12px; margin-top:4px; line-height:1.3; white-space:pre-wrap }
-      .notes{ font-size:13px; margin-top:6px; white-space:pre-wrap }
-  .summary{ width:420px; margin-left:auto; margin-top:16px; border:1px solid var(--line); border-radius:12px; }
-  .summary table{ width:100%; border-collapse:collapse; }
-  .summary td{ padding:10px 12px; border-bottom:1px solid var(--line); font-size:14px; }
-  .summary tr:last-child td{ border-bottom:none; }
-  .summary .total td, .summary .total-row td{ font-weight:700; background:#fafafa; }
-      .badge{ display:inline-block; padding:3px 10px; border-radius:999px; background:#f3f4f6; color:#111; font-size:12px; }
-      footer{ margin-top:22px; font-size:12px; color:var(--muted); border-top:1px solid var(--line); padding-top:16px; }
+    :root {
+      --ink: #1a1a1a;
+      --muted: #6b7280;
+      --light-muted: #9ca3af;
+      --line: #e5e7eb;
+      --light-line: #f3f4f6;
+      --brand: #1f2937;
+      --accent: #3b82f6;
+      --accent-light: #dbeafe;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --surface: #ffffff;
+      --surface-alt: #f9fafb;
+    }
+    
+    * { 
+      box-sizing: border-box; 
+    }
+    
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.5;
+    }
+    
+    .wrap {
+      width: 900px;
+      margin: 24px auto;
+      padding: 0;
+      background: var(--surface);
+      border-radius: 12px;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+      overflow: hidden;
+    }
+    
+    header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 24px;
+      padding: 32px 32px 24px 32px;
+      background: linear-gradient(135deg, var(--surface) 0%, var(--surface-alt) 100%);
+      border-bottom: 2px solid var(--accent);
+      position: relative;
+    }
+    
+    header::after {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      height: 1px;
+      background: linear-gradient(90deg, var(--accent), transparent);
+    }
+    
+    .brand {
+      flex: 1;
+      min-width: 280px;
+    }
+    
+    .company-name {
+      font-size: 2.5rem;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      color: var(--brand);
+      margin: 8px 0 0 0;
+      line-height: 1.1;
+    }
+    
+    .meta {
+      text-align: right;
+      min-width: 240px;
+    }
+    
+    .doc-title {
+      font-size: 2rem;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    
+    .doc-number {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin: 8px 0;
+    }
+    
+    .doc-date {
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 500;
+    }
+    
+    h3 {
+      margin: 0 0 12px 0;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--brand);
+      border-bottom: 2px solid var(--accent-light);
+      padding-bottom: 6px;
+    }
+    
+    .content {
+      padding: 24px 32px 32px 32px;
+    }
+    
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      margin-bottom: 32px;
+    }
+    
+    .card {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 20px;
+      background: var(--surface);
+      box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1);
+      transition: box-shadow 0.2s;
+    }
+    
+    .card:hover {
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    }
+    
+    .billto, .company {
+      font-size: 14px;
+      line-height: 1.6;
+      color: var(--ink);
+    }
+    
+    .billto strong, .company strong {
+      color: var(--brand);
+      font-weight: 600;
+    }
+    
+    table.items {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1);
+      background: var(--surface);
+    }
+    
+    table.items th {
+      background: var(--brand);
+      color: white;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      padding: 16px 12px;
+      text-align: left;
+      border: none;
+    }
+    
+    table.items th:first-child {
+      border-top-left-radius: 8px;
+    }
+    
+    table.items th:last-child {
+      border-top-right-radius: 8px;
+    }
+    
+    table.items td {
+      padding: 16px 12px;
+      vertical-align: top;
+      font-size: 14px;
+      border-bottom: 1px solid var(--light-line);
+      background: var(--surface);
+    }
+    
+    table.items tr:nth-child(even) td {
+      background: var(--surface-alt);
+    }
+    
+    table.items tr:last-child td {
+      border-bottom: none;
+    }
+    
+    table.items tr:last-child td:first-child {
+      border-bottom-left-radius: 8px;
+    }
+    
+    table.items tr:last-child td:last-child {
+      border-bottom-right-radius: 8px;
+    }
+    
+    .thumb {
+      width: 120px;
+      height: 120px;
+      object-fit: contain;
+      border-radius: 8px;
+      border: 2px solid var(--light-line);
+      background: var(--surface);
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+    }
+    
+    .specs {
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 6px;
+      line-height: 1.4;
+      white-space: pre-wrap;
+      background: var(--surface-alt);
+      padding: 8px;
+      border-radius: 4px;
+      border-left: 3px solid var(--accent-light);
+    }
+    
+    .notes {
+      font-size: 13px;
+      margin-top: 8px;
+      white-space: pre-wrap;
+      color: var(--ink);
+      background: #fef3c7;
+      padding: 8px;
+      border-radius: 4px;
+      border-left: 3px solid var(--warning);
+    }
+    
+    .right {
+      text-align: right;
+      font-weight: 500;
+    }
+    
+    .center {
+      text-align: center;
+      font-weight: 500;
+    }
+    
+    .summary {
+      width: 480px;
+      margin-left: auto;
+      margin-top: 32px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    }
+    
+    .summary table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--surface);
+    }
+    
+    .summary td {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--light-line);
+      font-size: 14px;
+    }
+    
+    .summary tr:last-child td {
+      border-bottom: none;
+    }
+    
+    .summary .total td, .summary .total-row td {
+      font-weight: 700;
+      font-size: 16px;
+      background: linear-gradient(135deg, var(--accent-light) 0%, #e0f2fe 100%);
+      color: var(--brand);
+    }
+    
+    .summary .paid td {
+      color: var(--success);
+      font-weight: 600;
+    }
+    
+    .summary .balance td {
+      font-weight: 700;
+      color: var(--brand);
+      font-size: 15px;
+    }
+    
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 6px 12px;
+      border-radius: 6px;
+      background: var(--accent);
+      color: white;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.025em;
+    }
+    
+    .status-badge {
+      background: var(--success);
+      color: white;
+      font-size: 11px;
+      padding: 4px 8px;
+      border-radius: 12px;
+      text-transform: uppercase;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+    }
+    
+    .notes-section {
+      margin-top: 32px;
+      padding: 24px;
+      background: var(--surface-alt);
+      border-radius: 8px;
+      border-left: 4px solid var(--accent);
+    }
+    
+    .notes-section h3 {
+      color: var(--brand);
+      margin-bottom: 16px;
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+    
+    .notes-content {
+      color: var(--ink);
+      line-height: 1.6;
+    }
+    
+    footer {
+      margin-top: 32px;
+      padding: 20px 24px;
+      font-size: 12px;
+      color: var(--muted);
+      background: var(--surface-alt);
+      border-top: 1px solid var(--line);
+      border-radius: 0 0 8px 8px;
+      text-align: center;
+      line-height: 1.5;
+    }
+    
+    .footer-terms {
+      font-style: italic;
+      margin-top: 8px;
+      color: var(--light-muted);
+    }
+    
+    @media print {
+      body { background: white; }
+      .wrap { box-shadow: none; margin: 0; width: 100%; }
+      header { background: white; }
+    }
+    `;
+  }
+
+  // Enhanced CSS for modern professional design (Variant 2)
+  function cssBaseVar2() {
+    return cssBase(); // Use existing design as Variant 2
+  }
+
+  // Classic serif design with green accents (Variant 3)
+  function cssBaseVar3() {
+    return `
+    :root {
+      --ink: #1f2937;
+      --muted: #9ca3af;
+      --line: #d1d5db;
+      --brand: #111827;
+      --accent: #059669;
+      --accent-light: #ecfdf5;
+      --warning: #d97706;
+      --success: #10b981;
+      --surface: #ffffff;
+      --surface-alt: #f9fafb;
+    }
+    
+    * { 
+      box-sizing: border-box; 
+    }
+    
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: white;
+      font-family: Georgia, "Times New Roman", serif;
+      line-height: 1.6;
+    }
+    
+    .wrap {
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 40px;
+      background: var(--surface);
+    }
+    
+    header {
+      border-bottom: 3px solid var(--brand);
+      padding-bottom: 30px;
+      margin-bottom: 40px;
+      display: block;
+    }
+    
+    .company-section {
+      text-align: center;
+      margin-bottom: 30px;
+    }
+    
+    .company-name {
+      font-size: 2.8rem;
+      font-weight: 400;
+      letter-spacing: 0.5px;
+      color: var(--brand);
+      margin: 0 0 8px 0;
+      text-transform: uppercase;
+    }
+    
+    .document-info {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      border-top: 1px solid var(--line);
+      padding-top: 20px;
+    }
+    
+    .doc-title {
+      font-size: 3rem;
+      font-weight: 300;
+      color: var(--accent);
+      margin: 0;
+      letter-spacing: 2px;
+    }
+    
+    @media print {
+      body { background: white; }
+      .wrap { padding: 20px; }
+    }
     `;
   }
 
@@ -255,6 +666,13 @@ export default function invoicesRouter(app) {
   async function invoiceHtml(inv, est, settings) {
     const items = (inv.items && inv.items.length ? inv.items : est.items) || []; // <— prioridad a invoice.items
     const client = await loadClient(est.clientId);
+    
+    // Get the configured variant for invoices (default to 2)
+    const configuredVariant = settings.templates?.invoices?.variant || 2;
+    
+    // Choose CSS based on configured variant
+    const cssToUse = configuredVariant === 3 ? cssBaseVar3() : cssBaseVar2();
+    
     // Resolve contact name from estimate if present
     let contactName = est.contactName || "";
     if (!contactName && est.contactId) {
@@ -343,57 +761,165 @@ export default function invoicesRouter(app) {
         </tr>`).join("")
       : `<tr><td colspan="4" class="muted">No payments recorded</td></tr>`;
 
-    const sloganHtml = settings.slogan ? `<div style=\"font-size:12px;color:${settings.textMutedColor || '#555'};margin-top:4px;\">${settings.slogan}</div>` : '';
+    const sloganHtml = settings.slogan ? `<div style="font-size:13px;color:var(--muted);margin-top:4px;font-style:italic;">${settings.slogan}</div>` : '';
     const { titleFont, bodyFont, subtitleFont, accentFont } = resolveFonts(settings);
-    const createdByHtml = inv.createdBy ? `<div style='margin-top:6px;font-size:12px;'>Created by: <strong>${inv.createdBy}</strong></div>` : '';
-    const colorVars = { backgroundColor: settings.backgroundColor || '#ffffff', surfaceColor: settings.surfaceColor || '#ffffff', textColor: settings.textColor || '#111', textMutedColor: settings.textMutedColor || '#6b7280', borderColor: settings.borderColor || '#e5e7eb', brandColor: settings.brandColor || '#111827', accentColor: settings.accentColor || settings.brandColor || '#c4a962' };
-    return `<!doctype html><html><head><meta charset="utf-8" /><title>Invoice – ${inv.number || inv.id}</title><meta name="viewport" content="width=device-width,initial-scale=1" /><style>${cssBase()}</style>${fontAssets(settings)}<style>:root{--ink:${colorVars.textColor};--muted:${colorVars.textMutedColor};--line:${colorVars.borderColor};--brand:${colorVars.brandColor};--accent:${colorVars.accentColor};--bg:${colorVars.backgroundColor};--surface:${colorVars.surfaceColor};}body{font-family:${bodyFont};background:var(--bg);color:var(--ink);} .company-name,.doc-title,h3,table.items th{font-family:${titleFont};color:var(--brand);} h3{font-family:${subtitleFont};} table.items th,table.items td{border-bottom:1px solid var(--line);} .specs,.notes{font-family:${bodyFont};color:var(--muted);} .badge{font-family:${accentFont};background:var(--accent);color:#fff;} </style></head><body><div class="wrap">
-<header>
-  <div class="brand" style="flex:1;min-width:220px;">
-    ${settings.logoUrl ? `<img src="${settings.logoUrl}" style="height:54px;object-fit:contain" />` : ''}
-    <div class="company-name" style="margin-top:8px;">${settings.company || settings.legalName || ''}</div>
-    ${sloganHtml}
+    const createdByHtml = inv.createdBy ? `<div style='margin-top:8px;font-size:12px;color:var(--muted);'>Created by: <strong style="color:var(--brand);">${inv.createdBy}</strong></div>` : '';
+    const statusHtml = inv.status ? `<div style="margin-top:8px;"><span class="status-badge">${inv.status}</span></div>` : '';
+    const colorVars = { 
+      backgroundColor: settings.backgroundColor || '#ffffff', 
+      surfaceColor: settings.surfaceColor || '#ffffff', 
+      textColor: settings.textColor || '#111', 
+      textMutedColor: settings.textMutedColor || '#6b7280', 
+      borderColor: settings.borderColor || '#e5e7eb', 
+      brandColor: settings.brandColor || '#111827', 
+      accentColor: settings.accentColor || settings.brandColor || '#c4a962' 
+    };
+    
+    return `
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Invoice – ${inv.number || inv.id}</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>${cssToUse}</style>
+  ${fontAssets(settings)}
+  <style>
+    :root {
+      --ink:${colorVars.textColor};
+      --muted:${colorVars.textMutedColor};
+      --line:${colorVars.borderColor};
+      --brand:${colorVars.brandColor};
+      --accent:${colorVars.accentColor};
+      --bg:${colorVars.backgroundColor};
+      --surface:${colorVars.surfaceColor};
+    }
+    body{font-family:${bodyFont};background:var(--bg);color:var(--ink);} 
+    .company-name,.doc-title,h3,table.items th{font-family:${titleFont};color:var(--brand);} 
+    h3{font-family:${subtitleFont};} 
+    table.items th,table.items td{border-bottom:1px solid var(--line);} 
+    .specs,.notes{font-family:${bodyFont};color:var(--muted);} 
+    .badge{font-family:${accentFont};background:var(--accent);color:#fff;} 
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        ${settings.logoUrl ? `<img src="${settings.logoUrl}" style="height:60px;object-fit:contain;margin-bottom:8px;" alt="Company Logo" />` : ''}
+        <div class="company-name">${settings.company || settings.legalName || ''}</div>
+        ${sloganHtml}
+      </div>
+      <div class="meta">
+        <div class="doc-title">Invoice</div>
+        ${inv.number ? `<div class="doc-number">No. <span class="badge">${inv.number}</span></div>`:''}
+        ${est.number ? `<div style="margin-top:4px;color:var(--muted);font-size:12px;">From Estimate <span class="badge" style="background:var(--light-muted);">${est.number}</span></div>`:''}
+        <div class="doc-date">Date: <strong>${formatDateOut(inv.date, settings)}</strong></div>
+        ${statusHtml}
+        ${createdByHtml}
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="grid">
+        <div class="card">
+          <h3>Bill To</h3>
+          <div class="billto">${billTo}</div>
+        </div>
+        <div class="card">
+          <h3>Company Info</h3>
+          <div class="company">
+            <div style="font-size:1.2em;font-weight:700;color:var(--brand);margin-bottom:8px;">${settings.company || settings.legalName || ''}</div>
+            ${[settings.addressLine1, settings.addressLine2].filter(Boolean).join(', ') ? `<div>${[settings.addressLine1, settings.addressLine2].filter(Boolean).join(', ')}</div>`:''}
+            ${[settings.city, settings.state, settings.zip].filter(Boolean).join(', ') ? `<div>${[settings.city, settings.state, settings.zip].filter(Boolean).join(', ')}</div>`:''}
+            ${settings.phone?`<div>${settings.phone}</div>`:''}
+            ${settings.email?`<div>${settings.email}</div>`:''}
+            ${settings.website?`<div>${settings.website}</div>`:''}
+          </div>
+        </div>
+      </div>
+
+      <table class="items">
+        <thead>
+          <tr>
+            <th style="width:140px;">Photo</th>
+            <th>Description & Specifications</th>
+            <th class="center" style="width:80px;">Qty</th>
+            <th class="right" style="width:120px;">Unit Price</th>
+            <th class="right" style="width:120px;">Subtotal</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+
+      <div class="summary">
+        <table>
+          <tbody>
+            <tr><td>Subtotal</td><td class="right">$${t.subtotal.toFixed(2)}</td></tr>
+            ${t.discount>0?`<tr><td>Discount</td><td class="right" style="color:var(--success);">- $${t.discount.toFixed(2)}</td></tr>`:''}
+            ${t.shipping>0?`<tr><td>Shipping & Handling</td><td class="right">$${t.shipping.toFixed(2)}</td></tr>`:''}
+            ${effApplyTaxes && t.tax>0?`<tr><td>Tax (${((est.taxRate||0)*100).toFixed(2)}%)</td><td class="right">$${t.tax.toFixed(2)}</td></tr>`:''}
+            <tr class="total">
+              <td style="font-size:18px;">Invoice Total</td>
+              <td class="right" style="font-size:18px;">$${t.total.toFixed(2)}</td>
+            </tr>
+            ${paymentsTotal>0?`<tr class="paid"><td>Payments Received</td><td class="right">$${paymentsTotal.toFixed(2)}</td></tr>`:''}
+            <tr class="balance">
+              <td style="font-size:16px;">Balance Due</td>
+              <td class="right" style="font-size:16px;">${balanceDue > 0 ? `$${balanceDue.toFixed(2)}` : '<span style="color:var(--success);">PAID</span>'}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid" style="margin-top:32px;">
+        <div class="card">
+          <h3>Payment History</h3>
+          <table style="width:100%;border-collapse:collapse;margin-top:8px;">
+            <thead>
+              <tr>
+                <th style="text-align:left;border-bottom:1px solid var(--line);padding:8px 4px;font-size:11px;color:var(--muted);">Date</th>
+                <th style="text-align:left;border-bottom:1px solid var(--line);padding:8px 4px;font-size:11px;color:var(--muted);">Method</th>
+                <th style="text-align:left;border-bottom:1px solid var(--line);padding:8px 4px;font-size:11px;color:var(--muted);">Description</th>
+                <th style="text-align:right;border-bottom:1px solid var(--line);padding:8px 4px;font-size:11px;color:var(--muted);">Amount</th>
+              </tr>
+            </thead>
+            <tbody>${paymentsRows}</tbody>
+          </table>
+        </div>
+        <div class="card">
+          <h3>Terms & Notes</h3>
+          <div class="notes-content">${(est.terms || settings.invoiceTerms || 'Payment due upon receipt. Thank you for your business.').replace(/\n/g,'<br>')}</div>
+        </div>
+      </div>
+
+      <footer>
+        <div class="footer-terms">Please include the invoice number on your payment. If paying by wire, confirm the account details with our office.</div>
+        <div style="margin-top:12px;font-size:11px;">
+          Thank you for your business! Questions about this invoice? Contact us at ${settings.phone || settings.email || 'your convenience'}.
+        </div>
+      </footer>
+    </div>
   </div>
-  <div class="meta" style="text-align:right;min-width:220px;">
-    <div class="doc-title">Invoice</div>
-    ${inv.number ? `<div style=\"margin-top:4px\">No. <span class=\"badge\">${inv.number}</span></div>`:''}
-    ${est.number ? `<div class=\"muted\" style=\"margin-top:2px\">Estimate <span class=\"badge\">${est.number}</span></div>`:''}
-    <div style="margin-top:6px">Date: <strong>${formatDateOut(inv.date, settings)}</strong></div>
-    <div style="margin-top:6px">Status: <strong>${inv.status || 'Draft'}</strong></div>
-    ${createdByHtml}
-  </div>
-</header>
-
-<div class="grid">
-  <div class="card"><h3>Bill To</h3><div class="billto">${billTo}</div></div>
-  <div class="card"><h3>Company Info</h3><div class="company"><div style="font-weight:700;">${settings.company || settings.legalName || ''}</div>${[settings.addressLine1, settings.addressLine2].filter(Boolean).join(', ') ? `<div>${[settings.addressLine1, settings.addressLine2].filter(Boolean).join(', ')}</div>`:''}${[settings.city, settings.state, settings.zip].filter(Boolean).join(', ') ? `<div>${[settings.city, settings.state, settings.zip].filter(Boolean).join(', ')}</div>`:''}${settings.phone?`<div>${settings.phone}</div>`:''}${settings.email?`<div>${settings.email}</div>`:''}${settings.website?`<div>${settings.website}</div>`:''}</div></div>
-</div>
-
-<table class="items"><thead><tr><th>Photo</th><th>Description</th><th class="center">Qty</th><th class="right">Unit Price</th><th class="right">Subtotal</th></tr></thead><tbody>${rows}</tbody></table>
-
-<div class="summary"><table><tbody>
-  <tr><td>Subtotal</td><td class="right">$${t.subtotal.toFixed(2)}</td></tr>
-  ${t.discount>0?`<tr><td>Discount</td><td class=\"right\">- $${t.discount.toFixed(2)}</td></tr>`:''}
-  ${t.shipping>0?`<tr><td>Shipping</td><td class=\"right\">$${t.shipping.toFixed(2)}</td></tr>`:''}
-  ${effApplyTaxes && t.tax>0?`<tr><td>Tax</td><td class=\"right\">$${t.tax.toFixed(2)}</td></tr>`:''}
-  <tr class="total"><td>Total</td><td class="right">$${t.total.toFixed(2)}</td></tr>
-  ${paymentsTotal>0?`<tr><td>Payments received</td><td class=\"right\">- $${paymentsTotal.toFixed(2)}</td></tr>`:''}
-  <tr class="total"><td><strong>Balance due</strong></td><td class="right"><strong>$${balanceDue.toFixed(2)}</strong></td></tr>
-</tbody></table></div>
-
-<div class="grid" style="margin-top:16px">
-  <div class="card"><h3>Payments</h3><table style="width:100%;border-collapse:collapse;"><thead><tr><th style="text-align:left;border-bottom:1px solid var(--line);padding:6px 4px;">Date</th><th style="text-align:left;border-bottom:1px solid var(--line);padding:6px 4px;">Method</th><th style="text-align:left;border-bottom:1px solid var(--line);padding:6px 4px;">Description</th><th style="text-align:right;border-bottom:1px solid var(--line);padding:6px 4px;">Amount</th></tr></thead><tbody>${paymentsRows}</tbody></table></div>
-  <div class="card"><h3>Terms & Notes</h3><div class="notes">${(est.terms || settings.invoiceTerms || 'Payment due upon receipt. Thank you for your business.').replace(/\n/g,'<br>')}</div></div>
-</div>
-
-<footer>Please include the invoice number on your payment. If paying by wire, confirm the account details with our office.</footer>
-</div></body></html>`;
+</body>
+</html>`;
   }
 
   // ===== Endpoints HTML/PDF =====
   // Preview HTML (static sample) for Settings templates UI – placed BEFORE :id routes to avoid clash
   r.get("/preview/html", async (req, res) => {
     const settings = await loadSettings();
+    
+    // Allow variant override via query parameter for preview
+    const variant = Number(req.query.variant) || settings.templates?.invoices?.variant || 2;
+    const tempSettings = {
+      ...settings,
+      templates: {
+        ...settings.templates,
+        invoices: { variant: variant }
+      }
+    };
+    
     const est = {
       id: 'preview_est',
       number: 'EST-2025-000',
@@ -456,7 +982,7 @@ export default function invoicesRouter(app) {
       items: est.items.map(it=> ({...it})),
       payments: [ { date: new Date().toISOString().slice(0,10), amount: 1336.11, method: 'ACH Transfer', note: '40% project deposit' } ]
     };
-    const html = await invoiceHtml(inv, est, settings);
+    const html = await invoiceHtml(inv, est, tempSettings);
     res.setHeader('Content-Type','text/html');
     res.send(html);
   });

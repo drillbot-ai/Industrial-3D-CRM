@@ -160,45 +160,417 @@ export default function ordersRouter(app) {
   }
   function cssBase() {
     return `
-      :root {
-        --ink: #111;
-        --muted: #6b7280;
-        --line: #e5e7eb;
-        --brand: #111827;
-        --accent: #c4a962;
-      }
-      * { box-sizing: border-box; }
-      body { margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji"; color: var(--ink); background:#fff; }
-      .wrap { width: 900px; margin: 24px auto; padding: 24px; background:#fff; }
-      header { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; border-bottom: 2px solid var(--line); padding-bottom: 16px; }
-  .company-name { font-size: 2.2rem; font-weight: 900; letter-spacing: 1px; }
-  .doc-title { font-size: 1.5rem; font-weight: 700; }
-      header .brand { flex:1; }
-      header .meta { text-align:right; font-size:14px; }
-      .muted { color: var(--muted); }
-  h3 { margin:0 0 8px 0; font-size: 14px; letter-spacing:.06em; text-transform: uppercase; color: var(--brand); }
-      .grid { display:grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top:16px; }
-      .card { border:1px solid var(--line); border-radius: 12px; padding: 14px; background:#fff; }
-      .billto, .company { font-size:14px; line-height:1.4; }
-      .label { font-size:12px; color:var(--muted); letter-spacing:.06em; text-transform:uppercase; }
-      .badge { display:inline-block; padding:3px 10px; border-radius:999px; background:#f3f4f6; color:#111; font-size:12px; }
-      .accent { color: var(--accent); }
-      table.items { width:100%; border-collapse:collapse; margin-top:18px; }
-      table.items th, table.items td { border-bottom:1px solid var(--line); padding:10px 8px; vertical-align:top; font-size:14px; }
-  table.items th { text-align:left; letter-spacing:.06em; text-transform: uppercase; color:var(--brand); font-weight:600; background:#fff; }
-      .right { text-align:right; }
-      .center { text-align:center; }
-  .thumb { width: 120px; height: 120px; object-fit: contain; border-radius:8px; border:1px solid var(--line); background:#fff; }
-      .specs { color:var(--muted); font-size:12px; margin-top:4px; line-height:1.3; white-space:pre-wrap }
-      .notes { font-size:13px; margin-top:6px; white-space: pre-wrap; }
-      .kv { display:grid; grid-template-columns: 140px 1fr; gap:8px; margin-top:6px; }
-      .kv .k { color:var(--muted); font-size:12px; }
-      .kv .v { font-size:14px; }
-      .signs { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:18px; }
-      .sign { border-top:1px solid var(--line); padding-top:8px; font-size:12px; color:var(--muted); }
-      footer { margin-top:22px; font-size:12px; color:var(--muted); border-top:1px solid var(--line); padding-top:16px; }
+    :root {
+      --ink: #1a1a1a;
+      --muted: #6b7280;
+      --light-muted: #9ca3af;
+      --line: #e5e7eb;
+      --light-line: #f3f4f6;
+      --brand: #1f2937;
+      --accent: #3b82f6;
+      --accent-light: #dbeafe;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --surface: #ffffff;
+      --surface-alt: #f9fafb;
+    }
+    
+    * { 
+      box-sizing: border-box; 
+    }
+    
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.5;
+    }
+    
+    .wrap {
+      width: 900px;
+      margin: 24px auto;
+      padding: 0;
+      background: var(--surface);
+      border-radius: 12px;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+      overflow: hidden;
+    }
+    
+    header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 24px;
+      padding: 32px 32px 24px 32px;
+      background: linear-gradient(135deg, var(--surface) 0%, var(--surface-alt) 100%);
+      border-bottom: 2px solid var(--accent);
+      position: relative;
+    }
+    
+    header::after {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      height: 1px;
+      background: linear-gradient(90deg, var(--accent), transparent);
+    }
+    
+    .brand {
+      flex: 1;
+      min-width: 280px;
+    }
+    
+    .company-name {
+      font-size: 2.5rem;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      color: var(--brand);
+      margin: 8px 0 0 0;
+      line-height: 1.1;
+    }
+    
+    .meta {
+      text-align: right;
+      min-width: 240px;
+    }
+    
+    .doc-title {
+      font-size: 2rem;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    
+    .doc-number {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin: 8px 0;
+    }
+    
+    .doc-date {
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 500;
+    }
+    
+    h3 {
+      margin: 0 0 12px 0;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--brand);
+      border-bottom: 2px solid var(--accent-light);
+      padding-bottom: 6px;
+    }
+    
+    .content {
+      padding: 24px 32px 32px 32px;
+    }
+    
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      margin-bottom: 32px;
+    }
+    
+    .card {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 20px;
+      background: var(--surface);
+      box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1);
+      transition: box-shadow 0.2s;
+    }
+    
+    .card:hover {
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    }
+    
+    .billto, .company {
+      font-size: 14px;
+      line-height: 1.6;
+      color: var(--ink);
+    }
+    
+    .billto strong, .company strong {
+      color: var(--brand);
+      font-weight: 600;
+    }
+    
+    table.items {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1);
+      background: var(--surface);
+    }
+    
+    table.items th {
+      background: var(--brand);
+      color: white;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      padding: 16px 12px;
+      text-align: left;
+      border: none;
+    }
+    
+    table.items th:first-child {
+      border-top-left-radius: 8px;
+    }
+    
+    table.items th:last-child {
+      border-top-right-radius: 8px;
+    }
+    
+    table.items td {
+      padding: 16px 12px;
+      vertical-align: top;
+      font-size: 14px;
+      border-bottom: 1px solid var(--light-line);
+      background: var(--surface);
+    }
+    
+    table.items tr:nth-child(even) td {
+      background: var(--surface-alt);
+    }
+    
+    table.items tr:last-child td {
+      border-bottom: none;
+    }
+    
+    table.items tr:last-child td:first-child {
+      border-bottom-left-radius: 8px;
+    }
+    
+    table.items tr:last-child td:last-child {
+      border-bottom-right-radius: 8px;
+    }
+    
+    .thumb {
+      width: 120px;
+      height: 120px;
+      object-fit: contain;
+      border-radius: 8px;
+      border: 2px solid var(--light-line);
+      background: var(--surface);
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+    }
+    
+    .specs {
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 6px;
+      line-height: 1.4;
+      white-space: pre-wrap;
+      background: var(--surface-alt);
+      padding: 8px;
+      border-radius: 4px;
+      border-left: 3px solid var(--accent-light);
+    }
+    
+    .notes {
+      font-size: 13px;
+      margin-top: 8px;
+      white-space: pre-wrap;
+      color: var(--ink);
+      background: #fef3c7;
+      padding: 8px;
+      border-radius: 4px;
+      border-left: 3px solid var(--warning);
+    }
+    
+    .right {
+      text-align: right;
+      font-weight: 500;
+    }
+    
+    .center {
+      text-align: center;
+      font-weight: 500;
+    }
+    
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 6px 12px;
+      border-radius: 6px;
+      background: var(--accent);
+      color: white;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.025em;
+    }
+    
+    .status-badge {
+      background: var(--success);
+      color: white;
+      font-size: 11px;
+      padding: 4px 8px;
+      border-radius: 12px;
+      text-transform: uppercase;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+    }
+    
+    .notes-section {
+      margin-top: 32px;
+      padding: 24px;
+      background: var(--surface-alt);
+      border-radius: 8px;
+      border-left: 4px solid var(--accent);
+    }
+    
+    .notes-section h3 {
+      color: var(--brand);
+      margin-bottom: 16px;
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+    
+    .notes-content {
+      color: var(--ink);
+      line-height: 1.6;
+    }
+    
+    footer {
+      margin-top: 32px;
+      padding: 20px 24px;
+      font-size: 12px;
+      color: var(--muted);
+      background: var(--surface-alt);
+      border-top: 1px solid var(--line);
+      border-radius: 0 0 8px 8px;
+      text-align: center;
+      line-height: 1.5;
+    }
+    
+    .footer-terms {
+      font-style: italic;
+      margin-top: 8px;
+      color: var(--light-muted);
+    }
+    
+    .kv {
+      display: grid;
+      grid-template-columns: 140px 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    
+    .kv .k {
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    
+    .kv .v {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink);
+    }
+    
+    .signs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      margin-top: 32px;
+    }
+    
+    .sign {
+      border-top: 2px solid var(--line);
+      padding-top: 16px;
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+    }
+    
+    .sign strong {
+      color: var(--brand);
+      font-weight: 600;
+    }
+    
+    @media print {
+      body { background: white; }
+      .wrap { box-shadow: none; margin: 0; width: 100%; }
+      header { background: white; }
+    }
     `;
   }
+
+  // Enhanced CSS for modern professional design (Variant 2)
+  function cssBaseVar2() {
+    return cssBase(); // Use existing design as Variant 2
+  }
+
+  // Classic serif design with green accents (Variant 3)
+  function cssBaseVar3() {
+    return `
+    :root {
+      --ink: #1f2937;
+      --muted: #9ca3af;
+      --line: #d1d5db;
+      --brand: #111827;
+      --accent: #059669;
+      --accent-light: #ecfdf5;
+      --warning: #d97706;
+      --success: #10b981;
+      --surface: #ffffff;
+      --surface-alt: #f9fafb;
+    }
+    
+    * { 
+      box-sizing: border-box; 
+    }
+    
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: white;
+      font-family: Georgia, "Times New Roman", serif;
+      line-height: 1.6;
+    }
+    
+    .wrap {
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 40px;
+      background: var(--surface);
+    }
+    
+    header {
+      border-bottom: 3px solid var(--brand);
+      padding-bottom: 30px;
+      margin-bottom: 40px;
+    }
+    
+    .doc-title {
+      font-size: 3rem;
+      font-weight: 300;
+      color: var(--accent);
+      margin: 0;
+      letter-spacing: 2px;
+    }
+    
+    @media print {
+      body { background: white; }
+      .wrap { padding: 20px; }
+    }
+    `;
+  }
+  
   function companyBlock(s) {
     const companyLine = s.company || s.legalName || s.name || "";
     const addressLine = [s.addressLine1, s.addressLine2].filter(Boolean).join(", ");
@@ -330,6 +702,13 @@ export default function ordersRouter(app) {
   // =========================
   async function workOrderHtml(order, estimate, settings) {
     const client = await loadClient(estimate.clientId);
+    
+    // Get the configured variant for work orders (default to 2)
+    const configuredVariant = settings.templates?.workOrders?.variant || 2;
+    
+    // Choose CSS based on configured variant
+    const cssToUse = configuredVariant === 3 ? cssBaseVar3() : cssBaseVar2();
+    
     // Contact name resolution
     let contactName = estimate.contactName || "";
     if (!contactName && estimate.contactId) {
@@ -398,90 +777,106 @@ export default function ordersRouter(app) {
     brandColor: settings.brandColor || '#111827',
     accentColor: settings.accentColor || settings.brandColor || '#c4a962'
   };
+  
   return `
 <!doctype html>
 <html>
 <head>
-<meta charset="utf-8" />
-<title>Work Order – ${order.number || order.id}</title>
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<style>${cssBase()}</style>
-${fontAssets(settings)}
-<style>
-  :root { --ink:${colorVars.textColor}; --muted:${colorVars.textMutedColor}; --line:${colorVars.borderColor}; --brand:${colorVars.brandColor}; --accent:${colorVars.accentColor}; --bg:${colorVars.backgroundColor}; --surface:${colorVars.surfaceColor}; }
-  body{font-family:${bodyFont}; background:var(--bg); color:var(--ink);}
-  .company-name,.doc-title,h3,table.items th{font-family:${titleFont}; color:var(--brand);}
-  h3{font-family:${subtitleFont};}
-  table.items th, table.items td {border-bottom:1px solid var(--line);} 
-  .specs,.notes{font-family:${bodyFont}; color:var(--muted);} 
-  .badge{font-family:${accentFont}; background:var(--accent); color:#fff;}
-</style>
+  <meta charset="utf-8" />
+  <title>Work Order – ${order.number || order.id}</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>${cssToUse}</style>
+  ${fontAssets(settings)}
+  <style>
+    :root { 
+      --ink:${colorVars.textColor}; 
+      --muted:${colorVars.textMutedColor}; 
+      --line:${colorVars.borderColor}; 
+      --brand:${colorVars.brandColor}; 
+      --accent:${colorVars.accentColor}; 
+      --bg:${colorVars.backgroundColor}; 
+      --surface:${colorVars.surfaceColor}; 
+    }
+    body{font-family:${bodyFont}; background:var(--bg); color:var(--ink);}
+    .company-name,.doc-title,h3,table.items th{font-family:${titleFont}; color:var(--brand);}
+    h3{font-family:${subtitleFont};}
+    table.items th, table.items td {border-bottom:1px solid var(--line);} 
+    .specs,.notes{font-family:${bodyFont}; color:var(--muted);} 
+    .badge{font-family:${accentFont}; background:var(--accent); color:#fff;}
+  </style>
 </head>
 <body>
   <div class="wrap">
     <header>
-      <div class="brand" style="flex:1;min-width:220px;">
-        ${settings.logoUrl ? `<img src="${settings.logoUrl}" style="height:54px;object-fit:contain" />` : ""}
-        <div class="company-name" style="margin-top:8px;">${settings.company || settings.legalName || ""}</div>
+      <div class="brand">
+        ${settings.logoUrl ? `<img src="${settings.logoUrl}" style="height:60px;object-fit:contain;margin-bottom:8px;" alt="Company Logo" />` : ""}
+        <div class="company-name">${settings.company || settings.legalName || ""}</div>
         ${sloganHtml}
       </div>
-      <div class="meta" style="text-align:right;min-width:220px;">
-  <div class="doc-title">Work Order</div>
-  ${order.number ? `<div style="margin-top:4px">No. <span class="badge">${order.number}</span></div>` : ""}
-  ${estimate.number ? `<div class="muted" style="margin-top:2px">Estimate <span class="badge">${estimate.number}</span></div>` : ""}
-  <div style="margin-top:6px">Date: <strong>${formatDateOut(order.date, settings)}</strong></div>
-  ${order.startDate ? `<div style=\"margin-top:4px\">Start: <strong>${formatDateOut(order.startDate, settings)}</strong></div>` : ''}
-  ${order.dueDate ? `<div style=\"margin-top:4px\">Due: <strong>${formatDateOut(order.dueDate, settings)}</strong></div>` : ''}
-  ${createdByHtml}
+      <div class="meta">
+        <div class="doc-title">Work Order</div>
+        ${order.number ? `<div class="doc-number">No. <span class="badge">${order.number}</span></div>` : ""}
+        ${estimate.number ? `<div style="margin-top:4px;color:var(--muted);font-size:12px;">From Estimate <span class="badge" style="background:var(--light-muted);">${estimate.number}</span></div>` : ""}
+        <div class="doc-date">Date: <strong>${formatDateOut(order.date, settings)}</strong></div>
+        ${order.startDate ? `<div style="margin-top:4px;font-size:12px;color:var(--muted);">Start: <strong style="color:var(--brand);">${formatDateOut(order.startDate, settings)}</strong></div>` : ''}
+        ${order.dueDate ? `<div style="margin-top:4px;font-size:12px;color:var(--muted);">Due: <strong style="color:var(--brand);">${formatDateOut(order.dueDate, settings)}</strong></div>` : ''}
+        ${createdByHtml}
       </div>
     </header>
 
-    <div class="grid" style="margin-top:16px">
-      <div class="card">
-  <h3>Bill To</h3>
-        <div class="billto">${billTo}</div>
+    <div class="content">
+      <div class="grid">
+        <div class="card">
+          <h3>Bill To</h3>
+          <div class="billto">${billTo}</div>
+        </div>
+        <div class="card">
+          <h3>Company Info</h3>
+          ${companyBlock(settings)}
+        </div>
       </div>
-      <div class="card">
-  <h3>Company Info</h3>
-  ${companyBlock(settings)}
+
+      <table class="items">
+        <thead>
+          <tr>
+            <th style="width:140px;">Photo</th>
+            <th>Description & Specifications</th>
+            <th class="center" style="width:80px;">Qty</th>
+            <th style="width:200px;">Technician Notes</th>
+          </tr>
+        </thead>
+        <tbody>${itemsRows}</tbody>
+      </table>
+
+      <div class="grid">
+        <div class="card">
+          <h3>Shop Notes</h3>
+          <div class="notes-content">${(estimate.notes || "—").replace(/\n/g, "<br>")}</div>
+        </div>
+        <div class="card">
+          <h3>Quality Control Instructions</h3>
+          <div class="notes-content">Follow internal wiring standards, proper labeling, voltage checks and safety testing before release.</div>
+        </div>
       </div>
+
+      <div class="signs">
+        <div>
+          <div style="height:80px;border-bottom:2px solid var(--line);margin-bottom:12px;"></div>
+          <div class="sign"><strong>Assigned Technician</strong><br><small>(Name & Signature)</small></div>
+        </div>
+        <div>
+          <div style="height:80px;border-bottom:2px solid var(--line);margin-bottom:12px;"></div>
+          <div class="sign"><strong>Final QC Approval</strong><br><small>(Name & Signature)</small></div>
+        </div>
+      </div>
+
+      <footer>
+        <div class="footer-terms">Generated from estimate data. Internal shop use only.</div>
+        <div style="margin-top:12px;font-size:11px;">
+          For questions about this work order, contact the production manager.
+        </div>
+      </footer>
     </div>
-
-    <table class="items">
-      <thead>
-        <tr>
-          <th>Photo</th>
-          <th>Description</th>
-          <th class="center">Qty</th>
-          <th>Technician Notes</th>
-        </tr>
-      </thead>
-      <tbody>${itemsRows}</tbody>
-    </table>
-
-    <div class="grid" style="margin-top:16px">
-      <div class="card">
-        <h3>Shop Notes</h3>
-        <div class="notes">${(estimate.notes || "—").replace(/\n/g, "<br>")}</div>
-      </div>
-      <div class="card">
-        <h3>Instructions</h3>
-        <div class="notes">Follow internal wiring standards, proper labeling, voltage checks and safety testing before release.</div>
-      </div>
-    </div>
-
-    <div class="signs">
-      <div>
-        <div style="height:60px"></div>
-        <div class="sign">Assigned Technician (Name & Signature)</div>
-      </div>
-      <div>
-        <div style="height:60px"></div>
-        <div class="sign">Final QC (Name & Signature)</div>
-      </div>
-    </div>
-
-    <footer>Generated from estimate data. Internal shop use only.</footer>
   </div>
 </body>
 </html>
@@ -490,6 +885,13 @@ ${fontAssets(settings)}
 
   async function pickupOrderHtml(order, estimate, settings) {
     const client = await loadClient(estimate.clientId);
+    
+    // Get the configured variant for work orders (default to 2)
+    const configuredVariant = settings.templates?.workOrders?.variant || 2;
+    
+    // Choose CSS based on configured variant
+    const cssToUse = configuredVariant === 3 ? cssBaseVar3() : cssBaseVar2();
+    
     let contactName = estimate.contactName || "";
     if (!contactName && estimate.contactId) {
       try {
@@ -551,7 +953,7 @@ ${fontAssets(settings)}
 <meta charset="utf-8" />
 <title>Pick Up Order – ${order.number || order.id}</title>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<style>${cssBase()}</style>
+<style>${cssToUse}</style>
 ${fontAssets(settings)}
 <style>
   :root { --ink:${colorVars2.textColor}; --muted:${colorVars2.textMutedColor}; --line:${colorVars2.borderColor}; --brand:${colorVars2.brandColor}; --accent:${colorVars2.accentColor}; --bg:${colorVars2.backgroundColor}; --surface:${colorVars2.surfaceColor}; }
@@ -649,6 +1051,17 @@ ${fontAssets(settings)}
   // Preview endpoints FIRST (static) to avoid :id capture
   r.get("/preview/work/html", async (req, res) => {
     const settings = await loadSettings();
+    
+    // Allow variant override via query parameter for preview
+    const variant = Number(req.query.variant) || settings.templates?.workOrders?.variant || 2;
+    const tempSettings = {
+      ...settings,
+      templates: {
+        ...settings.templates,
+        workOrders: { variant: variant }
+      }
+    };
+    
     const est = {
       id: 'preview_est',
       number: 'EST-2025-000',
@@ -707,7 +1120,7 @@ ${fontAssets(settings)}
       startDate: new Date().toISOString(),
       dueDate: new Date(Date.now()+30*24*60*60*1000).toISOString()
     };
-    const html = await workOrderHtml(order, est, settings);
+    const html = await workOrderHtml(order, est, tempSettings);
     res.setHeader('Content-Type','text/html');
     res.send(html);
   });

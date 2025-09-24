@@ -798,7 +798,10 @@ export default function Orders(){
       itemIndex: undefined
     }));
   }
-  const clientsWithApproved=useMemo(()=>{ const ids=new Set(approvedEstimates.map(e=>String(e.clientId))); return clients.filter(c=> ids.has(String(c.id)) || String(c.id)===String(form.clientId));},[approvedEstimates,clients,form.clientId]);
+  const clientsWithApproved=useMemo(()=>{ 
+    // Allow all clients to be selectable, not just those with approved estimates
+    return clients || [];
+  },[clients]);
   const estimatesForClient=useMemo(()=>{ if(!form.clientId) return approvedEstimates; return approvedEstimates.filter(es=> String(es.clientId)===String(form.clientId)); },[form.clientId,approvedEstimates]);
 
   const filtered=useMemo(()=>{ const s=query.trim().toLowerCase(); if(!s) return orders; return orders.filter(r=> [r.number,r.clientName,r.type,r.status].some(x=> String(x||'').toLowerCase().includes(s))); },[orders,query]);
@@ -869,9 +872,41 @@ export default function Orders(){
   const totals=useMemo(()=>{ const subtotal=(form.items||[]).reduce((s,it)=> s+(Number(it.qty)||0)*(Number(it.price)||0),0); const discountVal=form.discount.type==='percent'? subtotal*((Number(form.discount.value)||0)/100): Number(form.discount.value||0); const shipping=Number(form.shipping||0); const base=Math.max(subtotal-discountVal+shipping,0); const tax=form.applyTaxes? base*Number(form.taxRate||0):0; const total=base+tax; const depositVal=form.deposit.type==='percent'? total*((Number(form.deposit.value)||0)/100): Number(form.deposit.value||0); const balance=Math.max(total-depositVal,0); return {subtotal,discount:discountVal,shipping,tax,total,deposit:depositVal,balance}; },[form.items,form.discount,form.shipping,form.applyTaxes,form.taxRate,form.deposit]);
   useEffect(()=>{ if(!open) setSelectedItem(null); else if(selectedItem!=null && selectedItem>=form.items.length) setSelectedItem(null); },[open, form.items.length, selectedItem]);
 
-  async function onSave(){ try{ setSaving(true); if(form.type==='Work Order'){ if(!form.estimateId){ throw new Error('Select an estimate'); } if(form.itemIndex===undefined || form.itemIndex===null || form.itemIndex===''){ throw new Error('Select an item'); } const est=estimates.find(e=>String(e.id)===String(form.estimateId)); if(!est){ throw new Error('Estimate not found'); } const taken=activeWorkItems.get(String(est.id))||new Set(); if(taken.has(Number(form.itemIndex)) && !edit){ throw new Error('That item already has an active Work Order'); } }
-    const payload={ number:form.number, type:form.type, estimateId:form.estimateId||null, clientId:form.clientId||null, clientName:form.clientName, startDate:form.startDate||null, dueDate: form.type==='Work Order'? (form.dueDate||null): null, status:form.status, applyTaxes:!!form.applyTaxes, taxRate:Number(form.taxRate||0), discount:form.discount, shipping:Number(form.shipping||0), deposit:form.deposit, validityWeeks:form.validityWeeks, leadTime:form.leadTime, sidemark:form.sidemark||'', po:form.po||'', createdBy:form.createdBy||'', terms:form.terms||'', notes:form.notes||'', items:form.items, itemIndex: form.type==='Work Order'? form.itemIndex : undefined };
-    if(edit?.id) await api.updOrder(edit.id,payload); else await api.addOrder(payload); await reload(); setOpen(false);} catch(e){ alert(e.message);} finally{ setSaving(false);} }
+  async function onSave(){ 
+    try{ 
+      setSaving(true); 
+      
+      // For Work Orders, estimate is now optional but if provided, must be valid
+      if(form.type==='Work Order' && form.estimateId){ 
+        const est=estimates.find(e=>String(e.id)===String(form.estimateId)); 
+        if(!est){ 
+          throw new Error('Estimate not found'); 
+        } 
+        
+        // Only check item index if we have an estimate
+        if(form.itemIndex===undefined || form.itemIndex===null || form.itemIndex===''){ 
+          throw new Error('Select an item from the estimate'); 
+        } 
+        
+        const taken=activeWorkItems.get(String(est.id))||new Set(); 
+        if(taken.has(Number(form.itemIndex)) && !edit){ 
+          throw new Error('That item already has an active Work Order'); 
+        }
+      }
+      
+      // Require client selection for all orders
+      if(!form.clientId && !form.clientName){
+        throw new Error('Select a client');
+      }
+      
+      const payload={ number:form.number, type:form.type, estimateId:form.estimateId||null, clientId:form.clientId||null, clientName:form.clientName, startDate:form.startDate||null, dueDate: form.type==='Work Order'? (form.dueDate||null): null, status:form.status, applyTaxes:!!form.applyTaxes, taxRate:Number(form.taxRate||0), discount:form.discount, shipping:Number(form.shipping||0), deposit:form.deposit, validityWeeks:form.validityWeeks, leadTime:form.leadTime, sidemark:form.sidemark||'', po:form.po||'', createdBy:form.createdBy||'', terms:form.terms||'', notes:form.notes||'', items:form.items, itemIndex: form.type==='Work Order'? form.itemIndex : undefined };
+      if(edit?.id) await api.updOrder(edit.id,payload); else await api.addOrder(payload); await reload(); setOpen(false);
+    } catch(e){ 
+      alert(e.message);
+    } finally{ 
+      setSaving(false);
+    } 
+  }
   async function createLinked(kind){
     // kind: 'invoice' | 'pickup'
     if(creatingLinked) return;
@@ -1027,7 +1062,7 @@ export default function Orders(){
             <select className="input" name="type" value={form.type} onChange={onChange}><option value="Work Order">Work Order</option><option value="Pick Up">Pick Up</option></select>
             <select className="input" name="status" value={form.status} onChange={onChange}><option value="Open">Open</option><option value="Closed">Closed</option></select>
             <select className="input" name="clientId" value={form.clientId} onChange={onClientChange}><option value="">— any client —</option>{clientsWithApproved.map(c=> <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-            <select className="input" name="estimateId" value={form.estimateId} onChange={onEstimateChange}><option value="">— {form.clientId? 'select':'all approved'} —</option>{estimatesForClient.map(es=> <option key={es.id} value={es.id}>{es.number||es.id}</option>)}</select>
+            <select className="input" name="estimateId" value={form.estimateId} onChange={onEstimateChange}><option value="">— {form.clientId? 'select estimate (optional)':'all approved estimates (optional)'} —</option>{estimatesForClient.map(es=> <option key={es.id} value={es.id}>{es.number||es.id}</option>)}</select>
             {form.type==='Work Order' && form.estimateId && <select className="input" value={form.itemIndex??''} onChange={e=> setForm(f=>({...f, itemIndex: e.target.value===''? undefined : Number(e.target.value)}))}>
               <option value="">— select item —</option>
               {remainingItems.map(it=> <option key={it.__idx} value={it.__idx} disabled={it.taken && !(edit && edit.itemIndex===it.__idx)}>{it.description || it.name || `Item ${it.__idx+1}`} {it.taken && !(edit && edit.itemIndex===it.__idx)? ' (has WO)':''}</option>)}
