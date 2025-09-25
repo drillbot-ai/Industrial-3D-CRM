@@ -664,8 +664,8 @@ export default function invoicesRouter(app) {
 
   // ===== HTML =====
   async function invoiceHtml(inv, est, settings) {
-    const items = (inv.items && inv.items.length ? inv.items : est.items) || []; // <— prioridad a invoice.items
-    const client = await loadClient(est.clientId);
+    const items = (inv.items && inv.items.length ? inv.items : (est?.items || [])) || [];
+    const client = est ? await loadClient(est.clientId) : await loadClient(inv.clientId);
     
     // Get the configured variant for invoices (default to 2)
     const configuredVariant = settings.templates?.invoices?.variant || 2;
@@ -673,12 +673,12 @@ export default function invoicesRouter(app) {
     // Choose CSS based on configured variant
     const cssToUse = configuredVariant === 3 ? cssBaseVar3() : cssBaseVar2();
     
-    // Resolve contact name from estimate if present
-    let contactName = est.contactName || "";
-    if (!contactName && est.contactId) {
+    // Resolve contact name from estimate if present, otherwise from invoice
+    let contactName = est?.contactName || inv.contactName || "";
+    if (!contactName && (est?.contactId || inv.contactId)) {
       try {
         const contacts = await readJson(path.join(DATA, "contacts.json"), []);
-        const contact = contacts.find(c => String(c.id) === String(est.contactId));
+        const contact = contacts.find(c => String(c.id) === String(est?.contactId || inv.contactId));
         if (contact) contactName = contact.name || contact.fullName || "";
       } catch {}
     }
@@ -735,10 +735,10 @@ export default function invoicesRouter(app) {
     `; }).join("");
 
     // totals: PRIORIDAD a flags del invoice; fallback a estimate si faltan
-    const effDiscount = (inv.discount !== undefined ? inv.discount : est.discount);
-    const effShipping = (inv.shipping !== undefined ? inv.shipping : est.shipping);
-    const effApplyTaxes = (inv.applyTaxes !== undefined ? inv.applyTaxes : est.applyTaxes);
-    const effTaxRate = (inv.taxRate !== undefined ? inv.taxRate : est.taxRate);
+    const effDiscount = (inv.discount !== undefined ? inv.discount : (est?.discount || 0));
+    const effShipping = (inv.shipping !== undefined ? inv.shipping : (est?.shipping || 0));
+    const effApplyTaxes = (inv.applyTaxes !== undefined ? inv.applyTaxes : (est?.applyTaxes || false));
+    const effTaxRate = (inv.taxRate !== undefined ? inv.taxRate : (est?.taxRate || 0));
     const t = totalsFromBase({
       items,
       discount: effDiscount,
@@ -813,7 +813,7 @@ export default function invoicesRouter(app) {
       <div class="meta">
         <div class="doc-title">Invoice</div>
         ${inv.number ? `<div class="doc-number">No. <span class="badge">${inv.number}</span></div>`:''}
-        ${est.number ? `<div style="margin-top:4px;color:var(--muted);font-size:12px;">From Estimate <span class="badge" style="background:var(--light-muted);">${est.number}</span></div>`:''}
+        ${est?.number ? `<div style="margin-top:4px;color:var(--muted);font-size:12px;">From Estimate <span class="badge" style="background:var(--light-muted);">${est.number}</span></div>`:''}
         <div class="doc-date">Date: <strong>${formatDateOut(inv.date, settings)}</strong></div>
         ${statusHtml}
         ${createdByHtml}
@@ -858,7 +858,7 @@ export default function invoicesRouter(app) {
             <tr><td>Subtotal</td><td class="right">$${t.subtotal.toFixed(2)}</td></tr>
             ${t.discount>0?`<tr><td>Discount</td><td class="right" style="color:var(--success);">- $${t.discount.toFixed(2)}</td></tr>`:''}
             ${t.shipping>0?`<tr><td>Shipping & Handling</td><td class="right">$${t.shipping.toFixed(2)}</td></tr>`:''}
-            ${effApplyTaxes && t.tax>0?`<tr><td>Tax (${((est.taxRate||0)*100).toFixed(2)}%)</td><td class="right">$${t.tax.toFixed(2)}</td></tr>`:''}
+            ${effApplyTaxes && t.tax>0?`<tr><td>Tax (${((est?.taxRate||effTaxRate||0)*100).toFixed(2)}%)</td><td class="right">$${t.tax.toFixed(2)}</td></tr>`:''}
             <tr class="total">
               <td style="font-size:18px;">Invoice Total</td>
               <td class="right" style="font-size:18px;">$${t.total.toFixed(2)}</td>
@@ -889,7 +889,7 @@ export default function invoicesRouter(app) {
         </div>
         <div class="card">
           <h3>Terms & Notes</h3>
-          <div class="notes-content">${(est.terms || settings.invoiceTerms || 'Payment due upon receipt. Thank you for your business.').replace(/\n/g,'<br>')}</div>
+          <div class="notes-content">${(est?.terms || settings.invoiceTerms || 'Payment due upon receipt. Thank you for your business.').replace(/\n/g,'<br>')}</div>
         </div>
       </div>
 
@@ -996,7 +996,7 @@ export default function invoicesRouter(app) {
 
   r.get("/:id/html", async (req, res) => {
     const inv = await getInvoice(req, res); if (!inv) return;
-    const est = await loadEstimate(inv.estimateId); if (!est) return res.status(404).send("Estimate not found");
+    const est = inv.estimateId ? await loadEstimate(inv.estimateId) : null;
     const settings = await loadSettings();
     const html = await invoiceHtml(inv, est, settings);
     res.setHeader("Content-Type", "text/html");
@@ -1006,7 +1006,7 @@ export default function invoicesRouter(app) {
 
   r.get("/:id/pdf", async (req, res) => {
     const inv = await getInvoice(req, res); if (!inv) return;
-    const est = await loadEstimate(inv.estimateId); if (!est) return res.status(404).send("Estimate not found");
+    const est = inv.estimateId ? await loadEstimate(inv.estimateId) : null;
     const settings = await loadSettings();
     const html = await invoiceHtml(inv, est, settings);
     const browser = await puppeteer.launch();
