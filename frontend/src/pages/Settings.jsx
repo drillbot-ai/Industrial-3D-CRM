@@ -364,17 +364,29 @@ export default function Settings(){
         [settingsKey]: { variant: variant }
       };
 
-      // Update local state
-      setS(prev => ({ 
-        ...prev, 
+      // Update local state AND save immediately with the new templates
+      const newSettings = { 
+        ...s, 
         templates: newTemplates 
-      }));
+      };
+      
+      setS(newSettings);
 
-      // Save to backend
-      await save();
-
-      // Show success feedback
-      alert(`✓ Template applied! ${docType.charAt(0).toUpperCase() + docType.slice(1)}s will now use Variant ${variant}.`);
+      // Save to backend immediately with the updated settings
+      setSaving(true);
+      try {
+        await api.saveSettings({ ...newSettings, modules, backup: backupConfig, numbering, customPalettes });
+        // Refresh settings to ensure consistency
+        const fresh = await api.getSettings();
+        setS(prev => ({...prev, ...fresh}));
+        
+        // Show success feedback
+        alert(`✓ Template applied! ${docType.charAt(0).toUpperCase() + docType.slice(1)}s will now use Variant ${variant}.`);
+      } catch (saveError) {
+        throw saveError;
+      } finally {
+        setSaving(false);
+      }
       
     } catch (error) {
       alert('Error applying template: ' + error.message);
