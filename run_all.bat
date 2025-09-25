@@ -4,7 +4,7 @@ title CRM - run_all
 cd /d "%~dp0"
 
 rem --- abre BE/FE en ventanas separadas usando los lanzadores dedicados ---
-start "CRM-BE" cmd /k "%~dp0be_4100.bat"
+start "CRM-BE" cmd /k "%~dp0be_4000.bat"
 start "CRM-FE" cmd /k "%~dp0fe_5200.bat"
 
 timeout /t 2 >nul

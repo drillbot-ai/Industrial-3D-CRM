@@ -368,6 +368,23 @@ app.use('/api/settings', (req,res,next)=> originalSettingsRouter(req,res, async 
   next(err);
 }));
 
+// Global error handling for debugging
+process.on('uncaughtException', (err) => {
+  console.error('UNCAUGHT EXCEPTION:', err);
+  console.error('Stack:', err.stack);
+});
+
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('UNHANDLED REJECTION at:', promise, 'reason:', reason);
+});
+
+// Express error handler middleware
+app.use((err, req, res, next) => {
+  console.error('EXPRESS ERROR:', err);
+  console.error('Stack:', err.stack);
+  res.status(500).json({ error: 'Internal server error', message: err.message });
+});
+
 app.listen(PORT, () => {
   console.log(`Backend running on http://localhost:${PORT}`);
   if (fs.existsSync(PUBLIC_DIR)) {

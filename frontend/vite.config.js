@@ -9,12 +9,12 @@ export default defineConfig({
 		port: 5200,
 		proxy: {
 			'/api': {
-				target: 'http://localhost:4100',
+				target: 'http://localhost:4000',
 				changeOrigin: true,
 				// Mantener el path /api tal cual hacia el backend
 			},
 			'/uploads': {
-				target: 'http://localhost:4100',
+				target: 'http://localhost:4000',
 				changeOrigin: true,
 			}
 		}
